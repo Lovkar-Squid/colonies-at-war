@@ -966,21 +966,23 @@ public final class Caravans extends SavedData {
         t.home = t.arrive + Math.max(1, t.travel);
         t.phase = OUT;
         data.setDirty();
+        // the trip is in the data and holds the goods from here on: nothing below may throw back to a
+        // caller that would then put the same goods back in the post
         final IColony mine = colony(level, t.from);
-        final String goods = Plunder.describe(t.goods);
-        final String time = span(t.travel);
-        if (level != null) {
-            Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + t.kind + " took off for " + t.toName + " with " + goods);
-            notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.left", false, t.kind, t.toName, goods, time);
-            notify(level, colony(level, t.to), t.to, t.from, "com.colonies_at_war.bird.letter.coming", false, t.kind, t.fromName,
-                    goods, time);
-            try {
+        try {
+            final String goods = Plunder.describe(t.goods);
+            final String time = span(t.travel);
+            if (level != null) {
+                Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + t.kind + " took off for " + t.toName + " with " + goods);
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.left", false, t.kind, t.toName, goods, time);
+                notify(level, colony(level, t.to), t.to, t.from, "com.colonies_at_war.bird.letter.coming", false, t.kind, t.fromName,
+                        goods, time);
                 BirdFlight.takeOff(level, t);
-            } catch (final Throwable e) {
-                Warfare.LOGGER.warn("[bird] the {} of {} could not be shown leaving: {}", t.kind, t.fromName, e.toString());
             }
+            touch(mine);
+        } catch (final Throwable e) {
+            Warfare.LOGGER.warn("[bird] the {} of {} is off, but could not be shown or written of: {}", t.kind, t.fromName, e.toString());
         }
-        touch(mine);
     }
 
     // ------------------------------------------------------------------ the clock
