@@ -9,6 +9,7 @@ import com.ldtteam.blockui.views.ScrollingList;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.client.gui.WindowInfo;
 import me.lovkar.war.Warfare;
+import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Terms;
 import me.lovkar.war.colony.CaravanBayModule;
 import me.lovkar.war.colony.CaravanBayModuleView;
@@ -167,6 +168,14 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
                 sent = 40;
             });
         }
+        final ButtonImage bird = findPaneOfTypeByID("sendbird", ButtonImage.class);
+        if (bird != null) {
+            bird.setHandler(clicked -> {
+                send(CaravanActionMessage.SEND, "bird", 0);
+                clicked.setEnabled(false);
+                sent = 40;
+            });
+        }
         look("");
         page(false);
         refresh();
@@ -242,6 +251,11 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
 
     private static int minutes(final int ticks) {
         return Math.max(1, (ticks + 1199) / 1200);
+    }
+
+    /** A bird's time left, in seconds to the nearest five: its trips are short. */
+    private static int seconds(final int ticks) {
+        return Math.max(5, Math.round(ticks / 100f) * 5);
     }
 
     private void refresh() {
@@ -321,6 +335,20 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         if (go != null && sent == 0) {
             go.setEnabled(no == null);
         }
+        final boolean birdGo = birdWhyNot(place) == null;
+        final ButtonImage bird = findPaneOfTypeByID("sendbird", ButtonImage.class);
+        if (bird != null && sent == 0) {
+            bird.setEnabled(birdGo);
+        }
+        final Text birdInfo = findPaneOfTypeByID("birdinfo", Text.class);
+        if (birdInfo != null) {
+            final Component why2 = birdWhyNot(place);
+            birdInfo.setText(why2 == null
+                    ? Component.translatable("com.colonies_at_war.gui.caravan.bird_ready",
+                            Component.translatable(Caravans.kindKey(place.bird())), minutes(place.birdTicks()),
+                            moduleView.pigeonsHome(), moduleView.eaglesHome()).withStyle(ChatFormatting.DARK_GREEN)
+                    : why2.copy().withStyle(ChatFormatting.DARK_GRAY));
+        }
         final ButtonImage clear = findPaneOfTypeByID("clear", ButtonImage.class);
         if (clear != null && sent == 0) {
             clear.setEnabled(!moduleView.linesFor(selected).isEmpty());
@@ -359,6 +387,24 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         }
         if (moduleView.loadedStacks(selected) <= 0) {
             return Component.translatable("com.colonies_at_war.caravan.no.loaded", place.name());
+        }
+        return null;
+    }
+
+    /** Why By bird is grey, in the server's order and words; null when it would go. */
+    private Component birdWhyNot(final CaravanBayModuleView.Place place) {
+        if (!moduleView.enabled()) {
+            return Component.translatable("com.colonies_at_war.caravan.no.off");
+        }
+        if (place == null) {
+            return Component.translatable("com.colonies_at_war.gui.caravan.no_places");
+        }
+        if (!place.open()) {
+            return Terms.text(place.reason());
+        }
+        if (!place.birdOpen()) {
+            return place.birdReason().isEmpty() ? Component.translatable("com.colonies_at_war.bird.no.birds")
+                    : Terms.text(place.birdReason());
         }
         return null;
     }
@@ -478,7 +524,22 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text where = row.findPaneOfTypeByID("where", Text.class);
         if (where != null) {
             final Component line;
-            if (trip.outgoing()) {
+            if (trip.bird()) {
+                final Component bird = Component.translatable(Caravans.kindKey(trip.kind()));
+                line = trip.outgoing()
+                        ? switch (trip.phase()) {
+                            case "out" -> Component.translatable("com.colonies_at_war.gui.caravan.bird.out", bird, trip.other(),
+                                    seconds(trip.ticksLeft()));
+                            case "back" -> Component.translatable("com.colonies_at_war.gui.caravan.bird.back", bird, trip.other(),
+                                    seconds(trip.ticksLeft()));
+                            default -> Component.translatable("com.colonies_at_war.gui.caravan.bird.leaving", bird, trip.other());
+                        }
+                        : switch (trip.phase()) {
+                            case "out" -> Component.translatable("com.colonies_at_war.gui.caravan.bird.incoming", bird, trip.other(),
+                                    seconds(trip.ticksLeft()));
+                            default -> Component.translatable("com.colonies_at_war.gui.caravan.bird.arrived", bird, trip.other());
+                        };
+            } else if (trip.outgoing()) {
                 line = switch (trip.phase()) {
                     case "out" -> Component.translatable("com.colonies_at_war.gui.caravan.trip.out", trip.other(), minutes(trip.ticksLeft()));
                     case "back" -> Component.translatable("com.colonies_at_war.gui.caravan.trip.back", trip.other(), minutes(trip.ticksLeft()));
@@ -495,7 +556,13 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
             where.setText(line.copy().withStyle(ChatFormatting.BLACK));
         }
         final Text how = row.findPaneOfTypeByID("how", Text.class);
-        if (how != null) {
+        if (how != null && trip.bird()) {
+            how.setText(trip.robbed() > 0
+                    ? Component.translatable("com.colonies_at_war.gui.caravan.bird.load_robbed", trip.items(), trip.robbed(),
+                            trip.setOutWith()).withStyle(ChatFormatting.DARK_RED)
+                    : Component.translatable("com.colonies_at_war.gui.caravan.bird.load", trip.items())
+                            .withStyle(ChatFormatting.DARK_GRAY));
+        } else if (how != null) {
             how.setText((trip.robbed() > 0
                     ? Component.translatable("com.colonies_at_war.gui.caravan.trip.load_robbed", CaravanBayModule.escortWords(trip.guards()),
                             trip.items(), trip.robbed(), trip.setOutWith()).withStyle(ChatFormatting.DARK_RED)

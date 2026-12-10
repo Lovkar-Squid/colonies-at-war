@@ -192,6 +192,17 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         return stacks;
     }
 
+    /** The gift lines for {@code to}, in items: how big a load the manifest asks for. */
+    public int wantedItems(final int to) {
+        int items = 0;
+        for (final Line line : lines) {
+            if (line.to == to && gift(line)) {
+                items += line.count;
+            }
+        }
+        return items;
+    }
+
     public int loadedStacks(final int to) {
         int stacks = 0;
         for (final Line line : lines) {
@@ -605,7 +616,8 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     // ------------------------------------------------------------------ what the window is told
 
     /** A colony the post could send to, or has lines for; {@code reason} is why not, or "". */
-    private record Place(int id, String name, boolean ally, int blocks, int ticks, String reason) {
+    private record Place(int id, String name, boolean ally, int blocks, int ticks, String reason, String bird, int birdTicks,
+                         String birdReason) {
         boolean open() {
             return reason.isEmpty();
         }
@@ -626,8 +638,12 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             final int blocks = (int) Math.round(Math.sqrt(Math.pow(dest.getX() - post.getPosition().getX(), 2)
                     + Math.pow(dest.getZ() - post.getPosition().getZ(), 2)));
             final String no = Caravans.cannotReach(level, mine, other.getID());
+            final Caravans.BirdPlan bird = Caravans.planBird(level, mine, post, other.getID(), Caravans.BY_BIRD);
+            final int ticks = Caravans.tripTicks(post, other);
             byId.put(other.getID(), new Place(other.getID(), other.getName(), Standing.allied(mine, other.getID()), blocks,
-                    Caravans.tripTicks(post, other), no == null ? "" : no));
+                    ticks, no == null ? "" : no, bird.kind() == null ? "" : bird.kind(),
+                    Caravans.birdTicks(bird.kind() == null ? Caravans.KIND_PIGEON : bird.kind(), ticks),
+                    bird.reason() == null ? "" : bird.reason()));
         }
         final List<Place> sorted = new ArrayList<>(byId.values());
         sorted.sort(Comparator.comparingInt(Place::blocks));
@@ -704,6 +720,10 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             buf.writeVarInt(0);
             buf.writeVarInt(0);
             buf.writeVarInt(0);
+            buf.writeVarInt(0);
+            buf.writeVarInt(0);
+            buf.writeVarInt(0);
+            buf.writeVarInt(0);
             return;
         }
         final long now = level.getServer().overworld().getGameTime();
@@ -717,6 +737,11 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         buf.writeVarInt(Campaigns.guardsAtHome(mine));
         buf.writeVarInt(Plunder.count(Caravans.porch(level, mine.getID())));
         buf.writeBoolean(WarConfig.caravans());
+        final BuildingCaravanPost loft = building instanceof BuildingCaravanPost post ? post : null;
+        buf.writeVarInt(Caravans.birdsAtHome(level, loft, Caravans.KIND_PIGEON));
+        buf.writeVarInt(Caravans.kept(loft, Caravans.KIND_PIGEON));
+        buf.writeVarInt(Caravans.birdsAtHome(level, loft, Caravans.KIND_EAGLE));
+        buf.writeVarInt(Caravans.kept(loft, Caravans.KIND_EAGLE));
         buf.writeVarInt(places.size());
         for (final Place p : places) {
             buf.writeVarInt(p.id());
@@ -725,6 +750,9 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             buf.writeVarInt(p.blocks());
             buf.writeVarInt(p.ticks());
             buf.writeUtf(p.reason());
+            buf.writeUtf(p.bird());
+            buf.writeVarInt(p.birdTicks());
+            buf.writeUtf(p.birdReason());
         }
         buf.writeVarInt(all.size());
         for (final Line line : all) {
@@ -753,6 +781,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             buf.writeVarInt(Plunder.count(t.goods));
             buf.writeVarInt(t.robbed);
             buf.writeVarInt(t.setOutWith);
+            buf.writeUtf(t.kind);
         }
     }
 

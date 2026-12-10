@@ -21,9 +21,15 @@ import java.util.List;
 public class CaravanBayModuleView extends AbstractBuildingModuleView {
 
     /** A neighbour: how far, how long one way, and why a caravan may not go there now ("" when it may). */
-    public record Place(int id, String name, boolean ally, int blocks, int ticks, String reason) {
+    public record Place(int id, String name, boolean ally, int blocks, int ticks, String reason, String bird, int birdTicks,
+                        String birdReason) {
         public boolean open() {
             return reason.isEmpty();
+        }
+
+        /** Whether a bird of the loft could take what is loaded for this neighbour right now. */
+        public boolean birdOpen() {
+            return !bird.isEmpty();
         }
     }
 
@@ -45,7 +51,11 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
 
     /** A trip from this post, or coming to this colony. */
     public record Trip(long id, boolean outgoing, String other, String phase, int ticksLeft, int guards, int items,
-                       int robbed, int setOutWith) {
+                       int robbed, int setOutWith, String kind) {
+        /** A pigeon's or an eagle's trip rather than a caravan's. */
+        public boolean bird() {
+            return "pigeon".equals(kind) || "eagle".equals(kind);
+        }
     }
 
     private int level;
@@ -54,6 +64,10 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
     private int guardsFit;
     private int porch;
     private boolean enabled;
+    private int pigeonsHome;
+    private int pigeons;
+    private int eaglesHome;
+    private int eagles;
     private final List<Place> places = new ArrayList<>();
     private final List<Line> lines = new ArrayList<>();
     private final List<Carter> carters = new ArrayList<>();
@@ -71,10 +85,14 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         guardsFit = buf.readVarInt();
         porch = buf.readVarInt();
         enabled = buf.readBoolean();
+        pigeonsHome = buf.readVarInt();
+        pigeons = buf.readVarInt();
+        eaglesHome = buf.readVarInt();
+        eagles = buf.readVarInt();
         final int placeCount = buf.readVarInt();
         for (int i = 0; i < placeCount; i++) {
             places.add(new Place(buf.readVarInt(), buf.readUtf(), buf.readBoolean(), buf.readVarInt(), buf.readVarInt(),
-                    buf.readUtf()));
+                    buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readUtf()));
         }
         final int lineCount = buf.readVarInt();
         for (int i = 0; i < lineCount; i++) {
@@ -89,7 +107,7 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         final int tripCount = buf.readVarInt();
         for (int i = 0; i < tripCount; i++) {
             trips.add(new Trip(buf.readVarLong(), buf.readBoolean(), buf.readUtf(), buf.readUtf(), buf.readVarInt(),
-                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readUtf()));
         }
     }
 
@@ -119,6 +137,23 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
     /** Whether the server lets caravans go at all. */
     public boolean enabled() {
         return enabled;
+    }
+
+    /** Pigeons in the loft now, and how many it keeps. */
+    public int pigeonsHome() {
+        return pigeonsHome;
+    }
+
+    public int pigeons() {
+        return pigeons;
+    }
+
+    public int eaglesHome() {
+        return eaglesHome;
+    }
+
+    public int eagles() {
+        return eagles;
     }
 
     public List<Place> places() {

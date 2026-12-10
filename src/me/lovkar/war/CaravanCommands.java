@@ -78,6 +78,7 @@ public final class CaravanCommands {
                 .then(Commands.literal("letters").executes(ctx -> letters(ctx.getSource())))
                 .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
                 .then(Commands.literal("trips").executes(ctx -> trips(ctx.getSource())))
+                .then(Commands.literal("loft").executes(ctx -> loft(ctx.getSource())))
                 .then(Commands.literal("load")
                         .then(Commands.argument("colony", IntegerArgumentType.integer())
                                 .then(Commands.argument("item", ItemArgument.item(event.getBuildContext()))
@@ -574,7 +575,13 @@ public final class CaravanCommands {
             final long left = Math.max(0, Caravans.OUT.equals(t.phase) ? t.arrive - now : t.home - now);
             final int minutes = (int) Math.max(1, (left + 1199) / 1200);
             final Component line;
-            if (Caravans.LEAVING.equals(t.phase)) {
+            if (t.isBird()) {
+                final Component bird = Component.translatable(Caravans.kindKey(t.kind));
+                line = Component.translatable(mineOut
+                        ? (Caravans.OUT.equals(t.phase) ? "com.colonies_at_war.bird.trips.out" : "com.colonies_at_war.bird.trips.back")
+                        : (Caravans.OUT.equals(t.phase) ? "com.colonies_at_war.bird.trips.incoming" : "com.colonies_at_war.bird.trips.arrived"),
+                        bird, mineOut ? t.toName : t.fromName, t.id, Caravans.span((int) left), Plunder.count(t.goods));
+            } else if (Caravans.LEAVING.equals(t.phase)) {
                 line = Component.translatable(mineOut ? "com.colonies_at_war.caravan.trips.leaving" : "com.colonies_at_war.caravan.trips.incoming_leaving",
                         mineOut ? t.toName : t.fromName, t.id);
             } else if (Caravans.OUT.equals(t.phase)) {
@@ -590,6 +597,47 @@ public final class CaravanCommands {
             src.sendSuccess(() -> shown, false);
         }
         return trips.size();
+    }
+
+    /** {@code /caravan loft}: the birds the post keeps, which are home, and what each one carries and takes. */
+    private static int loft(final CommandSourceStack src) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToView(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        final ServerLevel level = (ServerLevel) mine.getWorld();
+        final BuildingCaravanPost post = BuildingCaravanPost.of(mine);
+        if (post == null || post.getBuildingLevel() <= 0) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.post.none", mine.getName()));
+            return 0;
+        }
+        if (!WarConfig.birds()) {
+            src.sendFailure(Terms.text(Terms.reason("com.colonies_at_war.bird.no.off")));
+            return 0;
+        }
+        final int pigeons = Caravans.kept(post, Caravans.KIND_PIGEON);
+        final int eagles = Caravans.kept(post, Caravans.KIND_EAGLE);
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.bird.loft.head", mine.getName(), post.getBuildingLevel(),
+                Caravans.birdsAtHome(level, post, Caravans.KIND_PIGEON), pigeons, Caravans.birdsAtHome(level, post, Caravans.KIND_EAGLE),
+                eagles), false);
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.bird.loft.pigeon", WarConfig.pigeonItems()), false);
+        src.sendSuccess(() -> Component.translatable(eagles > 0 ? "com.colonies_at_war.bird.loft.eagle" : "com.colonies_at_war.bird.loft.no_eagle",
+                WarConfig.eagleStacks(), WarConfig.eagleLevel()), false);
+        for (final Caravans.Trip t : Caravans.involving(level, mine.getID())) {
+            if (t.isBird() && t.from == mine.getID()) {
+                final long left = Math.max(0, Caravans.OUT.equals(t.phase) ? t.arrive - src.getServer().overworld().getGameTime()
+                        : t.home - src.getServer().overworld().getGameTime());
+                final Component line = Component.translatable(Caravans.OUT.equals(t.phase) ? "com.colonies_at_war.bird.trips.out"
+                        : "com.colonies_at_war.bird.trips.back", Component.translatable(Caravans.kindKey(t.kind)), t.toName, t.id,
+                        Caravans.span((int) left), Plunder.count(t.goods));
+                src.sendSuccess(() -> line, false);
+            }
+        }
+        return pigeons + eagles;
     }
 
     private static String name(final ServerLevel level, final int id) {
