@@ -27,7 +27,7 @@ TEX = {
     "cyan": "minecraft:block/cyan_terracotta",
     "purple": "minecraft:block/purple_terracotta",
     "orange": "minecraft:block/orange_concrete",
-    "pink": "minecraft:block/pink_concrete",
+    "coral": "minecraft:block/pink_terracotta",
     "brown": "minecraft:block/brown_concrete",
     "soil": "minecraft:block/brown_terracotta",
     "sand": "minecraft:block/orange_terracotta",
@@ -147,19 +147,19 @@ def pigeon_body():
     e = []
     e.append(box((6.0, 6.0, 5.2), (10.0, 9.8, 12.6), "light"))                     # body
     e.append(box((6.4, 5.8, 4.2), (9.6, 9.2, 6.0), "light"))                       # chest
-    e.append(box((6.5, 7.4, 3.9), (9.5, 9.0, 5.0), "purple"))                      # glossy bib
-    e.append(box((6.8, 8.8, 3.6), (9.2, 10.6, 5.3), "cyan"))                       # neck
+    e.append(box((6.3, 8.3, 3.8), (9.7, 9.3, 6.6), "purple"))                      # the glossy collar, round the neck's foot
+    e.append(box((6.7, 9.1, 3.5), (9.3, 10.6, 5.7), "cyan"))                       # the green sheen of the neck
     e.append(box((6.9, 10.0, 2.4), (9.1, 12.2, 4.8), "light"))                     # head
     e.append(box((6.75, 10.9, 2.9), (6.95, 11.5, 3.5), "orange"))                  # eyes
     e.append(box((9.05, 10.9, 2.9), (9.25, 11.5, 3.5), "orange"))
     e.append(box((7.7, 10.4, 1.1), (8.3, 11.0, 2.5), "mid"))                       # beak
-    e.append(box((7.75, 10.9, 2.3), (8.25, 11.3, 2.75), "white"))                  # the soft patch above it
+    e.append(box((7.8, 10.95, 2.35), (8.2, 11.2, 2.7), "white"))                   # the soft patch above it
     e.append(box((6.4, 6.4, 12.4), (9.6, 7.5, 15.2), "light", ("x", -22.5, (8, 7, 12.4))))   # tail
     e.append(box((6.4, 6.4, 15.0), (9.6, 7.5, 16.4), "dark", ("x", -22.5, (8, 7, 12.4))))    # its dark band
     for x0 in (7.0, 8.4):
-        e.append(box((x0, 3.4, 7.7), (x0 + 0.6, 6.4, 8.3), "pink"))                # legs
-    e.append(box((6.5, 3.0, 6.5), (8.1, 3.6, 9.0), "pink"))                        # feet
-    e.append(box((7.9, 3.0, 6.5), (9.5, 3.6, 9.0), "pink"))
+        e.append(box((x0, 3.4, 7.7), (x0 + 0.6, 6.4, 8.3), "coral"))               # legs
+    e.append(box((6.5, 3.0, 6.5), (8.1, 3.6, 9.0), "coral"))                       # feet
+    e.append(box((7.9, 3.0, 6.5), (9.5, 3.6, 9.0), "coral"))
     return e
 
 

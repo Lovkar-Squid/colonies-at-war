@@ -9,7 +9,7 @@
     "cyan": "minecraft:block/cyan_terracotta",
     "purple": "minecraft:block/purple_terracotta",
     "orange": "minecraft:block/orange_concrete",
-    "pink": "minecraft:block/pink_concrete",
+    "coral": "minecraft:block/pink_terracotta",
     "brown": "minecraft:block/brown_concrete",
     "soil": "minecraft:block/brown_terracotta",
     "sand": "minecraft:block/orange_terracotta",
