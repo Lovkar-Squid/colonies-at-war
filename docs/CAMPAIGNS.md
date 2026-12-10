@@ -273,8 +273,78 @@ alone, so a pair that rises past `allyThreshold` reads WARM without anybody pres
 tell the other town's managers; `accept` does the terms — gold out of one warehouse into the other
 (refused, with the offer left standing, when the payer is short), `Standing.peace`, the weariness
 cleared, every captive either side holds of the other freed ("exchanged at the peace"), and for
-`vassal` terms `Campaigns.subjugate`; `refuse` clears it; `breakAlliance` drops the pair to PEACE
-at 0. `mayDeclare` is false for allies and across a vassalage; `Standing.ally` refuses at war.
+`vassal` terms `Campaigns.subjugate`; `refuse` clears it. `mayDeclare` is false for allies and
+across a vassalage; `Standing.ally` refuses at war and across a vassalage.
+
+**Alliances (0.4.0).** An alliance needs no standing. `Standing.mayAlly(mine, theirs)` is true when
+the two are not at war, neither is the other's lord or vassal, they are not allied already, `theirs`
+does not remember a betrayal by `mine`, and no refusal of `mine`'s offer by `theirs` is still
+cooling; a TRUCE is no bar. `allianceNeedsWarm=true` adds the 0.3.0 rule (WARM only).
+`Terms.cannotOfferAlliance` gives the first reason that fails, as a lang key with its arguments
+(`Terms.reason` / `Terms.text`). The offer is the same `Offer` slot (kind `alliance`) and lapses
+after `allyOfferHours` of server time; refusing one (`Terms.refuse` on the other side's offer)
+sets the pair's `refusedBy` / `refusedUntil` (`allyOfferCooldownHours`). Accepting is
+`Standing.ally` as before (standing at least `allyThreshold`), which also clears notice, betrayal
+memory and refusal.
+
+Every alliance clock is in hours of server time: `WarConfig.HOUR` = 72,000 ticks of the overworld's
+game time, read through `Standing.now(level)` (which a rig probe may pin with
+`Standing.nowForTests`). The game time only moves while the server ticks, so downtime and a closed
+singleplayer world do not spend it; lag stretches it. War Room peace offers keep `offerDays`.
+
+**Notice.** `Terms.breakAlliance` (Leave, `/caravan ally leave`, `/war break`) calls
+`Standing.giveNotice`: `noticeUntil = now + allianceNoticeHours × HOUR`, `noticeBy = mine`. Either
+side may give it; while it runs the pair is still ALLIED (`allied()`, `WarBridge.allied`, the
+betrayal rule and the convoys' triple load all see an ally) and `inNotice` / `noticeUntil` /
+`noticeBy` say so. Only the side that gave it may take it back (`Terms.stay`,
+`Standing.withdrawNotice`). When it runs out the private `endAlliance` sets PEACE at standing 0.
+That is checked lazily in `state()`, which reads the clocks, and by `Standing.onServerTick` every
+600 ticks (`Standing.sweep`), so an alliance ends even if nobody looks; either way
+`Terms.allianceEnded` writes both colonies a letter and logs a line. Notice 0 ends it at once.
+
+**Betrayal.** `Standing.offend(mine, theirs, amount > 0, why)` on an ALLIED pair, notice or not, is
+a betrayal by `mine` — the first colony is always the one that acted (`WarBridge.offend` and
+Colonist Thieves pass the thief's colony first; the sack of a town passes the attacker's). So is
+`/war declare <colony> <goal> betray` on an ally (`Standing.declare(..., true)`); without the word an
+ally cannot be declared on, and the War Table never offers it. The private `betray`:
+
+- ends the alliance at once: TENSE at standing `warThreshold` (-40), notice, offer and refusal
+  cleared; then, for a declaration, WAR with the goal;
+- remembers: `betrayer = mine`, `betrayedUntil = now + betrayalMemoryHours × HOUR`. Until then
+  `untrusted(mine, theirs)` is true and `mine` may not offer `theirs` an alliance; `theirs` may
+  still offer one to `mine`;
+- finds the witnesses, every third colony in the betrayer's dimension that is allied with either
+  side, or whose centre is within `betrayalSightBlocks` (flat) of either centre (0: every colony in
+  the dimension);
+- lowers each witness's standing toward the betrayer by `betrayalWitnessCost`, the victim's allies'
+  by twice that, through the private `lower`, which never counts as a betrayal itself (a witness
+  allied with the betrayer stays allied);
+- calls `Terms.betrayed`: the victim gets an IMPORTANT message and a letter, each witness a letter
+  and, if a manager is online, a message, the betrayer a letter naming who saw it, and the war log
+  one line.
+
+**Save format.** Each pair also saves `noticeUntil` (long), `noticeBy` (int), `betrayer` (int),
+`betrayedUntil` (long), `refusedBy` (int) and `refusedUntil` (long). A 0.3.0 save has none of them
+and reads them as 0, which means "none": an ALLIED pair from 0.3.0 stays allied with no notice
+running. Colony id 0 is never a real colony.
+
+**Ranks (`colony/Rights`).** Acting (offer, accept, refuse, leave, stay) needs
+`getPermissions().getRank(player).isColonyManager()` — the owner or an officer — and not a hostile
+rank; viewing (lists, letters) needs `Action.ACCESS_HUTS`. An operator (permission 2) may act for
+the colony they stand in, logged as `[caravan] op <name> acted for <colony>`. "My colony" for
+`/caravan` is the colony at the player's position if they are a manager there (or an operator),
+otherwise the only colony in the dimension they manage, otherwise "Stand in your colony".
+`WarTableMessage` re-checks `Rights.canAct` for OFFER, ACCEPT, REFUSE, ALLY, LEAVE and STAY, on top
+of the huts permission every verb needs.
+
+**Letters (`colony/Letters`, SavedData `colonies_at_war_letters`).** Every offer, answer, notice,
+end and betrayal writes a letter to each colony it concerns:
+`boxes: {<colonyId>: {letters: [{t, from, key, args: [string], important}], read: {<uuid>: long}}}`.
+A letter is a lang key and text arguments; 0.3.0's English peace messages go in under
+`letters.said`. A box keeps `lettersKept` letters and drops any older than 14 × 24 hours; letters in
+one box are a tick apart at least, and a player's read mark is the time of the newest letter they
+have read. `PlayerLoggedInEvent` shows a manager the unread letters of every colony they manage,
+at most 8, then "and N more - /caravan letters"; nothing is marked read until `/caravan letters`.
 
 The war goal `conquer` (declared at conquest depth only) makes a won campaign end the war on the
 spot: `Campaigns.subjugate` writes a `Vassalage` (lord, vassal, until = now + vassalDays days,

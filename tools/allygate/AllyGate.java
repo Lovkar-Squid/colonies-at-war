@@ -1,0 +1,506 @@
+package me.lovkar.allygate;
+
+import com.minecolonies.api.colony.IColony;
+import com.minecolonies.api.colony.IColonyManager;
+import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import me.lovkar.war.WarConfig;
+import me.lovkar.war.api.WarBridge;
+import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.Letters;
+import me.lovkar.war.colony.Rights;
+import me.lovkar.war.colony.Standing;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Rig gate for alliances (0.4.0, C1).
+ *
+ * <p>Four colonies: Oakford and Millbrook 300 blocks apart, Ashgrove 900 from Millbrook and allied
+ * to it, Farrow 5000 away and tied to nobody. Oakford has an owner, an officer and a friend, all
+ * fake players; an operator stands in Oakford too. The gate reads a 0.3.0-shaped save, offers and
+ * accepts alliances, checks who may act, gives and takes back notice and lets the notice clock end
+ * an alliance (with the clock moved forward through {@code Standing.nowForTests}), has Oakford
+ * betray Millbrook through {@code WarBridge.offend} and then by declaring war with the word betray,
+ * and checks the letters, the refusal cooldown and a save read back.</p>
+ */
+@Mod("allygate")
+public final class AllyGate {
+    private static final Logger LOGGER = LoggerFactory.getLogger("allygate");
+    private static final String STANDING = "colonies_at_war_standing";
+    private static final int SETUP = 40;
+    private static final int FIRST = 80;
+    private static final int LEAVE = 100;
+    /** Long enough after LEAVE for the 600-tick notice clock to have run at least once. */
+    private static final int AFTER_CLOCK = LEAVE + 640;
+    private static final int TIMEOUT = 2400;
+
+    private int tick;
+    private MinecraftServer server;
+    private ServerLevel level;
+    private IColony oakford;
+    private IColony millbrook;
+    private IColony ashgrove;
+    private IColony farrow;
+    private FakePlayer owner;
+    private FakePlayer officer;
+    private FakePlayer friend;
+    private FakePlayer op;
+    private FakePlayer farrowOwner;
+    private long noticeEnds;
+    private int fails;
+    private int checks;
+    private boolean finished;
+
+    public AllyGate(final IEventBus bus) {
+        NeoForge.EVENT_BUS.addListener(this::onTick);
+    }
+
+    private void check(final String what, final boolean ok, final Object detail) {
+        checks++;
+        if (!ok) {
+            fails++;
+        }
+        LOGGER.info("[allygate] CHECK {}: {} {}", what, ok ? "OK" : "FAIL", detail);
+    }
+
+    private void onTick(final ServerTickEvent.Post e) {
+        if (finished) {
+            return;
+        }
+        tick++;
+        server = e.getServer();
+        try {
+            if (tick == SETUP) {
+                setUp();
+            } else if (tick == FIRST) {
+                if (oakford == null || millbrook == null || ashgrove == null || farrow == null) {
+                    check("four colonies to test with", false, "setup failed");
+                    finish();
+                    return;
+                }
+                oldSave();
+                offerAndAccept();
+                rights();
+            } else if (tick == LEAVE) {
+                leave();
+            } else if (tick == AFTER_CLOCK) {
+                noticeRanOut();
+                betrayal();
+                declareOnAnAlly();
+                cooldown();
+                saveAndReadBack();
+                letters();
+                finish();
+            }
+            if (!finished && tick >= TIMEOUT) {
+                check("the gate finished before the time ran out", false, tick);
+                finish();
+            }
+        } catch (final Throwable t) {
+            LOGGER.error("[allygate] the probe broke at tick {}", tick, t);
+            check("probe runs", false, t.toString());
+            finish();
+        }
+    }
+
+    private void finish() {
+        finished = true;
+        Standing.nowForTests = -1L;
+        WarConfig.allianceNeedsWarmForTests = null;
+        if (op != null) {
+            server.getPlayerList().deop(op.getGameProfile());
+        }
+        LOGGER.info("[allygate] {} checks, {} failed", checks, fails);
+        LOGGER.info("[allygate] RESULT {}", fails == 0 && checks > 0 ? "PASS" : "FAIL");
+        server.halt(false);
+    }
+
+    // ------------------------------------------------------------------ the four colonies
+
+    private void setUp() {
+        level = server.overworld();
+        final BlockPos oak = surface(8, 8);
+        final BlockPos mill = surface(308, 8);
+        final BlockPos ash = surface(308, 908);
+        final BlockPos far = surface(5008, 8);
+        for (final BlockPos c : new BlockPos[] {oak, mill, ash, far}) {
+            for (int cx = -2; cx <= 2; cx++) {
+                for (int cz = -2; cz <= 2; cz++) {
+                    level.setChunkForced((c.getX() >> 4) + cx, (c.getZ() >> 4) + cz, true);
+                }
+            }
+        }
+        owner = fake("oakford_owner", oak);
+        officer = fake("oakford_officer", oak);
+        friend = fake("oakford_friend", oak);
+        op = fake("rig_op", oak);
+        farrowOwner = fake("farrow_owner", far);
+        oakford = IColonyManager.getInstance().createColony(level, oak, owner, "Oakford", "Medieval Oak");
+        millbrook = IColonyManager.getInstance().createColony(level, mill, fake("millbrook_owner", mill), "Millbrook", "Medieval Oak");
+        ashgrove = IColonyManager.getInstance().createColony(level, ash, fake("ashgrove_owner", ash), "Ashgrove", "Medieval Oak");
+        farrow = IColonyManager.getInstance().createColony(level, far, farrowOwner, "Farrow", "Medieval Oak");
+        check("four colonies are created", oakford != null && millbrook != null && ashgrove != null && farrow != null,
+                id(oakford) + " " + id(millbrook) + " " + id(ashgrove) + " " + id(farrow));
+        if (oakford == null) {
+            return;
+        }
+        oakford.getPermissions().addPlayer(officer.getGameProfile(), oakford.getPermissions().getRankOfficer());
+        oakford.getPermissions().addPlayer(friend.getGameProfile(), oakford.getPermissions().getRankFriend());
+        server.getPlayerList().op(op.getGameProfile());
+    }
+
+    private static String id(final IColony c) {
+        return c == null ? "none" : c.getName() + "=" + c.getID();
+    }
+
+    private BlockPos surface(final int x, final int z) {
+        level.getChunk(x >> 4, z >> 4);
+        return new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
+    }
+
+    private FakePlayer fake(final String name, final BlockPos at) {
+        final FakePlayer p = FakePlayerFactory.get(level, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name));
+        p.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        return p;
+    }
+
+    /** Run a command the way a player typing it would; the command's result, 0 when it failed or did not parse. */
+    private int run(final CommandSourceStack source, final String command) {
+        try {
+            final int result = server.getCommands().getDispatcher().execute(command, source);
+            LOGGER.info("[allygate] /{} -> {}", command, result);
+            return result;
+        } catch (final CommandSyntaxException e) {
+            LOGGER.info("[allygate] /{} -> refused: {}", command, e.getMessage());
+            return 0;
+        }
+    }
+
+    private int as(final FakePlayer player, final String command) {
+        return run(player.createCommandSourceStack(), command);
+    }
+
+    /** An operator's console, standing at a colony's centre. */
+    private int console(final IColony at, final String command) {
+        return run(server.createCommandSourceStack().withLevel(level).withPosition(Vec3.atCenterOf(at.getCenter())), command);
+    }
+
+    // ------------------------------------------------------------------ 1: a 0.3.0 save
+
+    @SuppressWarnings("unchecked")
+    private static <T> T field(final Object o, final String name) throws ReflectiveOperationException {
+        final Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return (T) f.get(o);
+    }
+
+    private void oldSave() throws ReflectiveOperationException {
+        final CompoundTag tag = new CompoundTag();
+        final CompoundTag pairs = new CompoundTag();
+        final CompoundTag allied = new CompoundTag();
+        allied.putInt("standing", 55);
+        allied.putString("state", "ALLIED");
+        allied.putLong("until", 0);
+        allied.putString("goal", "");
+        allied.putInt("lord", 0);
+        allied.putInt("vassal", 0);
+        allied.putLong("vassalUntil", 0);
+        pairs.put("901-902", allied);
+        final CompoundTag offered = new CompoundTag();
+        offered.putInt("standing", 3);
+        offered.putString("state", "WAR");
+        offered.putLong("until", 0);
+        offered.putString("goal", "plunder");
+        offered.putInt("offerFrom", 901);
+        offered.putString("offerKind", "peace");
+        offered.putString("offerTerms", "tribute");
+        offered.putInt("offerGold", 20);
+        offered.putLong("offerUntil", 123456L);
+        offered.putInt("lord", 0);
+        offered.putInt("vassal", 0);
+        offered.putLong("vassalUntil", 0);
+        pairs.put("901-903", offered);
+        tag.put("pairs", pairs);
+        tag.putIntArray("campaign", new int[0]);
+        final CompoundTag convoys = new CompoundTag();
+        convoys.putLongArray("901->902", new long[] {5L, 6L});
+        tag.put("convoys", convoys);
+
+        final Standing read = Standing.FACTORY.deserializer().apply(tag, server.registryAccess());
+        final Map<String, Standing.Relation> got = field(read, "pairs");
+        final Map<String, List<Long>> days = field(read, "convoys");
+        final Standing.Relation a = got.get("901-902");
+        final Standing.Relation o = got.get("901-903");
+        check("1. a 0.3.0 save: the allied pair reads ALLIED, standing 55, no notice, no betrayal, no refusal",
+                a != null && a.state == Standing.State.ALLIED && a.standing == 55 && a.noticeUntil == 0 && a.noticeBy == 0
+                        && a.betrayer == 0 && a.betrayedUntil == 0 && a.refusedBy == 0 && a.refusedUntil == 0,
+                a == null ? "lost" : a.state + " " + a.standing + " notice " + a.noticeBy + "@" + a.noticeUntil);
+        check("1. a 0.3.0 save: the offer reads the same", o != null && o.offer != null && o.offer.from() == 901
+                        && "peace".equals(o.offer.kind()) && "tribute".equals(o.offer.terms()) && o.offer.gold() == 20
+                        && o.offer.until() == 123456L && o.state == Standing.State.WAR,
+                o == null || o.offer == null ? "lost" : o.offer.toString());
+        check("1. a 0.3.0 save: the convoy days read the same", List.of(5L, 6L).equals(days.get("901->902")), days);
+    }
+
+    // ------------------------------------------------------------------ 2: offer and accept
+
+    private void offerAndAccept() {
+        final int oak = oakford.getID();
+        final int mill = millbrook.getID();
+        check("2. Oakford and Millbrook start at standing 0, at peace",
+                Standing.between(oakford, mill) == 0 && Standing.state(oakford, mill) == Standing.State.PEACE
+                        && Standing.mayAlly(oakford, mill), Standing.between(oakford, mill) + " " + Standing.state(oakford, mill));
+        final String offered = Terms.offerAlliance(level, oakford, mill);
+        final Standing.Offer offer = Standing.offerBetween(millbrook, oak);
+        check("2. Oakford offers Millbrook an alliance at standing 0", offered == null && offer != null && !offer.isPeace()
+                        && offer.from() == oak && offer.until() - Standing.now(level) == WarConfig.allyOfferHours() * WarConfig.HOUR,
+                offered == null ? offer : Terms.text(offered).getString());
+        final String accepted = Terms.accept(level, millbrook, oak);
+        check("2. Millbrook accepts: allied, standing at least 40", accepted == null && Standing.allied(oakford, mill)
+                        && Standing.between(millbrook, oak) >= 40 && WarBridge.allied(millbrook, oak),
+                accepted == null ? Standing.state(oakford, mill) + " " + Standing.between(oakford, mill) : Terms.text(accepted).getString());
+
+        final int ash = ashgrove.getID();
+        final String a1 = Terms.offerAlliance(level, millbrook, ash);
+        final String a2 = Terms.accept(level, ashgrove, mill);
+        check("2. Ashgrove and Millbrook ally the same way", a1 == null && a2 == null && Standing.allied(ashgrove, mill),
+                Standing.state(ashgrove, mill));
+
+        // a pair at war: Farrow wronged by Ashgrove until tense, and Farrow declares
+        Standing.offend(ashgrove, farrow.getID(), 50, "allygate");
+        final boolean declared = Standing.declare(farrow, ash, "plunder");
+        final String atWar = Terms.cannotOfferAlliance(farrow, ash);
+        check("2. a pair at war is refused, with the reason", declared && !Standing.mayAlly(farrow, ash) && atWar != null
+                        && atWar.startsWith("com.colonies_at_war.ally.no.war"),
+                declared + " " + (atWar == null ? "allowed" : Terms.text(atWar).getString()));
+
+        WarConfig.allianceNeedsWarmForTests = true;
+        final String warm = Terms.cannotOfferAlliance(oakford, farrow.getID());
+        final boolean may = Standing.mayAlly(oakford, farrow.getID());
+        WarConfig.allianceNeedsWarmForTests = null;
+        check("2. with allianceNeedsWarm on, peace at standing 0 is refused", !may && warm != null
+                        && warm.startsWith("com.colonies_at_war.ally.no.warm") && Standing.mayAlly(oakford, farrow.getID()),
+                warm == null ? "allowed" : Terms.text(warm).getString());
+    }
+
+    // ------------------------------------------------------------------ 3: who may act
+
+    private void rights() {
+        check("3. the owner may act for Oakford", Rights.canAct(owner, oakford), "");
+        check("3. an officer may act for Oakford", Rights.canAct(officer, oakford), "");
+        check("3. a friend may not act for Oakford", !Rights.canAct(friend, oakford), "may view: " + Rights.canView(friend, oakford));
+        check("3. an operator standing in Oakford may act for it, not for Millbrook",
+                Rights.isOp(op) && Rights.canAct(op, oakford) && !Rights.canAct(op, millbrook), Rights.isOp(op));
+        check("3. 'my colony' is Oakford for the owner, nothing for the friend",
+                Rights.myColony(owner) != null && Rights.myColony(owner).getID() == oakford.getID() && Rights.myColony(friend) == null, "");
+        final int r = as(friend, "caravan ally offer " + farrow.getID());
+        check("3. the friend's /caravan ally offer is refused and nothing changes",
+                r == 0 && Standing.offerBetween(oakford, farrow.getID()) == null, r);
+        final int list = as(owner, "caravan ally list");
+        check("3. the owner's /caravan ally list shows Oakford's one ally", list == 1, list);
+    }
+
+    // ------------------------------------------------------------------ 4: leave, stay, and the clock
+
+    private void leave() {
+        final int mill = millbrook.getID();
+        final String no = Terms.breakAlliance(level, oakford, mill);
+        check("4. leave: notice is given and the two are still allied", no == null && Standing.inNotice(oakford, mill)
+                        && Standing.allied(oakford, mill) && WarBridge.allied(millbrook, oakford.getID())
+                        && Standing.noticeBy(millbrook, oakford.getID()) == oakford.getID()
+                        && Standing.noticeUntil(oakford, mill) - Standing.now(level) == WarConfig.allianceNoticeHours() * WarConfig.HOUR,
+                no == null ? Standing.noticeUntil(oakford, mill) : Terms.text(no).getString());
+        final String twice = Terms.breakAlliance(level, millbrook, oakford.getID());
+        final String notMine = Terms.stay(level, millbrook, oakford.getID());
+        check("4. notice cannot be given twice, and only the leaver may stay",
+                twice != null && notMine != null && Standing.inNotice(oakford, mill), "");
+        final int stay = as(officer, "caravan ally stay " + mill);
+        check("4. the officer's /caravan ally stay takes the notice back", stay == 1 && !Standing.inNotice(oakford, mill)
+                && Standing.allied(oakford, mill), stay);
+        final int again = as(owner, "caravan ally leave " + mill);
+        noticeEnds = Standing.noticeUntil(oakford, mill);
+        check("4. the owner's /caravan ally leave gives notice again", again == 1 && noticeEnds > 0, noticeEnds);
+        // the clock past the notice; nobody looks at the pair until the 600-tick clock has run
+        Standing.nowForTests = noticeEnds + 1;
+    }
+
+    private void noticeRanOut() throws ReflectiveOperationException {
+        final Standing data = level.getDataStorage().computeIfAbsent(Standing.FACTORY, STANDING);
+        final Map<String, Standing.Relation> pairs = field(data, "pairs");
+        final int a = Math.min(oakford.getID(), millbrook.getID());
+        final int b = Math.max(oakford.getID(), millbrook.getID());
+        final Standing.Relation r = pairs.get(a + "-" + b);
+        Standing.nowForTests = -1L;
+        check("4. the notice clock ended the alliance by itself: peace, standing 0",
+                r != null && r.state == Standing.State.PEACE && r.standing == 0 && r.noticeBy == 0,
+                r == null ? "lost" : r.state + " " + r.standing);
+        check("4. both have a letter saying the alliance is over",
+                has(oakford, "com.colonies_at_war.ally.letter.ended") && has(millbrook, "com.colonies_at_war.ally.letter.ended"), "");
+    }
+
+    private boolean has(final IColony colony, final String key) {
+        for (final Letters.Letter l : Letters.all(server, colony.getID())) {
+            if (l.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ 5: betrayal
+
+    private void betrayal() {
+        final int oak = oakford.getID();
+        final int mill = millbrook.getID();
+        final String o = Terms.offerAlliance(level, oakford, mill);
+        final String y = Terms.accept(level, millbrook, oak);
+        check("5. Oakford and Millbrook ally again", o == null && y == null && Standing.allied(oakford, mill), Standing.state(oakford, mill));
+        final int ashBefore = Standing.between(ashgrove, oak);
+        final int farBefore = Standing.between(farrow, oak);
+        WarBridge.offend(oakford, mill, 10, "rob");
+        check("5. after WarBridge.offend while allied they are no longer allied", !Standing.allied(oakford, mill)
+                && !WarBridge.allied(oakford, mill), Standing.state(oakford, mill));
+        check("5. Millbrook's standing to Oakford is -40 and the pair is TENSE",
+                Standing.between(millbrook, oak) == -40 && Standing.state(millbrook, oak) == Standing.State.TENSE,
+                Standing.between(millbrook, oak) + " " + Standing.state(millbrook, oak));
+        check("5. Ashgrove, Millbrook's ally 900 away, is down 30 toward Oakford and still Millbrook's ally",
+                Standing.between(ashgrove, oak) == ashBefore - 30 && Standing.allied(ashgrove, mill),
+                ashBefore + " -> " + Standing.between(ashgrove, oak));
+        check("5. Farrow, 5000 away and nobody's ally, is unchanged", Standing.between(farrow, oak) == farBefore,
+                farBefore + " -> " + Standing.between(farrow, oak));
+        final String again = Terms.cannotOfferAlliance(oakford, mill);
+        check("5. a fresh Oakford offer to Millbrook is refused: untrusted", Standing.untrusted(oakford, mill)
+                        && !Standing.mayAlly(oakford, mill) && again != null && again.startsWith("com.colonies_at_war.ally.no.untrusted"),
+                again == null ? "allowed" : Terms.text(again).getString());
+        check("5. a Millbrook offer to Oakford is allowed: forgiving is", Standing.mayAlly(millbrook, oak)
+                && Terms.cannotOfferAlliance(millbrook, oak) == null && !Standing.untrusted(millbrook, oak), "");
+        check("5. the victim, the witness and the betrayer have their letters",
+                has(millbrook, "com.colonies_at_war.betrayal.letter.victim")
+                        && has(ashgrove, "com.colonies_at_war.betrayal.letter.ally_of_victim")
+                        && has(oakford, "com.colonies_at_war.betrayal.letter.betrayer")
+                        && !has(farrow, "com.colonies_at_war.betrayal.letter.witness"), "");
+    }
+
+    // ------------------------------------------------------------------ 6: war on an ally
+
+    private void declareOnAnAlly() {
+        final int oak = oakford.getID();
+        final int mill = millbrook.getID();
+        final String o = Terms.offerAlliance(level, millbrook, oak);
+        final String y = Terms.accept(level, oakford, mill);
+        check("6. Millbrook forgives: allied again, the memory gone", o == null && y == null && Standing.allied(oakford, mill)
+                && !Standing.untrusted(oakford, mill), Standing.state(oakford, mill));
+        final int ashBefore = Standing.between(ashgrove, oak);
+        final int plain = console(oakford, "war declare " + mill + " plunder");
+        check("6. /war declare on an ally is refused", plain == 0 && Standing.allied(oakford, mill), plain);
+        final int betray = console(oakford, "war declare " + mill + " plunder betray");
+        check("6. with betray the betrayal is applied and the state is WAR", betray == 1
+                        && Standing.state(oakford, mill) == Standing.State.WAR && Standing.untrusted(oakford, mill)
+                        && "plunder".equals(Standing.goal(oakford, mill)) && Standing.between(ashgrove, oak) == ashBefore - 30,
+                betray + " " + Standing.state(oakford, mill) + ", Ashgrove " + ashBefore + " -> " + Standing.between(ashgrove, oak));
+    }
+
+    // ------------------------------------------------------------------ 9: the refusal cooldown
+
+    private void cooldown() {
+        final int far = farrow.getID();
+        final int offer = as(owner, "caravan ally offer " + far);
+        final int refuse = as(farrowOwner, "caravan ally refuse " + oakford.getID());
+        check("9. the owner's /caravan ally offer to Farrow is made, and Farrow's owner refuses it",
+                offer == 1 && refuse == 1 && Standing.offerBetween(oakford, far) == null, offer + " " + refuse);
+        final int again = as(owner, "caravan ally offer " + far);
+        final long until = Standing.refusedUntil(oakford, far);
+        check("9. the same offer again within 12 hours is refused", again == 0 && Standing.offerBetween(oakford, far) == null
+                        && until - Standing.now(level) == WarConfig.allyOfferCooldownHours() * WarConfig.HOUR
+                        && Standing.mayAlly(farrow, oakford.getID()),
+                again + ", cooldown until " + until);
+    }
+
+    // ------------------------------------------------------------------ 8: save and read back
+
+    private void saveAndReadBack() throws ReflectiveOperationException {
+        // a notice running: Ashgrove leaves Millbrook
+        final String no = Terms.breakAlliance(level, ashgrove, millbrook.getID());
+        final Standing data = level.getDataStorage().computeIfAbsent(Standing.FACTORY, STANDING);
+        final CompoundTag saved = data.save(new CompoundTag(), server.registryAccess());
+        final Standing read = Standing.FACTORY.deserializer().apply(saved, server.registryAccess());
+        final Map<String, Standing.Relation> before = field(data, "pairs");
+        final Map<String, Standing.Relation> after = field(read, "pairs");
+        final StringBuilder diff = new StringBuilder();
+        for (final Map.Entry<String, Standing.Relation> e : before.entrySet()) {
+            final Standing.Relation x = e.getValue();
+            final Standing.Relation z = after.get(e.getKey());
+            if (z == null || x.state != z.state || x.standing != z.standing || x.noticeUntil != z.noticeUntil
+                    || x.noticeBy != z.noticeBy || x.betrayer != z.betrayer || x.betrayedUntil != z.betrayedUntil
+                    || x.refusedBy != z.refusedBy || x.refusedUntil != z.refusedUntil) {
+                diff.append(e.getKey()).append(' ');
+            }
+        }
+        final Standing.Relation notice = after.get(key(ashgrove, millbrook));
+        final Standing.Relation betrayed = after.get(key(oakford, millbrook));
+        final Standing.Relation refused = after.get(key(oakford, farrow));
+        check("8. save and read back: notice, betrayer and refusal keep their values", no == null && diff.isEmpty()
+                        && notice != null && notice.noticeBy == ashgrove.getID() && notice.noticeUntil > 0
+                        && betrayed != null && betrayed.betrayer == oakford.getID() && betrayed.betrayedUntil > 0
+                        && refused != null && refused.refusedBy == farrow.getID() && refused.refusedUntil > 0,
+                "changed: [" + diff + "]");
+
+        final Letters letters = Letters.of(server);
+        final CompoundTag lsaved = letters.save(new CompoundTag(), server.registryAccess());
+        final CompoundTag lagain = Letters.FACTORY.deserializer().apply(lsaved, server.registryAccess())
+                .save(new CompoundTag(), server.registryAccess());
+        check("8. the letters save and read back the same", lsaved.equals(lagain), lsaved.getCompound("boxes").getAllKeys());
+    }
+
+    private static String key(final IColony a, final IColony b) {
+        return Math.min(a.getID(), b.getID()) + "-" + Math.max(a.getID(), b.getID());
+    }
+
+    // ------------------------------------------------------------------ 7: letters
+
+    private void letters() {
+        check("7. every party has letters", Letters.count(server, oakford.getID()) > 0 && Letters.count(server, millbrook.getID()) > 0
+                && Letters.count(server, ashgrove.getID()) > 0 && Letters.count(server, farrow.getID()) > 0, "");
+        for (int i = 0; i < 40; i++) {
+            Letters.write(level, farrow.getID(), 0, "com.colonies_at_war.letters.said", false, "letter " + i);
+        }
+        final List<Letters.Letter> kept = Letters.all(server, farrow.getID());
+        check("7. a colony keeps at most lettersKept letters, the newest", kept.size() == WarConfig.lettersKept()
+                        && "letter 39".equals(kept.get(kept.size() - 1).args().get(0)),
+                kept.size() + " kept");
+        final int unread = Letters.unread(farrowOwner).size();
+        final List<Component> login = Letters.atLogin(farrowOwner);
+        final Object more = login.size() == 10 && login.get(9).getContents() instanceof TranslatableContents t
+                && "com.colonies_at_war.letters.more".equals(t.getKey()) && t.getArgs().length == 1 ? t.getArgs()[0] : null;
+        check("7. at login: a head line, 8 letters and 'and N more'", unread == WarConfig.lettersKept() && login.size() == 10
+                        && Integer.valueOf(unread - 8).equals(more),
+                unread + " unread, " + login.size() + " lines, more: " + more);
+        check("7. a friend gets no letters: not a manager", Letters.unread(friend).isEmpty(), "");
+        final int read = as(farrowOwner, "caravan letters");
+        check("7. /caravan letters lists them and marks them read", read == WarConfig.lettersKept()
+                        && Letters.unread(farrowOwner).isEmpty() && Letters.atLogin(farrowOwner).isEmpty(),
+                read + " shown, " + Letters.unread(farrowOwner).size() + " left unread");
+        check("7. the officer still has Oakford's letters unread", !Letters.unread(officer).isEmpty(), Letters.unread(officer).size());
+    }
+}
