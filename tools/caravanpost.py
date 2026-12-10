@@ -37,6 +37,8 @@ CARTERS = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3}
 PIGEONS = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3}
 EAGLES = {1: 0, 2: 1, 3: 1, 4: 1, 5: 2}
 RACKS = {1: 2, 2: 3, 3: 4, 4: 6, 5: 8}
+# parked covered wagons: (centre x, first z, accent, the end the tongue points to); see wagon()
+WAGONS = {lv: [(8, -3, "red", "south")] + ([(8, 6, "blue", "north")] if lv >= 3 else []) for lv in range(1, 6)}
 
 HALL = (-6, -11, 6, -5)          # outer walls x0, z0, x1, z1
 ROAD = (0, 1, 12)
@@ -896,12 +898,17 @@ def tack_stable(s, level):
 
 
 def wagon_yard(s, level):
-    """The east side of the yard: covered wagons parked in the open, hitching posts, a trough."""
-    wagon(s, 8, -3, "red", level, tongue=level < 3 or True)
-    s.tag(8, 1, -4, "loading")
+    """The east side of the yard: covered wagons parked in the open, hitching posts, a trough.
+
+    The red wagon (every level) stands with its tail to the hall and its tongue towards the gate. The
+    blue one (level 3+) is turned round, nose to nose with it: the two tongues and yokes meet across
+    a one-cell lane, which is the blue wagon's loading cell, and its open tail with the cargo and the
+    lantern faces the gate."""
+    for cx, zt, accent, front in WAGONS[level]:
+        wagon(s, cx, zt, accent, level, front)
+    s.tag(8, 1, -4, "loading")                     # behind the red wagon's tail
     if level >= 3:
-        wagon(s, 8, 6, "blue", level, tongue=False)
-        s.tag(8, 1, 5, "loading")
+        s.tag(8, 1, 4, "loading")                  # the lane between the two yokes
     # hitching rails and a trough along the east edge
     for z in (0, 1, 2, 3) if level < 3 else (0, 3, 7, 10):
         s.set(11, 1, z, fence("dark_oak")); s.set(11, 2, z, fence("dark_oak"))
@@ -912,15 +919,22 @@ def wagon_yard(s, level):
         s.set(12, 1, 1, HAY); s.set(12, 2, 1, HAY); s.set(12, 1, 2, HAY); s.set(12, 1, 3, barrel("up"))
 
 
-def wagon(s, cx, zt, accent, level, tongue=True):
-    """A covered wagon: bed zt+1..zt+4 with a wheel at each end, and a round-backed canvas hood zt..zt+5.
+def wagon(s, cx, zt, accent, level, front="south"):
+    """A covered wagon in the cells zt..zt+5 along z: a bed with a wheel at each end, a round-backed
+    canvas hood, and a tongue with a yoke.
 
     The hood is five wide and rounded: canvas walls two high, a shoulder of smooth-quartz stairs,
     wool, a second shoulder and a one-block crown, so from any side it reads as an arch. Spruce hoops
     (the full outline) stand at the two ends; the crown carries the accent colour. A lantern hangs
-    from the rear hoop, there is a driver's bench under the front, and a tongue with a stripped-log
-    yoke runs towards the gate."""
+    from the rear hoop over the open tail and its cargo, and there is a driver's bench under the
+    front. The tongue is a line of spruce slabs on the ground from under the front axle to under the
+    front hoop, ending in a stripped-log yoke across the wagon's nose, one cell beyond the hood.
+    `front` is the end the tongue points to: "south" (tail at zt) or "north" (tail at zt + 5)."""
     Q = "minecraft:smooth_quartz_stairs"
+
+    def Z(d):                                 # d = 0 at the tail .. 5 at the front hoop, 6 the yoke
+        return zt + d if front == "south" else zt + 5 - d
+    behind = "north" if front == "south" else "south"      # towards the tail
     hood = {                                  # (dx, y): (kind, facing of the stair)
         (-2, 4): "w", (-2, 5): "w", (2, 4): "w", (2, 5): "w",
         (-2, 6): ("s", "east"), (2, 6): ("s", "west"),
@@ -928,15 +942,15 @@ def wagon(s, cx, zt, accent, level, tongue=True):
         (-1, 7): ("s", "east"), (1, 7): ("s", "west"), (0, 7): "c",
     }
     for x in range(cx - 1, cx + 2):                       # the bed
-        for z in range(zt + 1, zt + 5):
-            s.set(x, 3, z, P["spruce"])
+        for d in range(1, 5):
+            s.set(x, 3, Z(d), P["spruce"])
     for x in (cx - 1, cx + 1):
-        for z in range(zt + 1, zt + 5):
-            s.set(x, 3, z, lg("spruce_log", "z"))
+        for d in range(1, 5):
+            s.set(x, 3, Z(d), lg("spruce_log", "z"))
     for xs in (cx - 2, cx + 2):                           # mudguards between the wheels
-        for z in (zt + 2, zt + 3):
-            s.set(xs, 3, z, P["spruce"])
-    for zc in (zt + 1, zt + 4):                           # axles and wheels
+        for d in (2, 3):
+            s.set(xs, 3, Z(d), P["spruce"])
+    for zc in (Z(1), Z(4)):                               # axles and wheels
         for x in range(cx - 2, cx + 3):
             s.set(x, 2, zc, lg("dark_oak_log", "x"))
         for xw in (cx - 2, cx + 2):
@@ -945,14 +959,13 @@ def wagon(s, cx, zt, accent, level, tongue=True):
                 s.set(xw, 2 + dy, zc + dz, trap("spruce", facing, "bottom", True))
             for dy, dz in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
                 s.set(xw, 2 + dy, zc + dz, None)
-    for z in range(zt, zt + 6):                           # the hood
-        hoop = z in (zt, zt + 5)
+    for d in range(0, 6):                                 # the hood
+        z = Z(d)
+        hoop = d in (0, 5)
         for (dx, y), k in hood.items():
             x = cx + dx
             if hoop:
-                if k == "w":
-                    s.set(x, y, z, P["spruce"])
-                elif k == "c":
+                if k in ("w", "c"):
                     s.set(x, y, z, P["spruce"])
                 else:
                     s.set(x, y, z, st("minecraft:spruce_stairs", k[1]))
@@ -962,21 +975,23 @@ def wagon(s, cx, zt, accent, level, tongue=True):
                 s.set(x, y, z, wool(accent))
             else:
                 s.set(x, y, z, st(Q, k[1]))
-    for z in range(zt + 1, zt + 5):                       # the accent band along both sides
-        s.set(cx - 2, 5, z, wool(accent)); s.set(cx + 2, 5, z, wool(accent))
+    for d in range(1, 5):                                 # the accent band along both sides
+        s.set(cx - 2, 5, Z(d), wool(accent)); s.set(cx + 2, 5, Z(d), wool(accent))
     # open tail: cargo under the hood, a lantern hung from the rear hoop
     for x in (cx - 1, cx, cx + 1):
-        s.set(x, 4, zt, None); s.set(x, 4, zt + 1, None)
-    s.set(cx - 1, 4, zt + 1, barrel("up")); s.set(cx, 4, zt + 1, crate()); s.set(cx + 1, 4, zt + 1, barrel("up"))
-    s.set(cx, 3, zt, P["spruce"])
-    s.set(cx, 4, zt, None)
-    s.set(cx, 5, zt, lamp(hanging=True))
-    # driver's bench under the front of the hood
-    s.set(cx, 4, zt + 4, st("minecraft:spruce_stairs", "north"))
-    if tongue:
-        s.set(cx, 1, zt + 6, sl("minecraft:spruce_slab", "bottom"))
-        for x in (cx - 1, cx, cx + 1):
-            s.set(x, 1, zt + 7, lg("stripped_spruce_log", "x"))
+        s.set(x, 4, Z(0), None); s.set(x, 4, Z(1), None)
+    s.set(cx - 1, 4, Z(1), barrel("up")); s.set(cx, 4, Z(1), crate()); s.set(cx + 1, 4, Z(1), barrel("up"))
+    s.set(cx, 3, Z(0), P["spruce"])
+    s.set(cx, 4, Z(0), None)
+    s.set(cx, 5, Z(0), lamp(hanging=True))
+    # driver's bench under the front of the hood, its back to the cargo, the driver facing the tongue
+    s.set(cx, 4, Z(4), st("minecraft:spruce_stairs", behind))
+    # the tongue: a pole on the ground from under the front axle to under the front hoop, and a yoke
+    # across the wagon's nose
+    for d in (4, 5):
+        s.set(cx, 1, Z(d), sl("minecraft:spruce_slab", "bottom"))
+    for x in (cx - 1, cx, cx + 1):
+        s.set(x, 1, Z(6), lg("stripped_spruce_log", "x"))
 
 
 def stalls(s, level):

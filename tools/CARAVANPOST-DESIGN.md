@@ -80,9 +80,13 @@ panels, nest holes, one roof family, mews arm, wagons, awnings, walls). The fina
 - **Wagons.** The hood is a five-wide round-backed canvas: walls two high, a shoulder of smooth-quartz stairs,
   wool, a second shoulder and a one-block crown in the wagon's accent colour (red or blue), a coloured band
   along each side. Spruce hoops (the full outline) stand at both ends, a lantern hangs from the rear hoop
-  and there is a driver's bench under the front. The red wagon has a tongue with a stripped-log yoke
-  towards the gate; the blue one (level 3+) is parked against the south edge and has no room for one.
-  Wheels are open spruce trapdoors on dark-oak axles.
+  over the open tail and its cargo, and there is a driver's bench under the front. Both wagons have the
+  same tongue: a line of spruce slabs on the ground from under the front axle to under the front hoop,
+  ending in a stripped-log yoke across the nose. The red wagon stands with its tail to the hall and its tongue towards
+  the gate; the blue one (level 3+) is turned round, nose to nose with it, so its open tail and lantern face
+  the gate and the two yokes meet across a one-cell lane, the blue wagon's loading cell. Wheels are open
+  spruce trapdoors on dark-oak axles. `check_post.py` finds every wagon by its hood and insists on its tongue
+  and yoke inside the box.
 - **Dovecote.** At every level the loft's north and west faces carry the same staggered checker of dark nest
   mouths as the south and east. A mouth is a flush blackstone block (a hollow would show the pale plaster
   beside it from oblique angles); a stone-brick slab ledge sits under it outside wherever there is room
@@ -100,11 +104,11 @@ panels, nest holes, one roof family, mews arm, wagons, awnings, walls). The fina
 
 | Level | Blocks | Racks | Loading | Stable | Road | Perch (birds) | Carters |
 |---|---|---|---|---|---|---|---|
-| 1 | 1737 | 2 | 1 | 1 | 1 | 1 (1) | 1 |
-| 2 | 1976 | 3 | 1 | 1 | 1 | 2 (2) | 1 |
-| 3 | 2252 | 4 | 2 | 1 | 1 | 4 (3) | 2 |
-| 4 | 2700 | 6 | 2 | 1 | 1 | 5 (3) | 2 |
-| 5 | 2987 | 8 | 3 | 1 | 1 | 6 (5) | 3 |
+| 1 | 1738 | 2 | 1 | 1 | 1 | 1 (1) | 1 |
+| 2 | 1977 | 3 | 1 | 1 | 1 | 2 (2) | 1 |
+| 3 | 2258 | 4 | 2 | 1 | 1 | 4 (3) | 2 |
+| 4 | 2706 | 6 | 2 | 1 | 1 | 5 (3) | 2 |
+| 5 | 2993 | 8 | 3 | 1 | 1 | 6 (5) | 3 |
 
 Every blueprint is 25 x 23 x 25 (the shared box; levels 1 and 2 simply have air above the roofs), the hut block is at
 (-2, 1, -4) facing south into the yard, the road cell is (0, 1, 12) on the south edge.
@@ -120,8 +124,8 @@ spans the road out. Five levels upgrade in place on the same footprint.
 
 `python tools/build_war.py` (ALL OK), `python tools/floatcheck.py caravanpost 1 2 3 4 5`,
 `python tools/walkcheck.py` (hut block to every loading, stable and road tag), `python tools/check_post.py`
-(tags, counts, loft, perches, road edge, box and anchor, racks, plus seven deliberate breaks it must catch),
-`bash check-all.sh`, and the rig probe `tools/postprintgate` (reads the five blueprints out of the jar the
+(tags, counts, loft, perches, road edge, box and anchor, racks, wagon tongues, plus eight deliberate breaks it
+must catch), `bash check-all.sh`, and the rig probe `tools/postprintgate` (reads the five blueprints out of the jar the
 way Structurize does). Pictures: `docs/renders/caravanpost-*.png`: levels 1-5 (angle 45), level 1 and 5
 from the back, level 5 from the road (angle 340, pitch 20), the level 3 and 5 cutaways, close-ups of the gate,
 wagons and dovecote, the hut block's model, the flat set (`-flat`) and the candidates. The textured ones come

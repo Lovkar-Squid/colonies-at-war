@@ -13,9 +13,11 @@ the bird code read out of the blueprint:
   * every `stable` cell has two free blocks of head room (a horse walks in);
   * `minecolonies:blockminecoloniesrack` as many as RACKS says, each one with a reachable cell to
     stand beside it (a courier has to be able to get at it);
-  * a citizen can walk from the hut block to every loading, stable and road cell.
+  * a citizen can walk from the hut block to every loading, stable and road cell;
+  * every parked covered wagon (as many as WAGONS lists) has its tongue: a slab pole on the ground
+    at one end of the hood and a yoke of three stripped logs across its tip, inside the box.
 
-Then it breaks the building in seven ways and insists that each break is caught, so the check cannot
+Then it breaks the building in eight ways and insists that each break is caught, so the check cannot
 go quiet without anyone noticing.
 
   python tools/check_post.py
@@ -58,6 +60,42 @@ def outward(p):
     if p[0] == x1:
         return (p[0] + 1, p[1], p[2])
     return (p[0] - 1, p[1], p[2])
+
+
+def block_name(s, p):
+    b = s.get(*p)
+    return None if b is None else voxel.parse_state(b)[0]
+
+
+def wagon_hoods(s):
+    """The covered wagons in a level, found by their hood crowns: a run along z of wool cells, each
+    with a smooth-quartz stair on both sides. One (centre x, first z, last z) per hood."""
+    Q = "minecraft:smooth_quartz_stairs"
+    crown = sorted((x, y, z) for (x, y, z), b in s.blocks.items()
+                   if voxel.parse_state(b)[0].endswith("_wool")
+                   and block_name(s, (x - 1, y, z)) == Q and block_name(s, (x + 1, y, z)) == Q)
+    hoods = []
+    for x, y, z in crown:
+        if hoods and hoods[-1][0] == x and hoods[-1][1] == y and hoods[-1][3] == z - 1:
+            hoods[-1][3] = z
+        else:
+            hoods.append([x, y, z, z])
+    return [(x, z0, z1) for x, _, z0, z1 in hoods]
+
+
+def has_tongue(s, cx, z0, z1):
+    """A spruce-slab pole on the ground at one end of the hood (under the end hoop or one cell out)
+    and a yoke of three stripped spruce logs across its tip, every piece inside the box."""
+    (bx0, _, bz0), (bx1, _, bz1) = cp.BOX
+    for hoop, d in ((z0 - 1, -1), (z1 + 1, 1)):
+        for k in (0, 1):
+            pole = (cx, 1, hoop + k * d)
+            yoke = [(x, 1, hoop + (k + 1) * d) for x in (cx - 1, cx, cx + 1)]
+            inside = all(bx0 <= x <= bx1 and bz0 <= z <= bz1 for x, _, z in [pole] + yoke)
+            if (inside and block_name(s, pole) == "minecraft:spruce_slab"
+                    and all(block_name(s, c) == "minecraft:stripped_spruce_log" for c in yoke)):
+                return True
+    return False
 
 
 def problems(s, level, other_anchor=None):
@@ -123,6 +161,14 @@ def problems(s, level, other_anchor=None):
     if len(racks) != cp.RACKS[level]:
         bad.append(f"{len(racks)} racks, RACKS says {cp.RACKS[level]}")
 
+    # --- wagons: each one a covered wagon with its tongue and yoke
+    hoods = wagon_hoods(s)
+    if len(hoods) != len(cp.WAGONS[level]):
+        bad.append(f"{len(hoods)} covered wagons, WAGONS lists {len(cp.WAGONS[level])}")
+    for cx, z0, z1 in hoods:
+        if not has_tongue(s, cx, z0, z1):
+            bad.append(f"the wagon at x {cx}, z {z0 - 1}..{z1 + 1} has no tongue and yoke inside the box")
+
     # --- walking (on the padded ground, like the builder's world)
     w = s.translated(0, 0, 0)
     pad_ground(w, cp.BOX)
@@ -186,6 +232,13 @@ def _loading_walled_in(s):
     s.set(x, y + 1, z, "minecraft:stone")       # and a lid, so that no cell above is open either
 
 
+def _tongue_gone(s):
+    for (x, y, z), b in list(s.blocks.items()):
+        if (y == 1 and 6 <= x <= 10 and z >= 4
+                and voxel.parse_state(b)[0] in ("minecraft:spruce_slab", "minecraft:stripped_spruce_log")):
+            s.set(x, y, z, None)        # the blue wagon's pole and yoke
+
+
 MUTANTS = (
     ("no perch (no loft)", 1, _no_perch),
     ("road tag moved inside the box", 3, _road_inside),
@@ -194,6 +247,7 @@ MUTANTS = (
     ("a rack walled in by cargo", 5, _rack_walled_in),
     ("a second hut block", 2, _second_hut),
     ("a loading cell walled in", 3, _loading_walled_in),
+    ("the second wagon without its tongue", 3, _tongue_gone),
 )
 
 
