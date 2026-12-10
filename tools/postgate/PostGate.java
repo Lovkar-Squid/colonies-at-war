@@ -15,6 +15,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
+import me.lovkar.war.ai.CaravanEscort;
 import me.lovkar.war.campaign.CaravanBeast;
 import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Campaigns;
@@ -71,7 +72,8 @@ import java.util.UUID;
  * it out (or the clock sends it on paper); after that the gate moves time by setting the trip's
  * fields and calling the clock itself. On the road the bridge is asked about it the way Colonist
  * Thieves asks, by reflection, next to a War Room convoy; it is robbed, saved and read back, and
- * delivered. A second caravan the same hour mends no standing. A third arrives while Millbrook is
+ * delivered. The two guards walk out beside the carter and the llama, not left at their posts.
+ * A second caravan the same hour mends no standing. A third arrives while Millbrook is
  * not loaded and waits on the porch until it is. A fourth leaves while Oakford is not loaded. The
  * refusals, the pack llama's tag, the packet's rights and rate limit and the four researches are
  * checked on the way.</p>
@@ -120,6 +122,16 @@ public final class PostGate {
     private boolean animalsWere;
     private boolean animalsOn;
     private final java.util.Set<UUID> llamas = new java.util.HashSet<>();
+    /** The escort as the carter marked the caravan ready: whether it was measured, how far the
+     *  farthest guard stood from him, how far he stood from the post, how far each guard had come. */
+    private boolean escortMeasured;
+    private double escortFarthest = -1;
+    private double carterOut = -1;
+    private final List<String> escortWalked = new ArrayList<>();
+    private final java.util.Map<Integer, BlockPos> guardsAtSend = new java.util.HashMap<>();
+    private boolean escortStateSeen;
+    /** Bread in Millbrook's warehouse before the third caravan, measured while it was loaded. */
+    private int breadBeforePorch = -1;
     private int llamaLogs;
     private int fails;
     private int checks;
@@ -188,6 +200,7 @@ public final class PostGate {
                         return;
                     }
                     watchLlama();
+                    watchEscort();
                     if (!Caravans.LEAVING.equals(first.phase) || tick - stageTick > LEAVING_WAIT) {
                         onTheRoad();
                         bridge();
@@ -609,6 +622,9 @@ public final class PostGate {
         if (first == null) {
             return;
         }
+        for (final int id : first.guards) {
+            oakford.getCitizenManager().getCivilian(id).getEntity().ifPresent(e -> guardsAtSend.put(id, e.blockPosition()));
+        }
         check("5. the goods have left the post and the lines are spent", count(post, Items.IRON_INGOT) == 0
                         && count(post, Items.BREAD) == 0 && CaravanBayModule.of(post).linesFor(mill).isEmpty(),
                 count(post, Items.IRON_INGOT) + " iron, " + count(post, Items.BREAD) + " bread left in the post");
@@ -642,6 +658,48 @@ public final class PostGate {
         lastLlama = now;
     }
 
+    /**
+     * The escort, every tick while the first caravan leaves: whether a guard's AI is walking with
+     * it, and - once, at the moment the carter marks it ready at the end of his walk - where the
+     * guards stand.
+     */
+    private void watchEscort() {
+        if (first == null || !Caravans.LEAVING.equals(first.phase)) {
+            return;
+        }
+        for (final int id : first.guards) {
+            if (CaravanEscort.escorting(oakford.getCitizenManager().getCivilian(id))) {
+                escortStateSeen = true;
+            }
+        }
+        if (escortMeasured || !Caravans.isReady(first.id)) {
+            return;
+        }
+        final AbstractEntityCitizen carter = carterEntity(first);
+        if (carter == null) {
+            return;
+        }
+        escortMeasured = true;
+        final BlockPos from = post.getPosition();
+        carterOut = Math.sqrt(Math.pow(carter.getX() - from.getX(), 2) + Math.pow(carter.getZ() - from.getZ(), 2));
+        escortFarthest = 0;
+        for (final int id : first.guards) {
+            final ICitizenData guard = oakford.getCitizenManager().getCivilian(id);
+            final AbstractEntityCitizen e = guard == null ? null : guard.getEntity().orElse(null);
+            if (e == null || !e.isAlive()) {
+                escortFarthest = Double.MAX_VALUE;
+                escortWalked.add((guard == null ? id : guard.getName()) + " not in the world");
+                continue;
+            }
+            escortFarthest = Math.max(escortFarthest, e.distanceTo(carter));
+            final BlockPos was = guardsAtSend.get(id);
+            escortWalked.add(guard.getName() + " " + Math.round(e.distanceTo(carter)) + " from the carter, came "
+                    + (was == null ? "?" : Math.round(Math.sqrt(was.distSqr(e.blockPosition())))) + " blocks");
+        }
+        LOGGER.info("[postgate] the carter marked the caravan ready {} blocks out from the post after {} ticks: {}",
+                Math.round(carterOut), tick - stageTick, escortWalked);
+    }
+
     private AbstractEntityCitizen carterEntity(final Caravans.Trip t) {
         final ICitizenData data = oakford.getCitizenManager().getCivilian(t.carter);
         return data == null ? null : data.getEntity().orElse(null);
@@ -667,6 +725,11 @@ public final class PostGate {
         } else {
             check("13. with animals off no pack llama is made for the walk out", llamas.isEmpty(), llamas.size() + " llama(s)");
         }
+        check("5. the escort walks out with the caravan: both guards leave their posts, fall in behind the carter and stand"
+                        + " beside him at the end of his walk",
+                escortMeasured && escortStateSeen && carterOut >= 20 && escortFarthest <= CaravanEscort.CLOSE,
+                escortMeasured ? "carter " + Math.round(carterOut) + " blocks out, escort state seen " + escortStateSeen + ": " + escortWalked
+                        : "the carter never marked it ready (it left on paper)");
         final ICitizenData carter = oakford.getCitizenManager().getCivilian(t.carter);
         final List<ICitizenData> men = new ArrayList<>();
         men.add(carter);
@@ -843,6 +906,7 @@ public final class PostGate {
         second.home = now() + 200_000L;
         data.tick(server, now());
         final int breadNow = count(warehouse, Items.BREAD);
+        breadBeforePorch = breadNow;
         check("8. a second caravan the same hour (the other carter, no escort) delivers but mends no standing",
                 left && Caravans.BACK.equals(second.phase) && Standing.between(millbrook, oak) == after,
                 "left " + left + ", " + second.phase + ", standing " + Standing.between(millbrook, oak) + ", bread " + breadNow);
@@ -918,12 +982,16 @@ public final class PostGate {
             return;
         }
         final boolean loaded = WorldUtil.isBlockLoaded(level, warehouse.getPosition());
+        // the clock's own slow pass may have come round first, in the ticks the chunks took to load: the same drain
+        final boolean waited = !Caravans.porch(level, millbrook.getID()).isEmpty();
         final int before = count(warehouse, Items.BREAD);
         Caravans.of(server).slowPass(server);
         final int after = count(warehouse, Items.BREAD);
         check("9. loaded again, the next slow pass empties the porch into the warehouse",
-                loaded && Caravans.porch(level, millbrook.getID()).isEmpty() && after - before == BREAD,
-                "loaded " + loaded + ", bread " + before + " -> " + after + ", porch " + Plunder.describe(Caravans.porch(level, millbrook.getID())));
+                loaded && Caravans.porch(level, millbrook.getID()).isEmpty() && breadBeforePorch >= 0 && after - breadBeforePorch == BREAD,
+                "loaded " + loaded + ", bread " + breadBeforePorch + " before the caravan, " + before + " -> " + after
+                        + (waited ? " (drained by this pass)" : " (drained by the clock's own pass)")
+                        + ", porch " + Plunder.describe(Caravans.porch(level, millbrook.getID())));
         third.home = now();
         Caravans.of(server).tick(server, now());
     }

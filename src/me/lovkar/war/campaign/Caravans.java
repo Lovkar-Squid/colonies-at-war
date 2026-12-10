@@ -892,6 +892,17 @@ public final class Caravans extends SavedData {
         return null;
     }
 
+    /** The caravan this guard is the escort of while it is still leaving, or null. */
+    public static Trip escorting(final ServerLevel level, final int colony, final int citizen) {
+        final String dim = dimOf(level);
+        for (final Trip t : of(level).trips) {
+            if (LEAVING.equals(t.phase) && dim.equals(t.dim) && t.carter != citizen && t.involves(colony, citizen)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
     /** The trip with this id, or null. */
     public static Trip byId(final ServerLevel level, final long id) {
         if (id < FIRST_ID) {
@@ -1042,6 +1053,7 @@ public final class Caravans extends SavedData {
         READY.clear();
         TOLD.clear();
         CaravanBeast.forget();
+        me.lovkar.war.ai.CaravanEscort.forget();
     }
 
     // ------------------------------------------------------------------ saving

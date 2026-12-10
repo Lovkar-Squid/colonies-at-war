@@ -390,6 +390,7 @@
   "com.colonies_at_war.caravan.status.waiting": "waiting for a load",
   "com.colonies_at_war.caravan.status.loading": "loading for %s",
   "com.colonies_at_war.caravan.status.walking": "leading the caravan out for %s",
+  "com.colonies_at_war.caravan.status.escort": "waiting for the escort to fall in, bound for %s",
   "com.colonies_at_war.caravan.status.road": "on the road to %s",
   "com.colonies_at_war.caravan.status.home": "on the way home from %s",
   "com.colonies_at_war.caravan.status.axles": "greasing the axles",

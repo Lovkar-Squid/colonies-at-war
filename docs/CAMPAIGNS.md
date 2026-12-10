@@ -481,9 +481,21 @@ letter says so.
 **The carter.** `EntityAIWorkCarter` sees his trip `leaving`: he walks to the post's `loading`
 tag and swings for 60 ticks (status "loading for Millbrook"), shuts the lid, and departs - the
 pack llama (`CaravanBeast`, if `caravanBeast`) comes out of the `stable` tag on a lead, he walks it
-to the `road` tag and on along the bearing to the destination for up to `caravanWalkOut` blocks,
-drawn back to loaded ground, and marks the trip ready. He never sends it himself. Between trips
-he wanders the yard ("greasing the axles"); away, he stands idle, like the Explorer.
+to the `road` tag, waits there up to 400 ticks for the escort to close up ("waiting for the escort
+to fall in"), walks on along the bearing to the destination for up to `caravanWalkOut` blocks,
+drawn back to loaded ground, waits up to 200 ticks more for the guards, and marks the trip ready.
+He never sends it himself. Between trips he wanders the yard ("greasing the axles"); away, he
+stands idle, like the Explorer.
+
+**The escort on the walk out.** From the carter's first packing step, each escort guard's own
+MineColonies guard AI gets one AI-blocking event at the head of its list (`ai/CaravanEscort`,
+added once per AI): while his caravan is `leaving` and the carter is in his world it holds him in
+the state `ESCORTING`, where he only follows the carter - three blocks behind for the first pair,
+a row further for each pair after, a quicker step when more than twelve behind, up from a bench
+if he was dozing. A guard who is fighting, fleeing, was just struck or has an enemy within 16
+blocks is left to his own AI and falls in again after; a guard let go from the War Room meanwhile
+is not held. When the caravan takes the road the clock takes the guards out of the world with the
+carter; a guard still in it is handed back at `START_WORKING`.
 
 **The clock.** Every second `Caravans.tick(server, now)`; every 30 seconds the slow pass.
 - `leaving` → `out` when the carter marked it ready, or after 1200 ticks, or at once when the
@@ -559,7 +571,8 @@ bay's buttons reach; the packet adds the hut check, the rank check and a limit o
 Proven in `postgate`: Oakford (a level-2 War Room of four knights, a level-3 post with two
 carters) and Millbrook (a warehouse, no post) 800 blocks apart and allied; 128 iron and 32 bread
 loaded and counted, a line past nine stacks refused; the three trip times; a caravan with two
-guards sent, the guards left alone by the sweep, everyone out of the world; the bridge finding it
+guards sent, the guards left alone by the sweep, the two guards walking out with the carter and
+standing beside him at the end of his walk, everyone out of the world; the bridge finding it
 a quarter of the way along next to a War Room convoy, by kind, robbed to exactly half; saved and
 read back; delivered less the theft with standing up by two, a second caravan the same hour
 mending nothing; everyone home; a caravan arriving at an unloaded Millbrook waiting on the porch

@@ -27,12 +27,13 @@ import org.jetbrains.annotations.NotNull;
  *
  * <p>Packing is a minute's honest show at the post's {@code loading} tag: an arm swinging over
  * the bales for three seconds, a lid shut at the end. Walking out is the part people see: the pack
- * llama comes out of the stable on a lead, and the carter walks it to the post's {@code road} and
- * on along the bearing to where it is going, as far as {@code caravanWalkOut} or the edge of the
- * loaded world. There he tells the clock the caravan is ready, and the clock takes them out of the
- * world. He never takes the road himself: if he is too slow, or nobody is near enough for his end
- * to be loaded at all, the clock sends the caravan on paper after a minute, and that is the same
- * trip.</p>
+ * llama comes out of the stable on a lead, the escort falls in behind him ({@link CaravanEscort}),
+ * and the carter walks it to the post's {@code road}, waits there for the guards to close up, and
+ * leads the whole company on along the bearing to where it is going, as far as
+ * {@code caravanWalkOut} or the edge of the loaded world. When the escort is beside him again he
+ * tells the clock the caravan is ready, and the clock takes them out of the world. He never takes
+ * the road himself: if he is too slow, or nobody is near enough for his end to be loaded at all,
+ * the clock sends the caravan on paper after a minute, and that is the same trip.</p>
  */
 public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, BuildingCaravanPost> {
 
@@ -52,6 +53,11 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
     private static final int YARD = 10;
     /** Ticks he may spend getting to a spot before he gives it up and carries on. */
     private static final int WALK_PATIENCE = 400;
+    /** Ticks he waits at the road for the escort to fall in before he walks on without the stragglers. */
+    private static final int MUSTER_PATIENCE = 400;
+    /** Ticks he waits at the end of the walk for the escort to close up. */
+    private static final int CLOSE_PATIENCE = 200;
+    private static final String ESCORT_LINE = "com.colonies_at_war.caravan.status.escort";
 
     private static final String[] IDLE = {
             "com.colonies_at_war.caravan.status.axles",
@@ -100,13 +106,8 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
 
     private IAIState idle() {
         final Caravans.Trip t = leaving();
-        if (t != null && Caravans.isReady(t.id)) {
-            // walked out already: he waits at the end of the road, the llama at heel, for the clock to take them
-            CaravanBeast.heel(t, worker);
-            return AIWorkerState.IDLE;
-        }
         if (t != null) {
-            return CarterState.LOADING;
+            return resume(t);
         }
         if (away()) {
             // a reload can stand him in the yard mid-trip; the clock takes him out again, and until then he keeps still
@@ -115,9 +116,23 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
         return AIWorkerState.START_WORKING;
     }
 
+    /**
+     * Back to his trip from wherever the AI had him: a caravan walked out already waits at the end
+     * of the road, the llama at heel, for the clock to take it; one packed goes on walking out;
+     * anything else is packed first.
+     */
+    private IAIState resume(final Caravans.Trip t) {
+        if (Caravans.isReady(t.id)) {
+            CaravanBeast.heel(t, worker);
+            return AIWorkerState.IDLE;
+        }
+        return t.id == tripId && loading >= LOAD_TICKS ? CarterState.DEPARTING : CarterState.LOADING;
+    }
+
     private IAIState startWorking() {
-        if (leaving() != null) {
-            return CarterState.LOADING;
+        final Caravans.Trip t = leaving();
+        if (t != null) {
+            return resume(t);
         }
         if (away()) {
             return AIWorkerState.IDLE;
@@ -134,8 +149,9 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
     }
 
     private IAIState wander() {
-        if (leaving() != null) {
-            return CarterState.LOADING;
+        final Caravans.Trip t = leaving();
+        if (t != null) {
+            return resume(t);
         }
         if (worker.getRandom().nextInt(4) == 0) {
             EntityNavigationUtils.walkToRandomPosAround(worker, building.getPosition(), YARD, 0.6);
@@ -167,6 +183,8 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
         }
         begin(t);
         job.setStatus("com.colonies_at_war.caravan.status.loading", t.toName);
+        // the escort comes over from the War Room while he packs
+        CaravanEscort.muster(t, worker);
         final BlockPos spot = building.tag("loading");
         if (walking < WALK_PATIENCE && !EntityNavigationUtils.walkToPos(worker, spot, 2, true)) {
             walking += 5;
@@ -185,7 +203,11 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
         return CarterState.DEPARTING;
     }
 
-    /** Out to the road with the llama on its lead, and on along the bearing, then the caravan is ready. */
+    /**
+     * Out to the road with the llama on its lead, a wait there for the escort to fall in, on along
+     * the bearing with the guards behind him, and a last wait for them to close up: then the
+     * caravan is ready.
+     */
     private IAIState depart() {
         final Caravans.Trip t = leaving();
         if (t == null) {
@@ -195,6 +217,7 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
         job.setStatus("com.colonies_at_war.caravan.status.walking", t.toName);
         CaravanBeast.spawn(t, worker);
         CaravanBeast.heel(t, worker);
+        CaravanEscort.muster(t, worker);
         walking += 5;
         if (stage == 0) {
             final BlockPos road = building.tag("road");
@@ -206,12 +229,39 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
             walking = 0;
             return getState();
         }
-        if (out != null && walking < WALK_PATIENCE * 2 && !EntityNavigationUtils.walkToPos(worker, out, 3, false)) {
+        if (stage == 1) {
+            // at the road: the guards fall in before the caravan walks on
+            if (waitForEscort(t, MUSTER_PATIENCE)) {
+                return getState();
+            }
+            stage = 2;
+            walking = 0;
             return getState();
         }
-        worker.getNavigation().stop();
+        if (stage == 2) {
+            if (out != null && walking < WALK_PATIENCE * 2 && !EntityNavigationUtils.walkToPos(worker, out, 3, false)) {
+                return getState();
+            }
+            worker.getNavigation().stop();
+            stage = 3;
+            walking = 0;
+            return getState();
+        }
+        if (waitForEscort(t, CLOSE_PATIENCE)) {
+            return getState();
+        }
         Caravans.markReady(t.id);
         return AIWorkerState.IDLE;
+    }
+
+    /** Whether he stands and waits for the escort: some guard is still more than a few blocks off, and his patience holds. */
+    private boolean waitForEscort(final Caravans.Trip t, final int patience) {
+        if (walking >= patience || CaravanEscort.closedUp(t, worker)) {
+            return false;
+        }
+        worker.getNavigation().stop();
+        job.setStatus(ESCORT_LINE, t.toName);
+        return true;
     }
 
     /**
