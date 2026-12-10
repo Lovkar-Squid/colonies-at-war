@@ -70,12 +70,25 @@ public class AlliesModule extends AbstractBuildingModule implements ITickingModu
             f = f * 31 + t.phase.hashCode();
         }
         f = f * 31 + Standing.now(level) / me.lovkar.war.WarConfig.HOUR;
-        for (final IColony other : IColonyManager.getInstance().getColonies(level)) {
-            if (other != null && other.getID() != colony.getID()) {
-                f = f * 31 + Standing.between(colony, other.getID());
-            }
+        for (final IColony other : nearest(level, colony)) {
+            f = f * 31 + Standing.between(colony, other.getID());
         }
         return f;
+    }
+
+    /** The other colonies of this dimension, nearest first, at most {@value #MOST_COLONIES}: the tab's rows. */
+    private static List<IColony> nearest(final ServerLevel level, final IColony mine) {
+        final List<IColony> others = new ArrayList<>();
+        for (final IColony other : IColonyManager.getInstance().getColonies(level)) {
+            if (other != null && other.getID() != mine.getID()) {
+                others.add(other);
+            }
+        }
+        others.sort(Comparator.comparingDouble((IColony c) -> c.getCenter().distSqr(mine.getCenter())).thenComparingInt(IColony::getID));
+        if (others.size() > MOST_COLONIES) {
+            others.subList(MOST_COLONIES, others.size()).clear();
+        }
+        return others;
     }
 
     @Override
@@ -92,16 +105,7 @@ public class AlliesModule extends AbstractBuildingModule implements ITickingModu
         final int me = mine.getID();
         final long now = Standing.now(level);
         final long gameNow = level.getServer().overworld().getGameTime();
-        final List<IColony> others = new ArrayList<>();
-        for (final IColony other : IColonyManager.getInstance().getColonies(level)) {
-            if (other != null && other.getID() != me) {
-                others.add(other);
-            }
-        }
-        others.sort(Comparator.comparingDouble((IColony c) -> c.getCenter().distSqr(mine.getCenter())).thenComparingInt(IColony::getID));
-        if (others.size() > MOST_COLONIES) {
-            others.subList(MOST_COLONIES, others.size()).clear();
-        }
+        final List<IColony> others = nearest(level, mine);
         final List<Caravans.Trip> trips = Caravans.involving(level, me);
         final List<Letters.Letter> all = Letters.all(level.getServer(), me);
         final List<Letters.Letter> letters = new ArrayList<>(all.subList(Math.max(0, all.size() - MOST_LETTERS), all.size()));
