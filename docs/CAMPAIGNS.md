@@ -539,7 +539,9 @@ the road.
 with `Component.empty().append(...)`, and tagged `colonies_at_war:caravan=<trip id>` in its
 persistent data. It lives only while its caravan is `leaving`: one that joins the world for any
 other trip - a chunk saved mid-departure, say - is refused at the door, and the slow pass takes
-away any it finds.
+away any it finds. A trip gets one try at a llama: one that went (killed, unloaded) is not
+replaced. A server with `spawn-animals=false` gets none, since vanilla discards every `Animal`
+on its first tick there (`ServerLevel.shouldDiscardEntity`); the carter walks out alone.
 
 **Saved.** `next`; `trips` (`id, kind, from, to, toKingdom, dim, post, dest, carter, guards,
 goods, setOutWith, robbed, purpose, ref, departed, arrive, home, phase`, and the window's

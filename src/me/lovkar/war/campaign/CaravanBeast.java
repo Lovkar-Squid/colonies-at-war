@@ -21,6 +21,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -46,6 +47,8 @@ public final class CaravanBeast {
 
     /** Transient: the llama each leaving trip has now. */
     private static final Map<Long, UUID> LLAMAS = new ConcurrentHashMap<>();
+    /** Transient: the leaving trips that have had their one go at a llama. */
+    private static final Set<Long> TRIED = ConcurrentHashMap.newKeySet();
 
     /** The trip's llama, if it has one and it is loaded. */
     public static Llama of(final ServerLevel level, final long trip) {
@@ -59,7 +62,9 @@ public final class CaravanBeast {
 
     /**
      * The llama for this trip, beside the carter: at the post's {@code stable} if the blueprint has
-     * one near him, else where he stands. Spawned once; a second call returns the one there is.
+     * one near him, else where he stands. Spawned once a trip: a second call returns the one there
+     * is, and a llama that went (killed, unloaded) is not replaced. None on a server with animals
+     * off ({@code spawn-animals=false}), where vanilla would discard it on its first tick.
      */
     public static Llama spawn(final Caravans.Trip trip, final AbstractEntityCitizen carter) {
         if (!WarConfig.caravanBeast() || trip == null || carter == null || !(carter.level() instanceof ServerLevel level)) {
@@ -68,6 +73,13 @@ public final class CaravanBeast {
         final Llama already = of(level, trip.id);
         if (already != null) {
             return already;
+        }
+        if (!TRIED.add(trip.id)) {
+            return null;
+        }
+        if (!level.getServer().isSpawningAnimals()) {
+            Warfare.LOGGER.debug("[caravan] no pack llama for {}'s caravan: the server has animals off", trip.fromName);
+            return null;
         }
         final Llama llama = EntityType.LLAMA.create(level);
         if (llama == null) {
@@ -125,6 +137,7 @@ public final class CaravanBeast {
 
     /** The caravan is on the road: the llama goes, in a puff of dust. Its lead never drops as an item. */
     public static void discard(final MinecraftServer server, final Caravans.Trip trip) {
+        TRIED.remove(trip.id);
         final UUID uuid = LLAMAS.remove(trip.id);
         if (uuid == null || server == null) {
             return;
@@ -155,6 +168,10 @@ public final class CaravanBeast {
 
     /** Every marked llama loaded in this level that is no trip's current llama is taken away. */
     public static int sweep(final ServerLevel level) {
+        TRIED.removeIf(id -> {
+            final Caravans.Trip trip = Caravans.byId(level, id);
+            return trip == null || !Caravans.LEAVING.equals(trip.phase);
+        });
         int gone = 0;
         for (final Llama llama : level.getEntities(EntityType.LLAMA, e -> e.getPersistentData().contains(TAG))) {
             if (!current(level, llama)) {
@@ -188,5 +205,6 @@ public final class CaravanBeast {
 
     static void forget() {
         LLAMAS.clear();
+        TRIED.clear();
     }
 }
