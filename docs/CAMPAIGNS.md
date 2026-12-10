@@ -313,9 +313,9 @@ ally cannot be declared on, and the War Table never offers it. The private `betr
 - remembers: `betrayer = mine`, `betrayedUntil = now + betrayalMemoryHours × HOUR`. Until then
   `untrusted(mine, theirs)` is true and `mine` may not offer `theirs` an alliance; `theirs` may
   still offer one to `mine`;
-- finds the witnesses, every third colony in the betrayer's dimension that is allied with either
-  side, or whose centre is within `betrayalSightBlocks` (flat) of either centre (0: every colony in
-  the dimension);
+- finds the witnesses, every third colony that is allied with either side (in any dimension), or
+  whose centre is within `betrayalSightBlocks` (flat, same dimension) of either centre (0: every
+  colony in that dimension);
 - lowers each witness's standing toward the betrayer by `betrayalWitnessCost`, the victim's allies'
   by twice that, through the private `lower`, which never counts as a betrayal itself (a witness
   allied with the betrayer stays allied);

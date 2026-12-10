@@ -615,12 +615,14 @@ public class Standing extends SavedData {
      * The betrayal of an ally. The alliance ends at once, with no notice; the pair is
      * {@link State#TENSE} at the war threshold, so the victim may declare; the victim remembers
      * the betrayer for {@code betrayalMemoryHours}. Every third colony that saw it - an ally of
-     * either side, or any colony whose centre is within {@code betrayalSightBlocks} of either
-     * centre, in the betrayer's dimension - loses {@code betrayalWitnessCost} standing toward the
+     * either side (in any dimension), or any colony whose centre is within
+     * {@code betrayalSightBlocks} of either centre, in that colony's dimension - loses {@code betrayalWitnessCost} standing toward the
      * betrayer, the victim's allies twice that. A witness that is the betrayer's own ally stays
      * its ally.
      */
     private static void betray(final ServerLevel level, final IColony mine, final int theirs, final String why) {
+        // every notice that has run out ends first, so a lapsed alliance is not counted as one
+        sweep(level.getServer());
         final Standing data = of(level);
         final long now = now(level);
         final List<Integer> victimsAllies = new ArrayList<>();
@@ -657,15 +659,16 @@ public class Standing extends SavedData {
         final long sight = WarConfig.betrayalSightBlocks();
         final int cost = WarConfig.betrayalWitnessCost();
         final Map<Integer, Integer> seen = new LinkedHashMap<>();
-        for (final IColony w : IColonyManager.getInstance().getColonies(level)) {
+        // every colony on the server: an ally sees it from any dimension, the rest only from the
+        // dimension of the betrayer or the victim, within sight (0: anywhere in that dimension)
+        for (final IColony w : IColonyManager.getInstance().getAllColonies()) {
             final int id = w.getID();
             if (id == mine.getID() || id == theirs) {
                 continue;
             }
             if (victimsAllies.contains(id)) {
                 seen.put(id, cost * 2);
-            } else if (betrayersAllies.contains(id) || sight == 0 || near(w, mine, sight)
-                    || victim != null && victim.getWorld() == level && near(w, victim, sight)) {
+            } else if (betrayersAllies.contains(id) || sees(w, mine, sight) || victim != null && sees(w, victim, sight)) {
                 seen.put(id, cost);
             }
         }
@@ -679,6 +682,14 @@ public class Standing extends SavedData {
         } catch (final Throwable t) {
             Warfare.LOGGER.warn("[war] could not tell anybody of {}'s betrayal: {}", mine.getName(), t.toString());
         }
+    }
+
+    /** Whether {@code w} is in {@code at}'s dimension and within {@code sight} blocks of it (0: anywhere in it). */
+    private static boolean sees(final IColony w, final IColony at, final long sight) {
+        if (w.getDimension() == null || !w.getDimension().equals(at.getDimension())) {
+            return false;
+        }
+        return sight == 0 || near(w, at, sight);
     }
 
     /** Centre to centre, flat, within this many blocks. */
