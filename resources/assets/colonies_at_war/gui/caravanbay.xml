@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/ldtteam/BlockUI/version/main/src/main/resources/assets/blockui/gui/block_ui.xsd"
+        size="190 244">
+
+    <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
+    <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
+          label="$(com.colonies_at_war.gui.caravan.title)"/>
+    <button id="info" size="17 17" pos="162 10"
+            source="minecolonies:textures/gui/red_wax_information.png"
+            tooltip="$(com.minecolonies.core.building.help)"/>
+    <button id="pageload" size="56 15" pos="36 25" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+            disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+            disabledsize="56 15"
+            label="$(com.colonies_at_war.gui.caravan.page_load)"/>
+    <button id="pageroad" size="56 15" pos="98 25" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+            disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+            disabledsize="56 15"
+            label="$(com.colonies_at_war.gui.caravan.page_road)"/>
+    <text id="status" size="168 9" pos="11 42" color="black" textalign="MIDDLE" textscale="0.7"/>
+
+    <!-- the load page: where to, what goes, who rides along -->
+    <view id="loadpage" size="190 190" pos="0 52">
+        <button id="prev" size="14 15" pos="11 0" color="black" label="&lt;"
+                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+        <text id="dest" size="136 9" pos="27 1" color="black" textalign="MIDDLE" textscale="0.85"/>
+        <text id="destinfo" size="136 8" pos="27 9" color="black" textalign="MIDDLE" textscale="0.6"/>
+        <button id="next" size="14 15" pos="165 0" color="black" label="&gt;"
+                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+        <text id="loadinfo" size="168 9" pos="11 18" color="black" textalign="MIDDLE" textscale="0.7"/>
+
+        <list id="manifest" size="168 54" pos="11 28"
+              emptytext="$(com.colonies_at_war.gui.caravan.empty)" emptycolor="black">
+            <box size="100% 18" linewidth="0">
+                <itemicon id="icon" size="16 16" pos="1 1"/>
+                <text id="what" size="104 9" pos="20 1" color="black" textscale="0.75"/>
+                <text id="have" size="104 8" pos="20 10" color="black" textscale="0.65"/>
+                <button id="less" size="14 15" pos="126 1" color="black" label="-"
+                        source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+                <button id="more" size="14 15" pos="142 1" color="black" label="+"
+                        source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+            </box>
+        </list>
+
+        <text id="find" size="26 11" pos="15 88" color="black" textscale="0.8"
+              label="$(com.colonies_at_war.gui.caravan.find)"/>
+        <input id="search" size="76 14" pos="41 86" maxlength="32"/>
+        <button id="clear" size="56 17" pos="123 84" color="black"
+                source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                disabledsize="56 17"
+                label="$(com.colonies_at_war.gui.caravan.clear)"/>
+
+        <list id="items" size="168 54" pos="11 102"
+              emptytext="$(com.colonies_at_war.gui.caravan.nothing_found)" emptycolor="black">
+            <box size="100% 18" linewidth="0">
+                <itemicon id="icon" size="16 16" pos="1 1"/>
+                <text id="name" size="104 11" pos="20 4" color="black" textscale="0.8"/>
+                <button id="load" size="30 15" pos="126 1" color="black"
+                        source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                        label="$(com.colonies_at_war.gui.caravan.load)"/>
+            </box>
+        </list>
+
+        <button id="fewerguards" size="14 15" pos="11 158" color="black" label="-"
+                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+        <button id="moreguards" size="14 15" pos="27 158" color="black" label="+"
+                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+        <text id="escort" size="135 9" pos="44 162" color="black" textscale="0.6"/>
+        <text id="why" size="108 16" pos="11 175" color="black" textscale="0.6"/>
+        <button id="send" size="56 17" pos="123 173" color="black"
+                source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                disabledsize="56 17"
+                label="$(com.colonies_at_war.gui.caravan.send)"/>
+    </view>
+
+    <!-- the road page: the carters, and every caravan out from here or coming here -->
+    <view id="roadpage" size="190 190" pos="0 52">
+        <text id="cartershead" size="168 9" pos="11 0" color="black" textscale="0.8"
+              label="$(com.colonies_at_war.gui.caravan.carters_head)"/>
+        <list id="carters" size="168 44" pos="11 10"
+              emptytext="$(com.colonies_at_war.gui.caravan.no_carters)" emptycolor="black">
+            <box size="100% 11" linewidth="0">
+                <text id="who" size="164 9" pos="2 1" color="black" textscale="0.7"/>
+            </box>
+        </list>
+        <text id="tripshead" size="168 9" pos="11 58" color="black" textscale="0.8"
+              label="$(com.colonies_at_war.gui.caravan.trips_head)"/>
+        <list id="trips" size="168 104" pos="11 68"
+              emptytext="$(com.colonies_at_war.gui.caravan.no_trips)" emptycolor="black">
+            <box size="100% 20" linewidth="0">
+                <text id="where" size="164 9" pos="2 1" color="black" textscale="0.7"/>
+                <text id="how" size="164 9" pos="2 10" color="black" textscale="0.6"/>
+            </box>
+        </list>
+        <text id="porch" size="168 16" pos="11 175" color="black" textalign="MIDDLE" textscale="0.6"/>
+    </view>
+</window>

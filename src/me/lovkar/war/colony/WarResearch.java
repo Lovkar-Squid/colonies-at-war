@@ -33,6 +33,15 @@ public final class WarResearch {
     public static final ResourceLocation FIND_RAIDERS = effect("findraiders");
     /** The second bell: posted guards leave their posts for any raider within earshot; see {@code ai.RaidAlarm}. */
     public static final ResourceLocation HUE_AND_CRY = effect("huecry");
+    /**
+     * Fraction taken off a caravan's time on the road: 0.10 with Roadcraft, 0.25 with Waystations.
+     * These three live in MineColonies' Technology tree, under the Caravan Post.
+     */
+    public static final ResourceLocation ROADS = effect("roads");
+    /** Stacks a caravan carries on top of what the post's level allows: 2 with Axles, 4 with Waystations. */
+    public static final ResourceLocation AXLES = effect("axles");
+    /** The loft keeps an eagle from post level 2 rather than 4; read by the loft (0.4.0's birds). */
+    public static final ResourceLocation FALCONRY = effect("falconry");
 
     private WarResearch() {
     }

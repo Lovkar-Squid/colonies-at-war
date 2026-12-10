@@ -76,6 +76,16 @@ public final class WarConfig {
     private static final ModConfigSpec.IntValue BETRAYAL_SIGHT_BLOCKS;
     private static final ModConfigSpec.IntValue BETRAYAL_MEMORY_HOURS;
     private static final ModConfigSpec.IntValue LETTERS_KEPT;
+    private static final ModConfigSpec.BooleanValue CARAVANS;
+    private static final ModConfigSpec.DoubleValue CARAVAN_MINUTES_PER_200;
+    private static final ModConfigSpec.DoubleValue CARAVAN_MINIMUM_MINUTES;
+    private static final ModConfigSpec.DoubleValue CARAVAN_LEVEL_SPEEDUP;
+    private static final ModConfigSpec.IntValue CARAVAN_LOAD_PERCENT;
+    private static final ModConfigSpec.IntValue CARAVAN_ESCORT_PER_LEVEL;
+    private static final ModConfigSpec.IntValue CARAVAN_WALK_OUT;
+    private static final ModConfigSpec.BooleanValue CARAVAN_BEAST;
+    private static final ModConfigSpec.IntValue CARAVAN_STANDING;
+    private static final ModConfigSpec.BooleanValue CARAVANS_TO_NON_ALLIES;
     private static final ModConfigSpec.BooleanValue CAPTAINS;
     private static final ModConfigSpec.IntValue CAPTAIN_EXTRA_HEALTH;
     private static final ModConfigSpec.BooleanValue CAPTAIN_BOSS_BAR;
@@ -277,6 +287,46 @@ public final class WarConfig {
                 .comment("How many convoys a colony may send to the same partner in seven days. An alliance",
                         "should be a season's work, not an afternoon's.")
                 .defineInRange("convoysPerWeek", 2, 1, 20);
+        builder.pop();
+
+        builder.comment("Caravans - goods carried between colonies by the Caravan Post's carter, a pack llama and the",
+                "guards the War Room spares. Sending is free; the road is a number, the time it takes.").push("caravans");
+        CARAVANS = builder
+                .comment("Whether Caravan Posts may send caravans at all. Trips already on the road finish either way.")
+                .define("caravans", true);
+        CARAVAN_MINUTES_PER_200 = builder
+                .comment("Minutes a caravan takes for every 200 blocks between the two posts, one way.")
+                .defineInRange("caravanMinutesPer200", 1.0, 0.1, 10.0);
+        CARAVAN_MINIMUM_MINUTES = builder
+                .comment("The shortest a caravan's trip may be, one way, in minutes, however near and however fast.")
+                .defineInRange("caravanMinimumMinutes", 2.0, 0.5, 30.0);
+        CARAVAN_LEVEL_SPEEDUP = builder
+                .comment("How much faster each post level past the first makes the trip: 0.10 takes a level 5 post",
+                        "there in six tenths of a level 1 post's time.")
+                .defineInRange("caravanLevelSpeedup", 0.10, 0.0, 0.18);
+        CARAVAN_LOAD_PERCENT = builder
+                .comment("The post's load per trip, in percent of the table (4, 6, 9, 12 and 16 stacks by level),",
+                        "before the Axles research adds its stacks.")
+                .defineInRange("caravanLoadPercent", 100, 25, 400);
+        CARAVAN_ESCORT_PER_LEVEL = builder
+                .comment("War Room guards a caravan may take as its escort, per level of the post.")
+                .defineInRange("caravanEscortPerLevel", 2, 0, 8);
+        CARAVAN_WALK_OUT = builder
+                .comment("Blocks the carter walks the caravan out past the post's road before it is on its way.",
+                        "0 leaves from the road itself.")
+                .defineInRange("caravanWalkOut", 48, 0, 128);
+        CARAVAN_BEAST = builder
+                .comment("Whether a pack llama walks out beside the carter. It is for the eye only: the goods are",
+                        "in the trip, never in the llama, and it is gone once the caravan is on the road.")
+                .define("caravanBeast", true);
+        CARAVAN_STANDING = builder
+                .comment("Standing a caravan that arrives earns with the colony it went to, at most once a day",
+                        "(24 hours of server time) between the same two colonies.")
+                .defineInRange("caravanStanding", 2, 0, 10);
+        CARAVANS_TO_NON_ALLIES = builder
+                .comment("Whether a caravan may carry a gift to a colony that is not an ally. Never to a colony at",
+                        "war with the sender, nor to one in notice with it.")
+                .define("caravansToNonAllies", true);
         builder.pop();
 
         builder.comment("Expeditions - the War Room's Explorer, sent out to a biome with an escort").push("expeditions");
@@ -769,6 +819,88 @@ public final class WarConfig {
             return LETTERS_KEPT.get();
         } catch (final Throwable t) {
             return 30;
+        }
+    }
+
+    // ------------------------------------------------------------------ caravans
+
+    public static boolean caravans() {
+        try {
+            return CARAVANS.get();
+        } catch (final Throwable t) {
+            return true;
+        }
+    }
+
+    public static double caravanMinutesPer200() {
+        try {
+            return CARAVAN_MINUTES_PER_200.get();
+        } catch (final Throwable t) {
+            return 1.0;
+        }
+    }
+
+    public static double caravanMinimumMinutes() {
+        try {
+            return CARAVAN_MINIMUM_MINUTES.get();
+        } catch (final Throwable t) {
+            return 2.0;
+        }
+    }
+
+    public static double caravanLevelSpeedup() {
+        try {
+            return CARAVAN_LEVEL_SPEEDUP.get();
+        } catch (final Throwable t) {
+            return 0.10;
+        }
+    }
+
+    public static int caravanLoadPercent() {
+        try {
+            return CARAVAN_LOAD_PERCENT.get();
+        } catch (final Throwable t) {
+            return 100;
+        }
+    }
+
+    public static int caravanEscortPerLevel() {
+        try {
+            return CARAVAN_ESCORT_PER_LEVEL.get();
+        } catch (final Throwable t) {
+            return 2;
+        }
+    }
+
+    public static int caravanWalkOut() {
+        try {
+            return CARAVAN_WALK_OUT.get();
+        } catch (final Throwable t) {
+            return 48;
+        }
+    }
+
+    public static boolean caravanBeast() {
+        try {
+            return CARAVAN_BEAST.get();
+        } catch (final Throwable t) {
+            return true;
+        }
+    }
+
+    public static int caravanStanding() {
+        try {
+            return CARAVAN_STANDING.get();
+        } catch (final Throwable t) {
+            return 2;
+        }
+    }
+
+    public static boolean caravansToNonAllies() {
+        try {
+            return CARAVANS_TO_NON_ALLIES.get();
+        } catch (final Throwable t) {
+            return true;
         }
     }
 
