@@ -1,6 +1,6 @@
 # Polish pass 0.4.0: what was not fixed, and why
 
-The review passes before the in-game test raised 154 points. Those that were real, small and safe are fixed in the branch; the rest are listed here, one line each, grouped by the chunk they came from. A number is the point's line in the review notes. Points about what was fixed, or already fine, say so in one line.
+The review passes before the in-game test raised 155 points. Those that were real, small and safe are fixed in the branch; the rest are listed here, one line each, grouped by the chunk they came from. A number is the point's line in the review notes. Points about what was fixed, or already fine, say so in one line.
 
 
 ## C1 - alliances
@@ -123,7 +123,7 @@ The review passes before the in-game test raised 154 points. Those that were rea
 - 107. A finished or called-off deal is kept 24 hours and shown red or green: builder's choice, the spec is silent.
 - 108. Fixed: as 98.
 - 109. Fixed: letter to the asker when a caravan turns back.
-- 110. Fixed: stuck trade with both halves packed.
+- 110. Fixed: stuck trade with both halves packed; a half whose post is gone goes into its warehouse (else the porch), a half on the road still arrives.
 - 111. Fixed: inWords from lang keys.
 - 112. `endTrade`/`endAsk` also tell the side that just pressed Cancel or Refuse: a harmless duplicate line next to the answer; left.
 - 113. The Allies 'detail' pane (120x13 at 0.6, two lines) can need a third line for the longest refusal reasons with a long colony name: check_fit now lays the long reasons out and they fit with the usual names; a very long colony name is a client check.
@@ -171,3 +171,4 @@ The review passes before the in-game test raised 154 points. Those that were rea
 - 152. A market bird to a colony under notice: see point 144.
 - 153. Thieves' pigeonWatch/eagleWatch live in the Thieves repo: out of scope.
 - 154. Fixed: bay bottom row on the paper, checked by check_fit.
+- 155. check_fit models BlockUI's wrapping and the font from the code's formulas, so it is an approximation: kept as the guard it is; the in-game test is the real look.

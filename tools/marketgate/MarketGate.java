@@ -783,22 +783,27 @@ public final class MarketGate {
         bay(millbrook, millPost);
         final boolean both = t != null && t.bothPacked();
         final int porchBefore = count(Caravans.porch(level, mill), Items.BREAD);
+        final int breadBefore = count(millStore, Items.BREAD);
         millPost.setBuildingLevel(0);
         try {
             market().slowPass(server);
         } finally {
             millPost.setBuildingLevel(2);
         }
+        final int breadHome = count(millStore, Items.BREAD) - breadBefore;
+        final int breadPorch = count(Caravans.porch(level, mill), Items.BREAD) - porchBefore;
         check("2. both halves packed, then Millbrook's post is gone before either left: the trade is off, the iron back in Oakford's"
-                        + " post, the bread on Millbrook's porch, both told",
+                        + " post, the bread in Millbrook's warehouse (its post is gone), both told",
                 made.reason() == null && both && Market.CANCELLED.equals(t.state) && t.stagedA.isEmpty() && t.stagedB.isEmpty()
-                        && count(oakPost, Items.IRON_INGOT) == 8 && count(Caravans.porch(level, mill), Items.BREAD) - porchBefore == 8
+                        && count(oakPost, Items.IRON_INGOT) == 8 && breadHome == 8 && breadPorch == 0
+                        && has(oakford, "com.colonies_at_war.market.letter.returned")
+                        && has(millbrook, "com.colonies_at_war.market.letter.returned_warehouse")
                         && has(oakford, "com.colonies_at_war.market.letter.trade_no_post")
                         && has(millbrook, "com.colonies_at_war.market.letter.trade_no_post"),
                 why(made.reason()) + ", both packed " + both + ", " + (t == null ? "none" : t.state) + ", post iron "
-                        + count(oakPost, Items.IRON_INGOT) + ", Millbrook's porch bread " + porchBefore + " -> "
-                        + count(Caravans.porch(level, mill), Items.BREAD));
+                        + count(oakPost, Items.IRON_INGOT) + ", Millbrook's bread: warehouse +" + breadHome + ", porch +" + breadPorch);
         takeOut(oakPost, Items.IRON_INGOT);
+        takeOut(millStore, Items.BREAD);
         halfOnTheRoad();
     }
 
@@ -817,7 +822,12 @@ public final class MarketGate {
         bay(millbrook, millPost);
         final boolean both = t != null && t.bothPacked();
         final int porchBefore = count(Caravans.porch(level, mill), Items.BREAD);
+        final int breadBefore = count(millStore, Items.BREAD);
         final int ironBefore = count(millStore, Items.IRON_INGOT);
+        long lastLetter = Long.MIN_VALUE;
+        for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
+            lastLetter = Math.max(lastLetter, l.t());
+        }
         millPost.setBuildingLevel(0);
         final List<Caravans.Trip> trips;
         final boolean onlyOakfordWent;
@@ -833,15 +843,29 @@ public final class MarketGate {
         }
         final boolean off = t != null && Market.CANCELLED.equals(t.state) && t.stagedA.isEmpty() && t.stagedB.isEmpty();
         final boolean stillGoing = trips.size() == 1 && Caravans.involving(level, oakford.getID()).contains(trips.get(0));
-        check("2. one half on the road, then the other post is torn down before its half left: the trade is off, the bread on"
-                        + " Millbrook's porch, the half on the road untouched, both told",
+        String dealArg = "";
+        String dealText = "";
+        // only the letters this test wrote (a box's letters are a tick apart at least): the trade before it ended the
+        // same way, with the same goods
+        for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
+            if (l.t() > lastLetter && l.key().equals("com.colonies_at_war.market.letter.trade_no_post") && l.args().size() >= 2) {
+                dealArg = l.args().get(1);
+                dealText = l.text().getString();
+            }
+        }
+        final boolean dealKeyed = dealArg.startsWith("com.colonies_at_war.market.deal") && !dealArg.contains(" for ")
+                && dealText.contains("your 8 Iron Ingot for 8 Bread");
+        final int breadHome = count(millStore, Items.BREAD) - breadBefore;
+        final int breadPorch = count(Caravans.porch(level, mill), Items.BREAD) - porchBefore;
+        check("2. one half on the road, then the other post is torn down before its half left: the trade is off, the bread back"
+                        + " in Millbrook's warehouse exactly once (not on the porch), the half on the road untouched, both told",
                 made.reason() == null && both && onlyOakfordWent && !stuck && off && stillGoing
-                        && count(Caravans.porch(level, mill), Items.BREAD) - porchBefore == 8
-                        && has(oakford, "com.colonies_at_war.market.letter.trade_no_post")
+                        && breadHome == 8 && breadPorch == 0 && dealKeyed
                         && has(millbrook, "com.colonies_at_war.market.letter.trade_no_post"),
                 why(made.reason()) + ", both packed " + both + ", only Oakford's half went " + onlyOakfordWent + ", still held "
-                        + stuck + ", " + (t == null ? "none" : t.state) + ", Millbrook's porch bread " + porchBefore + " -> "
-                        + count(Caravans.porch(level, mill), Items.BREAD));
+                        + stuck + ", " + (t == null ? "none" : t.state) + ", Millbrook's bread: warehouse +" + breadHome
+                        + ", porch +" + breadPorch + ", letter \"" + dealText + "\"");
+        takeOut(millStore, Items.BREAD);
         for (final Caravans.Trip one : trips) {
             land(one);
         }

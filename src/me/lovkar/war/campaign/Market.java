@@ -544,7 +544,8 @@ public final class Market extends SavedData {
 
     /**
      * The end of a trade that did not happen: the lines torn up in both bays, whatever was packed
-     * back to its own post (or that post's porch), and a letter to both sides.
+     * back to its own post (or that post's porch; with the post gone, into the warehouse), and a letter
+     * to both sides.
      */
     private void endTrade(final ServerLevel level, final Trade t, final String key, final String why) {
         final MinecraftServer server = level.getServer();
@@ -554,8 +555,8 @@ public final class Market extends SavedData {
         dropLines(b, TRADE, t.id);
         final int backA = Plunder.count(t.stagedA);
         final int backB = Plunder.count(t.stagedB);
-        final boolean porchA = !Caravans.backToPost(levelOf(server, t.a), a, t.a, t.stagedA);
-        final boolean porchB = !Caravans.backToPost(levelOf(server, t.b), b, t.b, t.stagedB);
+        final int whereA = home(levelOf(server, t.a), a, t.a, t.stagedA);
+        final int whereB = home(levelOf(server, t.b), b, t.b, t.stagedB);
         t.stagedA = new ArrayList<>();
         t.stagedB = new ArrayList<>();
         t.packedA = false;
@@ -564,23 +565,44 @@ public final class Market extends SavedData {
         t.closed = now(level);
         setDirty();
         // each side reads the deal its own way round: what it gives, then what it gets
-        tell(level, t.a, t.b, key, false, t.bName, goods(t.giveKind, t.give) + " for " + goods(t.wantKind, t.want), why);
-        tell(level, t.b, t.a, key, false, t.aName, goods(t.wantKind, t.want) + " for " + goods(t.giveKind, t.give), why);
-        returned(level, t.a, t.b, backA, porchA);
-        returned(level, t.b, t.a, backB, porchB);
+        // "32 Iron Ingot for 32 Bread" is the key market.deal with its two halves, as inWords keeps its "and"
+        tell(level, t.a, t.b, key, false, t.bName, Terms.reason("com.colonies_at_war.market.deal", goods(t.giveKind, t.give),
+                goods(t.wantKind, t.want)), why);
+        tell(level, t.b, t.a, key, false, t.aName, Terms.reason("com.colonies_at_war.market.deal", goods(t.wantKind, t.want),
+                goods(t.giveKind, t.give)), why);
+        returned(level, t.a, t.b, backA, whereA);
+        returned(level, t.b, t.a, backB, whereB);
         touch(a);
         touch(b);
         Warfare.LOGGER.info("[market] trade #{} between {} and {} is off ({}): {} item(s) back to {}, {} to {}", t.id, t.aName,
                 t.bName, why, backA, t.aName, backB, t.bName);
     }
 
+    /**
+     * A packed half goes home: back into its own post (or onto its porch), as the plan says - but a colony whose
+     * post is torn down has no post to take it, so it goes the way every return goes, into the warehouse, else
+     * the porch. 0: the warehouse, 1: the post, 2: some of it waits on the porch.
+     */
+    private static int home(final ServerLevel level, final IColony colony, final int id, final List<ItemStack> goods) {
+        if (goods == null || goods.isEmpty()) {
+            return 1;
+        }
+        if (colony != null && postOf(colony) == null) {
+            return Caravans.store(level, colony, id, goods);
+        }
+        return Caravans.backToPost(level, colony, id, goods) ? 1 : 2;
+    }
+
     /** The letter that says where returned goods went, when there were any. */
-    private static void returned(final ServerLevel level, final int colony, final int other, final int items, final boolean porch) {
+    private static void returned(final ServerLevel level, final int colony, final int other, final int items, final int where) {
         if (items <= 0) {
             return;
         }
-        letter(level, colony, other, porch ? "com.colonies_at_war.market.letter.returned_porch"
-                : "com.colonies_at_war.market.letter.returned", items);
+        letter(level, colony, other, switch (where) {
+            case 2 -> "com.colonies_at_war.market.letter.returned_porch";
+            case 1 -> "com.colonies_at_war.market.letter.returned";
+            default -> "com.colonies_at_war.market.letter.returned_warehouse";
+        }, items);
     }
 
     private static void dropLines(final IColony colony, final String purpose, final long ref) {

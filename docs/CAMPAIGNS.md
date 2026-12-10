@@ -698,7 +698,8 @@ and letters both ways; trips already on the road finish. Run-out clocks are read
 Finished dealings are forgotten a day after they closed. A colony that is gone ends its dealings.
 A trade with both halves packed is ended only when it never could go: a colony in it is gone, or
 a half that has not left has lost its post (`trade_no_post`, whether the other half is still here
-or already on the road); every half still here then goes home, and the half on the road arrives as
+or already on the road); every half still here then goes home - a half whose post is gone into its
+warehouse, else onto its porch - and the half on the road arrives as
 any caravan does, the trade staying called off. A
 trade half that turns back (the other side gone, or at war) calls the trade off the same way, so
 it is never counted done.
