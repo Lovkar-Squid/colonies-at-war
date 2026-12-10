@@ -44,6 +44,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -138,7 +139,10 @@ public final class PostGate {
     private boolean finished;
 
     public PostGate(final IEventBus bus) {
-        NeoForge.EVENT_BUS.addListener(this::onTick);
+        // Ahead of the caravan clock (same event, normal priority): when the carter marks a caravan
+        // ready on a tick the clock also looks, the clock takes it away in that same tick, and a
+        // probe that looked after it would never see the moment it was ready.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, this::onTick);
     }
 
     private void check(final String what, final boolean ok, final Object detail) {
