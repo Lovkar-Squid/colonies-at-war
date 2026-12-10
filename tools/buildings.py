@@ -28,6 +28,7 @@ import wallsegment
 import wallstair
 import walltower
 import warroom
+import caravanpost
 
 BE_TYPE = "colonies_at_war:colonybuilding"          # Warfare.BUILDING_BE
 DECO_BE = "minecolonies:decorationcontroller"       # MineColonies', because a decoration is theirs
@@ -51,6 +52,9 @@ SPEC = {
                       hut="colonies_at_war:blockhutwarroom", be_type=BE_TYPE,
                       crew=lambda lv: warroom.GARRISON[lv],
                       beds_required=True),           # BuildingModules.BED: one real bed per man
+    "caravanpost": dict(module=caravanpost, building="colonies_at_war:caravanpost",
+                        hut="colonies_at_war:blockhutcaravanpost", be_type=BE_TYPE,
+                        crew=NO_CREW, beds_required=False),   # carters sleep at home
     "wallsegment": deco(wallsegment),
     "wallcorner":  deco(wallcorner),
     "wallinner":   deco(wallinner),

@@ -9,7 +9,7 @@ file's. The wall walk itself is reachable on foot at every level, which is the p
 from collections import deque
 from voxel import parse_state
 
-PASSABLE_WORDS = ("_door", "air", "chorus_flower")   # doors get opened; flowers are nothing to a colonist
+PASSABLE_WORDS = ("_door", "air", "chorus_flower", "_fence_gate")   # doors get opened; flowers are nothing to a colonist
 HALF_STEP = ("_stairs", "_slab")                     # half a block high: walked up, never jumped
 
 
@@ -28,7 +28,7 @@ def solid(s, x, y, z):
     name = parse_state(b)[0]
     if name in ("minecraft:lantern", "minecraft:soul_lantern"):
         return False                # the hanging kind; a sea lantern is a whole block you stand on
-    return not any(w in name for w in ("_door", "chorus", "torch", "end_rod", "lightning_rod", "iron_bars", "chain"))
+    return not any(w in name for w in ("_door", "chorus", "torch", "end_rod", "lightning_rod", "iron_bars", "chain", "_fence_gate"))
 
 
 def standable(s, x, y, z):
@@ -135,15 +135,29 @@ def reachable(s, start, goal_adjacent):
 if __name__ == "__main__":
     # Run on its own it walks both buildings, hut block -> every bed, on the padded structure
     # (the ground around the building is what a citizen walks on).
+    import sys
     import build_war
     import buildings
+    failed = 0
     for key, mod in buildings.ALL.items():
       for lv in range(1, 6):
         st = mod.build(lv)
         build_war.pad_ground(st, mod.BOX)
+        if key == "caravanpost":
+            x, y, z = st.anchor
+            start = next(((x + dx, y, z + dz) for dx, dz in ((0, 1), (0, -1), (1, 0), (-1, 0))
+                          if standable(st, x + dx, y, z + dz)), None)
+            for tag in ("loading", "stable", "road"):
+                cells = sorted(p for p, ts in st.tags.items() if tag in ts)
+                got = [p for p in cells if reachable(st, start, p)[0]]
+                print(f"{st.name}: stand {start} -> {len(got)}/{len(cells)} '{tag}' cells walkable")
+                if not cells or len(got) < len(cells):
+                    failed += 1                       # the Caravan Post owes a walk to every tag
+            continue
         x, y, z = st.anchor
         start = next(((x + dx, y, z + dz) for dx, dz in ((0, 1), (0, -1), (1, 0), (-1, 0))
                       if standable(st, x + dx, y, z + dz)), None)
         beds = sorted(p for p, ts in st.tags.items() if "bed" in ts)
         got = [p for p in beds if reachable(st, start, p)[0]]
         print(f"{st.name}: stand {start} -> {len(got)}/{len(beds)} beds walkable {got}")
+    sys.exit(1 if failed else 0)

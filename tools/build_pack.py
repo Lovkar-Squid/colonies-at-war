@@ -55,6 +55,12 @@ MC_ASSETS = paths.lib(os.environ.get("MC_ASSETS_JAR", "mc-extra.jar"))   # clien
 # and its model is built at runtime.
 KNOWN_MOD_BLOCKS = {"minecolonies:blockminecoloniesrack"}
 
+# The Caravan Post's hut block is registered in Java by chunk C3, which merges after the post's look
+# (C2). C2 ships its blockstate, so a freshly built jar already knows the id; this keeps the checks
+# green on a jar built before that, and tolerates exactly this one id and no other. Drop it once C3
+# is merged.
+PENDING_HUT_BLOCKS = {"colonies_at_war:blockhutcaravanpost"}
+
 
 def _blockstate_ids(jar_path, namespace):
     """Every block id in `namespace` that has a blockstate file in this jar."""
@@ -91,7 +97,7 @@ def known_blocks():
     ids |= _blockstate_ids(paths.lib("minecolonies-*.jar"), "minecolonies")
     ids |= _blockstate_ids(paths.lib("domum-ornamentum-*.jar"), "domum_ornamentum")
     ids |= _blockstate_ids(own_jar(), MODID)
-    return ids | KNOWN_MOD_BLOCKS
+    return ids | KNOWN_MOD_BLOCKS | PENDING_HUT_BLOCKS
 
 
 def unknown_blocks(s, known):
