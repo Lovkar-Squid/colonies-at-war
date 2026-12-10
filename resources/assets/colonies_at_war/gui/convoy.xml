@@ -12,8 +12,10 @@
     <text id="status" size="168 10" pos="11 26" color="black" textalign="MIDDLE" textscale="0.8"/>
     <text id="hint" size="168 9" pos="11 36" color="black" textalign="MIDDLE" textscale="0.7"
           label="$(com.colonies_at_war.gui.convoy.hint)"/>
+    <text id="posthint" size="168 8" pos="11 45" color="black" textalign="MIDDLE" textscale="0.6"
+          label="$(com.colonies_at_war.gui.convoy.post_hint)"/>
 
-    <list id="manifest" size="168 72" pos="11 47"
+    <list id="manifest" size="168 64" pos="11 55"
           emptytext="$(com.colonies_at_war.gui.convoy.empty)" emptycolor="black">
         <box size="100% 18" linewidth="0">
             <itemicon id="icon" size="16 16" pos="1 1"/>

@@ -19,10 +19,16 @@
     "WallActionMessage.UPGRADE_ALL": ["/war raise <level>"],
     "WallActionMessage.REPAIR_ALL": ["/war repair"],
     "WallActionMessage.UPGRADE_ONE": ["/war raise <level> at <piece>"],
-    "WallActionMessage.FORGET_ONE": ["/war forget at <piece>"]
+    "WallActionMessage.FORGET_ONE": ["/war forget at <piece>"],
+    "CaravanActionMessage.LOAD": ["/caravan load <colony> <item> <count>"],
+    "CaravanActionMessage.UNLOAD": ["/caravan unload <colony> <item> [count]"],
+    "CaravanActionMessage.CLEAR": ["/caravan clear <colony>"],
+    "CaravanActionMessage.SEND": ["/caravan send <colony> [guards] [caravan|bird]"]
   },
   "views": {
     "/caravan ally list": "the War Table's colony rows (allies, notices, offers)",
-    "/caravan letters": "the letters shown at login"
+    "/caravan letters": "the letters shown at login",
+    "/caravan status": "the Caravan Post's Bay tab: level, load, escort, carters and what is loading for whom",
+    "/caravan trips": "the Bay tab's Road page: every caravan out from the colony or coming to it"
   }
 }

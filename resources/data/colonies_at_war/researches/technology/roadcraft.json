@@ -1,0 +1,30 @@
+{
+  "branch": "minecolonies:technology",
+  "researchLevel": 1,
+  "sortOrder": 1,
+  "subtitle": "com.colonies_at_war.research.technology.roadcraft.subtitle",
+  "requirements": [
+    {
+      "type": "minecolonies:single-building",
+      "building": "colonies_at_war:caravanpost",
+      "level": 1
+    }
+  ],
+  "costs": [
+    {
+      "count": 32,
+      "item": "minecraft:cobblestone"
+    },
+    {
+      "count": 16,
+      "item": "minecraft:gravel"
+    }
+  ],
+  "effects": [
+    {
+      "id": "colonies_at_war:effects/roads",
+      "level": 1
+    }
+  ],
+  "icon": "minecraft:dirt_path"
+}

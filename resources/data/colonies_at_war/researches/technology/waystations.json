@@ -1,0 +1,35 @@
+{
+  "branch": "minecolonies:technology",
+  "parentResearch": "colonies_at_war:technology/axles",
+  "researchLevel": 3,
+  "sortOrder": 1,
+  "subtitle": "com.colonies_at_war.research.technology.waystations.subtitle",
+  "requirements": [
+    {
+      "type": "minecolonies:single-building",
+      "building": "colonies_at_war:caravanpost",
+      "level": 4
+    }
+  ],
+  "costs": [
+    {
+      "count": 16,
+      "item": "minecraft:lantern"
+    },
+    {
+      "count": 32,
+      "item": "minecraft:cobblestone_slab"
+    }
+  ],
+  "effects": [
+    {
+      "id": "colonies_at_war:effects/roads",
+      "level": 2
+    },
+    {
+      "id": "colonies_at_war:effects/axles",
+      "level": 2
+    }
+  ],
+  "icon": "minecraft:lantern"
+}

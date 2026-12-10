@@ -9,11 +9,14 @@ import com.minecolonies.apiimp.CommonMinecoloniesAPIImpl;
 import com.minecolonies.api.sounds.EventType;
 import com.minecolonies.api.sounds.ModSoundEvents;
 import com.minecolonies.api.util.Tuple;
+import me.lovkar.war.block.BlockHutCaravanPost;
 import me.lovkar.war.block.BlockHutWallTower;
 import me.lovkar.war.block.BlockHutWarRoom;
 import me.lovkar.war.block.WarTileEntity;
+import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.BuildingWallTower;
 import me.lovkar.war.colony.BuildingWarRoom;
+import me.lovkar.war.colony.CaravanModules;
 import me.lovkar.war.colony.WarModules;
 import me.lovkar.war.wall.ParapetBlock;
 import me.lovkar.war.wall.RampartBlock;
@@ -66,8 +69,10 @@ public class Warfare {
 
     public static final String WALL_TOWER_HUT = "blockhutwalltower";
     public static final String WAR_ROOM_HUT = "blockhutwarroom";
+    public static final String CARAVAN_POST_HUT = "blockhutcaravanpost";
     public static final ResourceLocation WALL_TOWER_ID = ResourceLocation.fromNamespaceAndPath(MODID, "walltower");
     public static final ResourceLocation WAR_ROOM_ID = ResourceLocation.fromNamespaceAndPath(MODID, "warroom");
+    public static final ResourceLocation CARAVAN_POST_ID = ResourceLocation.fromNamespaceAndPath(MODID, "caravanpost");
 
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MODID);
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
@@ -85,6 +90,18 @@ public class Warfare {
                     .setJobProducer(me.lovkar.war.colony.JobExplorer::new)
                     .setJobViewProducer(() -> DefaultJobView::new)
                     .setRegistryName(EXPLORER_JOB_ID)
+                    .createJobEntry());
+
+    /**
+     * The Carter: the Caravan Post's worker, who packs a caravan and walks it out to the road. He
+     * wears the Courier's clothes and speaks with the Courier's lines, like the Explorer.
+     */
+    public static final ResourceLocation CARTER_JOB_ID = ResourceLocation.fromNamespaceAndPath(MODID, "carter");
+    public static final DeferredHolder<JobEntry, JobEntry> CARTER_JOB = JOBS.register(CARTER_JOB_ID.getPath(),
+            () -> new JobEntry.Builder()
+                    .setJobProducer(me.lovkar.war.colony.JobCarter::new)
+                    .setJobViewProducer(() -> DefaultJobView::new)
+                    .setRegistryName(CARTER_JOB_ID)
                     .createJobEntry());
 
     // ------------------------------------------------------------------ the wall
@@ -145,11 +162,15 @@ public class Warfare {
             BLOCKS.register(WAR_ROOM_HUT, BlockHutWarRoom::new);
     public static final DeferredItem<Item> ITEM_HUT_WAR_ROOM =
             ITEMS.register(WAR_ROOM_HUT, () -> new ItemBlockHut(BLOCK_HUT_WAR_ROOM.get(), new Item.Properties()));
+    public static final DeferredBlock<BlockHutCaravanPost> BLOCK_HUT_CARAVAN_POST =
+            BLOCKS.register(CARAVAN_POST_HUT, BlockHutCaravanPost::new);
+    public static final DeferredItem<Item> ITEM_HUT_CARAVAN_POST =
+            ITEMS.register(CARAVAN_POST_HUT, () -> new ItemBlockHut(BLOCK_HUT_CARAVAN_POST.get(), new Item.Properties()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WarTileEntity>> BUILDING_BE =
             BLOCK_ENTITIES.register("colonybuilding",
                     () -> BlockEntityType.Builder.of(WarTileEntity::new,
-                            BLOCK_HUT_WALL_TOWER.get(), BLOCK_HUT_WAR_ROOM.get()).build(null));
+                            BLOCK_HUT_WALL_TOWER.get(), BLOCK_HUT_WAR_ROOM.get(), BLOCK_HUT_CARAVAN_POST.get()).build(null));
 
     public static final DeferredHolder<BuildingEntry, BuildingEntry> WALL_TOWER =
             BUILDINGS.register(WALL_TOWER_ID.getPath(),
@@ -193,6 +214,19 @@ public class Warfare {
                             .addBuildingModuleProducer(BuildingModules.GUARD_TOOL)
                             .addBuildingModuleProducer(BuildingModules.BED)
                             .addBuildingModuleProducer(BuildingModules.MIN_STOCK)
+                            .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
+                            .createBuildingEntry());
+
+    /** Where a colony's goods set out for its neighbours: a carter, a pack llama and the guards it spares. */
+    public static final DeferredHolder<BuildingEntry, BuildingEntry> CARAVAN_POST =
+            BUILDINGS.register(CARAVAN_POST_ID.getPath(),
+                    () -> new BuildingEntry.Builder()
+                            .setBuildingBlock(BLOCK_HUT_CARAVAN_POST.get())
+                            .setBuildingProducer(BuildingCaravanPost::new)
+                            .setBuildingViewProducer(() -> BuildingCaravanPost.View::new)
+                            .setRegistryName(CARAVAN_POST_ID)
+                            .addBuildingModuleProducer(CaravanModules.CARTERS)
+                            .addBuildingModuleProducer(CaravanModules.BAY)
                             .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
                             .createBuildingEntry());
 
@@ -258,6 +292,13 @@ public class Warfare {
                 me.lovkar.war.campaign.Captains::onDrops);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> me.lovkar.war.campaign.Captains.forget());
+        // caravans: the trip clock, the pack llama that only lives while its caravan is leaving
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.Caravans::onServerTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.CaravanBeast::onJoin);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> me.lovkar.war.campaign.Caravans.forget());
         LOGGER.info("Colonies at War loaded - walls, wall towers, the War Room and the warband");
     }
 
@@ -276,6 +317,10 @@ public class Warfare {
                 me.lovkar.war.network.WarTableMessage.TYPE,
                 me.lovkar.war.network.WarTableMessage.STREAM_CODEC,
                 me.lovkar.war.network.WarTableMessage::handle);
+        event.registrar("1").playToServer(
+                me.lovkar.war.network.CaravanActionMessage.TYPE,
+                me.lovkar.war.network.CaravanActionMessage.STREAM_CODEC,
+                me.lovkar.war.network.CaravanActionMessage::handle);
     }
 
     /**
@@ -283,7 +328,7 @@ public class Warfare {
      * it has no entry for: in 0.2.0 a player who bumped into an Explorer took the game down with
      * him. The Explorer wears the Courier's clothes and speaks with the Courier's lines, falling
      * back to the unemployed citizen's if that map is ever missing. A job of that name that
-     * already has lines of its own keeps them.
+     * already has lines of its own keeps them. The Carter is lent the same lines.
      */
     private static void lendVoiceLines() {
         final Map<String, Map<EventType, List<Tuple<SoundEvent, SoundEvent>>>> voices = ModSoundEvents.CITIZEN_SOUND_EVENTS;
@@ -295,6 +340,9 @@ public class Warfare {
         }
         if (voices.putIfAbsent(EXPLORER_JOB_ID.getPath(), lines) == null) {
             LOGGER.info("Explorers speak with the Courier's voice lines");
+        }
+        if (voices.putIfAbsent(CARTER_JOB_ID.getPath(), lines) == null) {
+            LOGGER.info("Carters speak with the Courier's voice lines");
         }
     }
 
@@ -309,6 +357,7 @@ public class Warfare {
         }
         event.accept(ITEM_HUT_WALL_TOWER.get());
         event.accept(ITEM_HUT_WAR_ROOM.get());
+        event.accept(ITEM_HUT_CARAVAN_POST.get());
         event.accept(PALISADE_ITEM.get());
         event.accept(PALISADE_PARAPET_ITEM.get());
         event.accept(STONE_RAMPART_ITEM.get());

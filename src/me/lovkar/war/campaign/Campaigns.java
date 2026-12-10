@@ -706,6 +706,21 @@ public class Campaigns extends SavedData {
         return warband;
     }
 
+    /**
+     * A caravan's escort: up to {@code wanted} of the War Room's guards who are fit to leave right
+     * now, the warband's own rule. Empty when none are wanted or the colony has no War Room.
+     */
+    public static List<ICitizenData> escortFor(final IColony colony, final int wanted) {
+        if (colony == null || wanted <= 0) {
+            return new ArrayList<>();
+        }
+        final IBuilding room = warRoom(colony);
+        if (room == null) {
+            return new ArrayList<>();
+        }
+        return fitGuards(room, colony.getTravellingManager(), wanted);
+    }
+
     /** How many of the War Room's guards could leave right now. */
     public static int guardsAtHome(final IColony mine) {
         final IBuilding room = warRoom(mine);
@@ -2514,7 +2529,8 @@ public class Campaigns extends SavedData {
                     continue;
                 }
                 for (final ICitizenData guard : ((BuildingWarRoom) room).getAllAssignedCitizen()) {
-                    if (guard == null || data.inCampaign(colony.getID(), guard.getId()) || data.held(colony.getID(), guard.getId())) {
+                    if (guard == null || data.inCampaign(colony.getID(), guard.getId()) || data.held(colony.getID(), guard.getId())
+                            || Caravans.holds(level, colony.getID(), guard.getId())) {
                         continue;
                     }
                     guard.getEntity().ifPresent(e -> {

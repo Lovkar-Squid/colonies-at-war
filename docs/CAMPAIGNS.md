@@ -439,6 +439,146 @@ warehouse untouched — delivered and the standing up by eight, the half line ke
 torn up with its request gone, the escort home unhurt, the weekly cap and the closed road at war,
 the alliance broken to nothing; everything saved and read back.
 
+## Caravans (0.4.0)
+
+Goods between colonies, without a war. A new hut, the **Caravan Post** (`BuildingCaravanPost`,
+`blockhutcaravanpost`, five levels, unlocked from the start), hires **Carters** (`JobCarter`,
+Strength and Agility, the Courier's clothes and voice lines) and keeps a **bay**
+(`CaravanBayModule`). Its clock is its own SavedData, `Caravans` (`colonies_at_war_caravans` in
+the overworld's storage), not a kind of campaign: War Room convoys are untouched, keep their save,
+and stay the only way to send to a Waking World kingdom.
+
+| post level | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| carters | 1 | 1 | 2 | 2 | 3 |
+| stacks a caravan (`round(table × caravanLoadPercent/100)` + Axles 0/2/4) | 4 | 6 | 9 | 12 | 16 |
+| escort, at most (`caravanEscortPerLevel` × level) | 2 | 4 | 6 | 8 | 10 |
+
+**Who may receive one.** `Caravans.cannotReach(level, mine, to)` is the one gate, and its reason
+is shown as it is by the window, the commands and the packet: caravans off, no such colony,
+itself, another dimension, at war, the alliance in notice, and - with `caravansToNonAllies` off -
+not an ally. A gift may go to any other colony in the same dimension.
+
+**The bay.** The convoy manifest with a destination column: `Line{to, kind (count 1), count,
+purpose, ref}`, in the order the lines were made. `loaded(line)` counts the kind in the hut and
+its racks (`hasBuildingEnoughElseCount`) and hands it to that kind's lines in creation order, so
+goods dropped in by hand count. `add` refuses a line whole when the destination's lines would ask
+for more than one caravan's stacks (the reason names the cap and the room left), and refuses past
+three caravans' worth over every destination (`no.bay_full`). `onColonyTick` keeps one `Stack`
+request a kind for the shortfall over all its lines and withdraws it once covered or unwanted;
+`alterItemsToBeKept` keeps the counts in the post. `take(to, stacks)` extracts what has arrived,
+line by line, merges it into whole stacks under the cap and reduces the lines; what has not come
+stays wanted for the next caravan. Saved as `caravanBay`, each kind with a count of one and the
+count beside it; a hut without the tag reads empty.
+
+**Sending.** `Caravans.send(level, mine, post, to, guards, how)` refuses, in order: the gate
+above, a bird (C5), no built post, no carter, no carter free, nothing on the manifest, nothing
+arrived. Then it takes the goods, an escort of up to `min(guards, escort max)` of the War Room's
+fit guards (`Campaigns.escortFor`, the warband's own `fitGuards`), marks the guards on campaign
+and writes a trip in phase `leaving`. Too few fit guards is no refusal: it goes with fewer and the
+letter says so.
+
+**The carter.** `EntityAIWorkCarter` sees his trip `leaving`: he walks to the post's `loading`
+tag and swings for 60 ticks (status "loading for Millbrook"), shuts the lid, and departs - the
+pack llama (`CaravanBeast`, if `caravanBeast`) comes out of the `stable` tag on a lead, he walks it
+to the `road` tag, waits there up to 400 ticks for the escort to close up ("waiting for the escort
+to fall in"), walks on along the bearing to the destination for up to `caravanWalkOut` blocks,
+drawn back to loaded ground, waits up to 200 ticks more for the guards, and marks the trip ready.
+He never sends it himself. Between trips he wanders the yard ("greasing the axles"); away, he
+stands idle, like the Explorer.
+
+**The escort on the walk out.** From the carter's first packing step, each escort guard's own
+MineColonies guard AI gets one AI-blocking event at the head of its list (`ai/CaravanEscort`,
+added once per AI): while his caravan is `leaving` and the carter is in his world it holds him in
+the state `ESCORTING`, where he only follows the carter - three blocks behind for the first pair,
+a row further for each pair after, a quicker step when more than twelve behind, up from a bench
+if he was dozing. A guard who is fighting, fleeing, was just struck or has an enemy within 16
+blocks is left to his own AI and falls in again after; a guard let go from the War Room meanwhile
+is not held. When the caravan takes the road the clock takes the guards out of the world with the
+carter; a guard still in it is handed back at `START_WORKING`.
+
+**The clock.** Every second `Caravans.tick(server, now)`; every 30 seconds the slow pass.
+- `leaving` → `out` when the carter marked it ready, or after 1200 ticks, or at once when the
+  carter's entity is not loaded at all (an owner offline still sends). `leave` sets `departed`,
+  `arrive = departed + travel`, `home = arrive + travel`, takes the carter and the guards out of the
+  world the Nether Worker's way (`startTravellingTo(post, 2 × travel + 2400)`, entity discarded),
+  drops a guard let go from the War Room meanwhile, discards the llama, and writes the letters.
+- `out` → `back` at `arrive`. Gone receiver, or at war now: the goods turn back. Otherwise they go
+  into the receiver's loaded warehouses, then its post if that is loaded, then its **porch**, and
+  never on the ground. An arrival with goods mends the receiver's standing toward the sender by
+  `caravanStanding` (2), once per pair per 24 hours (`standingAt["from->to"]`).
+- `back` → removed at `home`: `finishTravellingFor`, a respawn by the post, visible, off campaign;
+  goods that came back are stored at home the same way.
+- The slow pass empties each porch into a loaded warehouse or post, takes away pack llamas of no
+  caravan leaving, and makes visible a carter who came back invisible on no trip.
+
+`Campaigns.sweep` skips everybody `Caravans.holds`, so an escort is not stood down early.
+
+**Trip time, one way.** `d` is the flat distance from the sender's post to the receiver's post,
+or to its centre when it has none.
+
+    base    = max(caravanMinimumMinutes, d / 200 × caravanMinutesPer200)      (2.0, 1.0)
+    level   = 1 − caravanLevelSpeedup × (L − 1)                               (0.10: 1.0 .. 0.6)
+    roads   = 0, 0.10 (Roadcraft), 0.25 (Waystations)
+    minutes = max(caravanMinimumMinutes, base × level × (1 − roads));  ticks = round(minutes × 1200)
+
+| trip | minutes | ticks |
+|---|---|---|
+| 800 blocks, level 3, no research | 4.0 × 0.8 = 3.2 | 3840 |
+| 800 blocks, level 5, Waystations | 4.0 × 0.6 × 0.75 = 1.8, raised to 2.0 | 2400 |
+| 3000 blocks, level 3, Roadcraft | 15.0 × 0.8 × 0.9 = 10.8 | 12960 |
+
+The way home takes as long again.
+
+**Research** (Technology branch, each needing the post): Roadcraft (level 1, roads 0.10),
+Axles (2, +2 stacks), Falconry (2, an eagle from loft level 2, used from C5), Waystations (3,
+after Axles, roads 0.25 and +4 stacks).
+
+**The bridge.** Caravan ids start at `Caravans.FIRST_ID = 1L << 40`; War Room convoy ids come
+from `Campaigns.next` and never get near it, so each convoy method of `WarBridge` dispatches on
+the id. `convoysNear` lists caravans on the road out (`out` and `now < arrive`) beside convoys, in
+the same eight-field row - x, y, z the straight line from the post to the destination - so
+Colonist Thieves 0.2.1 sees caravans without knowing they are new. `convoyCargo` (copies),
+`convoyEscort` and `robConvoy` work for either id; a caravan not on the road answers empty and -1.
+`Caravans.rob` is `Campaigns.rob`'s rule: the last loaded first, never past half of `setOutWith`
+over every robbery, and the letters at both ends say so. New: `travellersNear(level, at, range)`,
+the same rows with a ninth field, the kind - 0 a War Room convoy, 1 a caravan, 2 a pigeon, 3 an
+eagle (birds from C5, and only here, never in `convoysNear`) - and `travellerKind(level, id)`:
+`"convoy"`, `"caravan"` (C5: `"pigeon"`, `"eagle"`), or `""` for an id unknown or no longer on
+the road.
+
+**The pack llama** is persistent, invulnerable, untamed (so its chest cannot be opened), named
+with `Component.empty().append(...)`, and tagged `colonies_at_war:caravan=<trip id>` in its
+persistent data. It lives only while its caravan is `leaving`: one that joins the world for any
+other trip - a chunk saved mid-departure, say - is refused at the door, and the slow pass takes
+away any it finds. A trip gets one try at a llama: one that went (killed, unloaded) is not
+replaced. A server with `spawn-animals=false` gets none, since vanilla discards every `Animal`
+on its first tick there (`ServerLevel.shouldDiscardEntity`); the carter walks out alone.
+
+**Saved.** `next`; `trips` (`id, kind, from, to, toKingdom, dim, post, dest, carter, guards,
+goods, setOutWith, robbed, purpose, ref, departed, arrive, home, phase`, and the window's
+`sent, travel, asked, fromName, toName`); `porch` (`"<id>"`, or `"<id>@<dimension>"` off the
+overworld); `standingAt`. Every key is optional: a 0.3.0 world has none and reads as no trips.
+Colony ids are per dimension, so every trip and porch keeps its dimension.
+
+**Commands.** `/caravan status` and `/caravan trips` (anyone who may open the colony's huts),
+`/caravan load|unload <colony> <item> <count>`, `/caravan clear <colony>` and
+`/caravan send <colony> [guards] [caravan|bird]` (owner or officer; guards left out = as many as
+the post takes). The four that change something are `CaravanActionMessage.act`, the code the
+bay's buttons reach; the packet adds the hut check, the rank check and a limit of 20 a player in
+200 ticks.
+
+Proven in `postgate`: Oakford (a level-2 War Room of four knights, a level-3 post with two
+carters) and Millbrook (a warehouse, no post) 800 blocks apart and allied; 128 iron and 32 bread
+loaded and counted, a line past nine stacks refused; the three trip times; a caravan with two
+guards sent, the guards left alone by the sweep, the two guards walking out with the carter and
+standing beside him at the end of his walk, everyone out of the world; the bridge finding it
+a quarter of the way along next to a War Room convoy, by kind, robbed to exactly half; saved and
+read back; delivered less the theft with standing up by two, a second caravan the same hour
+mending nothing; everyone home; a caravan arriving at an unloaded Millbrook waiting on the porch
+until it is loaded; one leaving an unloaded Oakford on paper; the refusals; the llama's tag; the
+packet's rights and rate; the four researches.
+
 ## Captains — one man at the head of every raid (0.3.0)
 
 `campaign/Captains`. Every `IColonyRaidEvent` with men in the world gets one captain: the warband,

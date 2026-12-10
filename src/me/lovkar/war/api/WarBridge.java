@@ -4,6 +4,7 @@ import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.campaign.Campaigns;
+import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.colony.Standing;
 import me.lovkar.war.wall.WallRegister;
 import net.minecraft.core.BlockPos;
@@ -35,6 +36,15 @@ import java.util.List;
  * and {@link #offend} on an allied pair is now a betrayal by the colony that acted - which is why
  * the acting colony always comes first. The ten methods of 0.3.0 keep their names, parameter types,
  * return types and row shapes.</p>
+ *
+ * <p>0.4.0 also puts <b>caravans</b> on the road: a Caravan Post's goods going to a neighbour, with
+ * a carter and an escort. A caravan is a convoy to a thief. {@link #convoysNear} lists caravans next
+ * to the War Room's convoys, in the same eight-field row, and {@link #convoyCargo},
+ * {@link #convoyEscort} and {@link #robConvoy} take either kind of id - caravan ids start at
+ * {@code 1L << 40}, far above any convoy's, and that is how they are told apart. Two methods are
+ * new: {@link #travellersNear}, the same rows with a ninth field saying what each one is, and
+ * {@link #travellerKind}, what one id is while it is on the road. The eleven methods before them
+ * keep their names, parameter types, return types and row shapes.</p>
  */
 public final class WarBridge {
     private WarBridge() {
@@ -120,28 +130,109 @@ public final class WarBridge {
      * along as the time since it left says. The range is measured flat (x and z): a road is
      * watched from a hill as well as from beside it. A convoy that has arrived, or is on its way
      * home, is not on the list. Empty when there are none, or on any error.</p>
+     *
+     * <p>Since 0.4.0 the list has caravans on it too, in the same row: x, y, z on the straight road
+     * from the Caravan Post to the neighbour. Their ids are {@code 1L << 40} and up.</p>
      */
     public static List<long[]> convoysNear(final ServerLevel level, final BlockPos at, final int range) {
+        final List<long[]> out = new ArrayList<>();
+        for (final long[] row : travellersNear(level, at, range)) {
+            if (row[8] == KIND_CONVOY || row[8] == KIND_CARAVAN) {
+                out.add(java.util.Arrays.copyOf(row, 8));
+            }
+        }
+        return out;
+    }
+
+    /** {@link #travellersNear}'s ninth field: a War Room convoy. */
+    private static final long KIND_CONVOY = 0;
+    /** A caravan from a Caravan Post. */
+    private static final long KIND_CARAVAN = 1;
+
+    /**
+     * Everything travelling on the road out within {@code range} blocks of {@code at}, in this
+     * level: War Room convoys, caravans, and - from a later 0.4.0 step - messenger birds.
+     *
+     * <p>{@link #convoysNear}'s row with a ninth field: {@code {id, fromColony, toColony,
+     * escortSize, stacksCarried, x, y, z, kind}}, where kind is 0 for a War Room convoy, 1 a
+     * caravan, 2 a pigeon and 3 an eagle. Empty when there are none, or on any error.</p>
+     */
+    public static List<long[]> travellersNear(final ServerLevel level, final BlockPos at, final int range) {
         final List<long[]> out = new ArrayList<>();
         if (level == null || at == null || range < 0) {
             return out;
         }
+        final long now = level.getServer().overworld().getGameTime();
+        final long most = (long) range * range;
         try {
-            final long now = level.getServer().overworld().getGameTime();
-            final long most = (long) range * range;
             for (final Campaigns.Campaign c : Campaigns.convoysOnTheRoad(level)) {
                 final BlockPos here = c.whereNow(now);
-                final long dx = here.getX() - at.getX();
-                final long dz = here.getZ() - at.getZ();
-                if (dx * dx + dz * dz <= most) {
+                if (near(here, at, most)) {
                     out.add(new long[] {c.id, c.attacker, c.defender, c.guards.length, c.plunder.size(),
-                            here.getX(), here.getY(), here.getZ()});
+                            here.getX(), here.getY(), here.getZ(), KIND_CONVOY});
                 }
             }
         } catch (final Throwable t) {
-            Warfare.LOGGER.debug("[bridge] convoysNear: {}", t.toString());
+            Warfare.LOGGER.debug("[bridge] travellersNear (convoys): {}", t.toString());
+        }
+        try {
+            for (final Caravans.Trip c : Caravans.onTheRoad(level)) {
+                final BlockPos here = c.whereNow(now);
+                if (near(here, at, most)) {
+                    out.add(new long[] {c.id, c.from, c.to, c.guards.length, c.goods.size(),
+                            here.getX(), here.getY(), here.getZ(), KIND_CARAVAN});
+                }
+            }
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[bridge] travellersNear (caravans): {}", t.toString());
         }
         return out;
+    }
+
+    private static boolean near(final BlockPos here, final BlockPos at, final long most) {
+        final long dx = here.getX() - at.getX();
+        final long dz = here.getZ() - at.getZ();
+        return dx * dx + dz * dz <= most;
+    }
+
+    /**
+     * What this id is while it is on the road out in this level: {@code "convoy"}, {@code "caravan"}
+     * (and, from a later 0.4.0 step, {@code "pigeon"} or {@code "eagle"}); {@code ""} for an id
+     * nobody knows, or one that has arrived or is on its way home.
+     */
+    public static String travellerKind(final ServerLevel level, final long id) {
+        if (level == null) {
+            return "";
+        }
+        try {
+            final long now = level.getServer().overworld().getGameTime();
+            if (id >= Caravans.FIRST_ID) {
+                for (final Caravans.Trip c : Caravans.onTheRoad(level)) {
+                    if (c.id == id) {
+                        return Caravans.KIND_CARAVAN;
+                    }
+                }
+                return "";
+            }
+            for (final Campaigns.Campaign c : Campaigns.convoysOnTheRoad(level)) {
+                if (c.id == id && c.onTheRoad(now)) {
+                    return "convoy";
+                }
+            }
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[bridge] travellerKind: {}", t.toString());
+        }
+        return "";
+    }
+
+    /** The caravan with this id while it is out on the road in this level's dimension, or null. */
+    private static Caravans.Trip caravanOut(final ServerLevel level, final long id) {
+        for (final Caravans.Trip c : Caravans.onTheRoad(level)) {
+            if (c.id == id) {
+                return c;
+            }
+        }
+        return null;
     }
 
     /** A copy of what this convoy carries now; empty when there is no such convoy (or it has arrived). */
@@ -151,6 +242,15 @@ public final class WarBridge {
             return out;
         }
         try {
+            if (id >= Caravans.FIRST_ID) {
+                final Caravans.Trip c = caravanOut(level, id);
+                if (c != null) {
+                    for (final ItemStack stack : c.goods) {
+                        out.add(stack.copy());
+                    }
+                }
+                return out;
+            }
             final Campaigns.Campaign c = Campaigns.byId(level, id);
             if (c != null && c.onConvoy()) {
                 for (final ItemStack stack : c.plunder) {
@@ -169,6 +269,10 @@ public final class WarBridge {
             return -1;
         }
         try {
+            if (id >= Caravans.FIRST_ID) {
+                final Caravans.Trip c = caravanOut(level, id);
+                return c != null ? c.guards.length : -1;
+            }
             final Campaigns.Campaign c = Campaigns.byId(level, id);
             return c != null && c.onConvoy() ? c.guards.length : -1;
         } catch (final Throwable t) {
@@ -183,13 +287,15 @@ public final class WarBridge {
      * <p>Returns what was taken, for the thief to carry home; empty when the convoy is not on the
      * road, unknown, or already robbed of its half. The convoy delivers only what is left, and its
      * report and the war log say it was robbed on the road. Standing does not change here.</p>
+     *
+     * <p>A caravan's id robs the caravan, by the same rule; its letters say so at both ends.</p>
      */
     public static List<ItemStack> robConvoy(final ServerLevel level, final long id, final int maxStacks) {
         if (level == null) {
             return new ArrayList<>();
         }
         try {
-            return Campaigns.rob(level, id, maxStacks);
+            return id >= Caravans.FIRST_ID ? Caravans.rob(level, id, maxStacks) : Campaigns.rob(level, id, maxStacks);
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[bridge] robConvoy: {}", t.toString());
             return new ArrayList<>();
