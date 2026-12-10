@@ -45,12 +45,20 @@ public class Letters extends SavedData {
     /** One letter: when, from which colony (0: none), what it says, and whether it is important. */
     public record Letter(int colony, long t, int from, String key, List<String> args, boolean important) {
         public Component text() {
-            final Object[] words = new Object[args.size()];
-            for (int i = 0; i < words.length; i++) {
-                words[i] = word(args.get(i));
-            }
-            return Component.translatable(key, words);
+            return Letters.text(key, args);
         }
+    }
+
+    /**
+     * A letter as it reads, from its key and its stored arguments: the one reading for chat, {@code /caravan letters}
+     * and the Allies window's Letters page, which gets the same key and arguments over the wire.
+     */
+    public static Component text(final String key, final List<String> args) {
+        final Object[] words = new Object[args.size()];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = word(args.get(i));
+        }
+        return Component.translatable(key, words);
     }
 
     /**

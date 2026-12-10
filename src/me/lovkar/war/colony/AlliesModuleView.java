@@ -37,10 +37,14 @@ public class AlliesModuleView extends AbstractBuildingModuleView {
         }
     }
 
-    /** One letter: when (to compare with a read mark), how many minutes ago, from whom, and what it says. */
+    /**
+     * One letter: when (to compare with a read mark), how many minutes ago, from whom, and what it says. It reads
+     * as {@link Letters#text} reads it in chat, so a stored key (a bird's kind, a deal, "Millbrook and Farrow")
+     * translates here too.
+     */
     public record Letter(long t, int minutesAgo, String from, boolean important, String key, List<String> args) {
         public Component text() {
-            return Component.translatable(key, args.toArray());
+            return Letters.text(key, args);
         }
     }
 

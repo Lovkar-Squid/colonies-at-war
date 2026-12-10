@@ -19,6 +19,7 @@ import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.AlliesModuleView;
 import me.lovkar.war.colony.BuilderRequests;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
@@ -148,6 +149,7 @@ public final class MarketGate {
                 saveAndReadBack();
                 rights();
                 endings();
+                lettersPage();
                 finish();
             } else if (tick >= TIMEOUT) {
                 check("the gate finished before the time ran out", false, "tick " + tick);
@@ -430,6 +432,24 @@ public final class MarketGate {
         return reason == null ? "allowed" : Terms.text(reason).getString();
     }
 
+    /**
+     * A letter as the Allies window's Letters page reads it: the client's own record, made from the key and the
+     * arguments the post sends it (AlliesModule writes them as they are stored).
+     */
+    private static String windowReads(final Letters.Letter l) {
+        return new AlliesModuleView.Letter(l.t(), 0, "", l.important(), l.key(), l.args()).text().getString();
+    }
+
+    /** Whether a letter reads the same on the Letters page as in chat, with no lang key or control character left in it. */
+    private static boolean readsClean(final Letters.Letter l) {
+        final String window = windowReads(l);
+        return window.equals(l.text().getString()) && !window.contains("com.colonies_at_war.") && window.indexOf('\u001f') < 0;
+    }
+
+    private static String printable(final String text) {
+        return text.replace('\u001f', '|');
+    }
+
     // ------------------------------------------------------------------ 1: a whole trade
 
     private void trade() {
@@ -654,10 +674,14 @@ public final class MarketGate {
                 "list " + shown + ", post " + posted + ", " + (a == null ? "no call" : "#" + a.id + " " + a.state) + ", \"" + reads + "\"");
         String sentArg = null;
         String sentText = "";
+        String sentWindow = "";
+        boolean sentClean = false;
         for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
             if (l.key().equals("com.colonies_at_war.market.letter.help_sent") && l.args().size() == 3) {
                 sentArg = l.args().get(2);
                 sentText = l.text().getString();
+                sentWindow = windowReads(l);
+                sentClean = readsClean(l);
             }
         }
         check("6. Oakford's letter keeps the list of allies as the lang key market.and with the two names, not an English \"and\","
@@ -665,6 +689,8 @@ public final class MarketGate {
                 sentArg != null && sentArg.startsWith("com.colonies_at_war.market.and") && !sentArg.contains(" and ")
                         && sentText.contains("Millbrook and Farrow may take it on"),
                 "arg " + (sentArg == null ? "none" : sentArg.replace('\u001f', '|')) + ", reads \"" + sentText + "\"");
+        check("6. the Allies window's Letters page reads that letter as chat does: \"Millbrook and Farrow\", no lang key",
+                sentClean && sentWindow.contains("Millbrook and Farrow may take it on"), "window \"" + printable(sentWindow) + "\"");
         if (a == null) {
             return;
         }
@@ -845,12 +871,16 @@ public final class MarketGate {
         final boolean stillGoing = trips.size() == 1 && Caravans.involving(level, oakford.getID()).contains(trips.get(0));
         String dealArg = "";
         String dealText = "";
+        String dealWindow = "";
+        boolean dealClean = false;
         // only the letters this test wrote (a box's letters are a tick apart at least): the trade before it ended the
         // same way, with the same goods
         for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
             if (l.t() > lastLetter && l.key().equals("com.colonies_at_war.market.letter.trade_no_post") && l.args().size() >= 2) {
                 dealArg = l.args().get(1);
                 dealText = l.text().getString();
+                dealWindow = windowReads(l);
+                dealClean = readsClean(l);
             }
         }
         final boolean dealKeyed = dealArg.startsWith("com.colonies_at_war.market.deal") && !dealArg.contains(" for ")
@@ -865,6 +895,9 @@ public final class MarketGate {
                 why(made.reason()) + ", both packed " + both + ", only Oakford's half went " + onlyOakfordWent + ", still held "
                         + stuck + ", " + (t == null ? "none" : t.state) + ", Millbrook's bread: warehouse +" + breadHome
                         + ", porch +" + breadPorch + ", letter \"" + dealText + "\"");
+        check("2. the Allies window's Letters page reads the trade-end letter as chat does: \"your 8 Iron Ingot for 8 Bread\","
+                        + " no lang key", dealClean && dealWindow.contains("your 8 Iron Ingot for 8 Bread"),
+                "window \"" + printable(dealWindow) + "\"");
         takeOut(millStore, Items.BREAD);
         for (final Caravans.Trip one : trips) {
             land(one);
@@ -1036,5 +1069,29 @@ public final class MarketGate {
                 why(stay) + ", packed " + packed + ", broken " + broken + ", trade " + (u == null ? "none" : u.state) + ", ask "
                         + (b == null ? "none" : b.state) + ", iron " + count(oakPost, Items.IRON_INGOT) + ", Millbrook thinks "
                         + Standing.between(millbrook, oak));
+    }
+
+    // ------------------------------------------------------------------ 12: the Letters page
+
+    /** Every letter the run left in the four boxes, read the way the Allies window reads it. */
+    private void lettersPage() {
+        int letters = 0;
+        int keyed = 0;
+        String bad = null;
+        for (final IColony c : new IColony[] {oakford, millbrook, ashgrove, farrow}) {
+            for (final Letters.Letter l : Letters.all(server, c.getID())) {
+                letters++;
+                if (l.args().stream().anyMatch(arg -> arg.startsWith("com.colonies_at_war."))) {
+                    keyed++;
+                }
+                if (bad == null && !readsClean(l)) {
+                    bad = c.getName() + " " + l.key() + ": window \"" + printable(windowReads(l)) + "\", chat \""
+                            + l.text().getString() + "\"";
+                }
+            }
+        }
+        check("12. every letter left in the four boxes reads on the Allies window's Letters page as it does in chat, with no lang"
+                        + " key or control character in it", letters > 0 && keyed > 0 && bad == null,
+                letters + " letter(s), " + keyed + " with a keyed word" + (bad == null ? "" : ", first wrong: " + bad));
     }
 }

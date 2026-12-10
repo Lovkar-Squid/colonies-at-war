@@ -50,6 +50,7 @@ PLACE = "Millbrook"                                  # the longest name among th
 BIRDS = [LANG[P + "bird.pigeon"], LANG[P + "bird.eagle"]]
 CARTER = "Gwendolyn Whitfield"                    # a long name for a carter
 SPAN = "45 seconds"                                  # Caravans.span: a bird's time in words
+GOODS = "1024 item(s) - Cooked Chicken, Bread, Apple, Baked Potato, ..."  # Plunder.describe: a load in words
 
 
 def font():
@@ -239,6 +240,14 @@ WINDOWS = [
                  (fill("gui.allies.road_in_one", 1, 128, 30) + "; " + fill("gui.allies.road_loading", 2),),
                  (fill("gui.allies.road_none") + fill("gui.allies.deals", 3),)],
         "unreadinfo": [("gui.allies.unread", 30), ("gui.allies.all_read",)],
+        # the Letters page reads a keyed word (a deal, "A and B", a bird) translated, as Letters.text does
+        "when": [(fill("gui.allies.new") + " " + fill("gui.allies.from", fill("gui.allies.minutes_ago", 119), PLACE),)],
+        "line": [("market.letter." + k, PLACE, fill("market.deal", "4096 Cooked Chicken", "4096 Enchanted Golden Apple"),
+                  PLACE) for k in ("trade_cancelled", "trade_war", "trade_gone", "trade_no_post", "trade_alliance",
+                                   "trade_offer_expired", "trade_expired")]
+                + [("market.letter.help_sent", "4096 Cooked Chicken", CARTER, fill("market.and", "Millbrook, Ashgrove", "Farrow"))]
+                + [(k, b, PLACE, GOODS, SPAN) for b in BIRDS for k in ("bird.letter.left", "bird.letter.coming")]
+                + [("bird.letter.delivered", PLACE, GOODS, b) for b in BIRDS],
     }),
     ("market.xml", "MarketWindow.java", {
         "status": [("gui.market.no_allies",), ("gui.market.status", 9, 9), ("gui.market.status_waiting", 9, 9, 9)],

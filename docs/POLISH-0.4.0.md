@@ -1,6 +1,6 @@
 # Polish pass 0.4.0: what was not fixed, and why
 
-The review passes before the in-game test raised 155 points. Those that were real, small and safe are fixed in the branch; the rest are listed here, one line each, grouped by the chunk they came from. A number is the point's line in the review notes. Points about what was fixed, or already fine, say so in one line.
+The review passes before the in-game test raised 157 points. Those that were real, small and safe are fixed in the branch; the rest are listed here, one line each, grouped by the chunk they came from. A number is the point's line in the review notes. Points about what was fixed, or already fine, say so in one line.
 
 
 ## C1 - alliances
@@ -172,3 +172,5 @@ The review passes before the in-game test raised 155 points. Those that were rea
 - 153. Thieves' pigeonWatch/eagleWatch live in the Thieves repo: out of scope.
 - 154. Fixed: bay bottom row on the paper, checked by check_fit.
 - 155. check_fit models BlockUI's wrapping and the font from the code's formulas, so it is an approximation: kept as the guard it is; the in-game test is the real look.
+- 156. Fixed: the Allies window's Letters page printed a stored key raw (a bird's kind, a deal, 'Millbrook and Farrow'); it now reads a letter as chat does, checked by marketgate and birdgate, and the page is drawn in docs/screenshots.
+- 157. Fixed: the Ask-mode picture drew a Give button the window hides; the empty band under Trade and Ask stays (see point 100).
