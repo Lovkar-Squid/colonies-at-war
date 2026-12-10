@@ -38,10 +38,38 @@ TEX = {
 FACES = ("north", "east", "south", "west", "up", "down")
 
 
+def face_uv(a, b, face):
+    """
+    The game's own UV for this face of a cube from a to b, moved inside the 16 x 16 sprite. Left to
+    itself the game takes a face's UV from the cube's place in the block, so a wing tip out at x = 26
+    would read the texture next to concrete in the block atlas: some other block's pixels on the bird.
+    A rectangle that already lies inside the sprite is kept as it is; one outside is moved in whole
+    sprites (the same pixels, as the texture repeats), and one bigger than the sprite is cut to it.
+    """
+    x0, y0, z0 = a
+    x1, y1, z1 = b
+    raw = {"down": [x0, 16 - z1, x1, 16 - z0], "up": [x0, z0, x1, z1],
+           "north": [16 - x1, 16 - y1, 16 - x0, 16 - y0], "south": [x0, 16 - y1, x1, 16 - y0],
+           "west": [z0, 16 - y1, z1, 16 - y0], "east": [16 - z1, 16 - y1, 16 - z0, 16 - y0]}[face]
+
+    def fit(lo, hi):
+        size = min(hi - lo, 16.0)
+        if lo >= 0 and lo + size <= 16:
+            return lo, lo + size
+        lo = lo % 16.0
+        if lo + size > 16:
+            lo = 16.0 - size
+        return lo, lo + size
+
+    u0, u1 = fit(raw[0], raw[2])
+    v0, v1 = fit(raw[1], raw[3])
+    return [round(u0, 3), round(v0, 3), round(u1, 3), round(v1, 3)]
+
+
 def box(a, b, tex, rot=None):
     """One cube, every face the same flat texture. rot = (axis, angle, origin)."""
     el = {"from": [round(v, 3) for v in a], "to": [round(v, 3) for v in b],
-          "faces": {f: {"texture": "#" + tex} for f in FACES}}
+          "faces": {f: {"uv": face_uv(a, b, f), "texture": "#" + tex} for f in FACES}}
     if rot:
         axis, angle, origin = rot
         el["rotation"] = {"angle": angle, "axis": axis, "origin": [round(v, 3) for v in origin]}
@@ -54,6 +82,8 @@ def mirror(el):
     a, b = el["from"], el["to"]
     out["from"] = [16 - b[0], a[1], a[2]]
     out["to"] = [16 - a[0], b[1], b[2]]
+    for face, spec in out["faces"].items():
+        spec["uv"] = face_uv(out["from"], out["to"], face)
     if "rotation" in el:
         r = out["rotation"]
         r["angle"] = -r["angle"]

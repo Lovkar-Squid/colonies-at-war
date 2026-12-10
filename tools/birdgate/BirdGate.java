@@ -478,11 +478,37 @@ public final class BirdGate {
                     final JsonArray elements = model.getAsJsonArray("elements");
                     final boolean flapOverride = !pose.endsWith("_down") ? model.has("overrides") : true;
                     good &= elements.size() >= 20 && flapOverride && model.has("textures");
-                    said.append(pose).append(' ').append(elements.size()).append(" cubes; ");
+                    // every face reads its own sprite: a UV the game works out from a cube outside the block
+                    // would show another texture of the atlas on the wing; and the cubes stay where the format allows
+                    int wrong = 0;
+                    for (final com.google.gson.JsonElement el : elements) {
+                        final JsonObject cube = el.getAsJsonObject();
+                        for (final String end : new String[] {"from", "to"}) {
+                            for (final com.google.gson.JsonElement v : cube.getAsJsonArray(end)) {
+                                wrong += v.getAsDouble() < -16 || v.getAsDouble() > 32 ? 1 : 0;
+                            }
+                        }
+                        if (cube.has("rotation")) {
+                            final double angle = Math.abs(cube.getAsJsonObject("rotation").get("angle").getAsDouble());
+                            wrong += angle == 0 || angle == 22.5 || angle == 45 ? 0 : 1;
+                        }
+                        for (final java.util.Map.Entry<String, com.google.gson.JsonElement> face : cube.getAsJsonObject("faces").entrySet()) {
+                            final JsonArray uv = face.getValue().getAsJsonObject().getAsJsonArray("uv");
+                            if (uv == null || uv.size() != 4) {
+                                wrong++;
+                                continue;
+                            }
+                            for (final com.google.gson.JsonElement v : uv) {
+                                wrong += v.getAsDouble() < 0 || v.getAsDouble() > 16 ? 1 : 0;
+                            }
+                        }
+                    }
+                    good &= wrong == 0;
+                    said.append(pose).append(' ').append(elements.size()).append(" cubes, ").append(wrong).append(" faults; ");
                 }
             }
         }
-        check("the pigeon and eagle items are registered and both poses of both have a cube model", good, said);
+        check("the pigeon and eagle items are registered and both poses of both have a cube model, every face on its own sprite", good, said);
         final ItemStack down = new ItemStack(Warfare.PIGEON.get());
         down.set(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA, new net.minecraft.world.item.component.CustomModelData(1));
         check("a stack with custom model data 1 is the wings-down pose, the plain one is wings up",
