@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -532,6 +533,14 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     private record Carter(String name, String key, String arg, boolean free) {
     }
 
+    /** The status lines that belong to a trip: shown only while he has one. */
+    private static final Set<String> TRIP_LINES = Set.of(
+            "com.colonies_at_war.caravan.status.loading",
+            "com.colonies_at_war.caravan.status.walking",
+            "com.colonies_at_war.caravan.status.escort",
+            "com.colonies_at_war.caravan.status.road",
+            "com.colonies_at_war.caravan.status.home");
+
     private List<Carter> carters(final ServerLevel level, final IColony mine) {
         final List<Carter> out = new ArrayList<>();
         final List<ICitizenData> free = Caravans.freeCarters(level, mine, building);
@@ -546,9 +555,14 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             } else if (t != null && Caravans.BACK.equals(t.phase)) {
                 key = "com.colonies_at_war.caravan.status.home";
                 arg = t.toName;
-            } else if (t != null && !"com.colonies_at_war.caravan.status.walking".equals(key)) {
+            } else if (t != null && !"com.colonies_at_war.caravan.status.walking".equals(key)
+                    && !"com.colonies_at_war.caravan.status.escort".equals(key)) {
                 key = "com.colonies_at_war.caravan.status.loading";
                 arg = t.toName;
+            } else if (t == null && TRIP_LINES.contains(key)) {
+                // home again, and his AI has not reached the post yet to say what he is at
+                key = "com.colonies_at_war.caravan.status.waiting";
+                arg = "";
             }
             out.add(new Carter(one.getName(), key, arg, free.contains(one)));
         }
