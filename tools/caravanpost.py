@@ -920,74 +920,73 @@ def wagon_yard(s, level):
 
 
 def wagon(s, cx, zt, accent, level, front="south"):
-    """A covered wagon in the cells zt..zt+5 along z: a bed with a wheel at each end, a round-backed
-    canvas hood, and a tongue with a yoke.
+    """A covered wagon (prairie schooner) in the cells zt..zt+5 along z, five wide.
 
-    The hood is five wide and rounded: canvas walls two high, a shoulder of smooth-quartz stairs,
-    wool, a second shoulder and a one-block crown, so from any side it reads as an arch. Spruce hoops
-    (the full outline) stand at the two ends; the crown carries the accent colour. A lantern hangs
-    from the rear hoop over the open tail and its cargo, and there is a driver's bench under the
-    front. The tongue is a line of spruce slabs on the ground from under the front axle to under the
-    front hoop, ending in a stripped-log yoke across the wagon's nose, one cell beyond the hood.
+    A spruce bed three wide with a dark-oak trim line and a low rail, a white canvas bonnet over it,
+    and four big wheels standing out on both sides: each wheel is a 3x3 ring of dark-oak trapdoors
+    round a light hub, so the eye counts four wheels. The bonnet is white wool with the accent stripes,
+    rounded at the shoulders with stairs and one block lower than a barn; both ends are OPEN: a thin
+    canvas rim round a dark opening (black wool set in behind the cargo at the tail and behind the
+    driver's bench at the front). A lantern hangs inside the tail, the tongue is a line of spruce
+    slabs ending in a stripped-log yoke one cell beyond the hood.
     `front` is the end the tongue points to: "south" (tail at zt) or "north" (tail at zt + 5)."""
-    Q = "minecraft:smooth_quartz_stairs"
 
-    def Z(d):                                 # d = 0 at the tail .. 5 at the front hoop, 6 the yoke
+    def Z(d):                                 # d = 0 at the tail .. 5 at the front, 6 the yoke
         return zt + d if front == "south" else zt + 5 - d
     behind = "north" if front == "south" else "south"      # towards the tail
-    hood = {                                  # (dx, y): (kind, facing of the stair)
-        (-2, 4): "w", (-2, 5): "w", (2, 4): "w", (2, 5): "w",
-        (-2, 6): ("s", "east"), (2, 6): ("s", "west"),
-        (-1, 6): "w", (0, 6): "w", (1, 6): "w",
-        (-1, 7): ("s", "east"), (1, 7): ("s", "west"), (0, 7): "c",
-    }
-    for x in range(cx - 1, cx + 2):                       # the bed
-        for d in range(1, 5):
+    for x in range(cx - 1, cx + 2):                       # the bed: planks with a dark-oak trim line
+        for d in range(1, 6):
             s.set(x, 3, Z(d), P["spruce"])
     for x in (cx - 1, cx + 1):
-        for d in range(1, 5):
-            s.set(x, 3, Z(d), lg("spruce_log", "z"))
-    for xs in (cx - 2, cx + 2):                           # mudguards between the wheels
-        for d in (2, 3):
-            s.set(xs, 3, Z(d), P["spruce"])
-    for zc in (Z(1), Z(4)):                               # axles and wheels
-        for x in range(cx - 2, cx + 3):
-            s.set(x, 2, zc, lg("dark_oak_log", "x"))
-        for xw in (cx - 2, cx + 2):
-            facing = "west" if xw < cx else "east"
-            for dy, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                s.set(xw, 2 + dy, zc + dz, trap("spruce", facing, "bottom", True))
-            for dy, dz in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
-                s.set(xw, 2 + dy, zc + dz, None)
-    for d in range(0, 6):                                 # the hood
+        for d in range(1, 6):
+            s.set(x, 3, Z(d), lg("dark_oak_log", "z"))
+    for d in (2, 3, 4):                                   # low side rails
+        for x in (cx - 1, cx + 1):
+            s.set(x, 4, Z(d), sl("minecraft:spruce_slab", "bottom"))
+    for zc in (Z(1), Z(5)):                               # axles and the four wheels, one block apart
+        for x in range(cx - 1, cx + 2):                   # the axle
+            s.set(x, 2, zc, lg("stripped_spruce_log", "x") if x != cx else lg("dark_oak_log", "x"))
+        for xw in (cx - 2, cx + 2):                       # a wheel: a round-cornered ring round a light hub
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    if dy == 0 and dz == 0:
+                        s.set(xw, 2, zc, lg("stripped_spruce_log", "x"))
+                    elif dy != 0 and dz != 0:             # corners: stairs with the outer quarter cut away
+                        s.set(xw, 2 + dy, zc + dz,
+                              st("minecraft:dark_oak_stairs", "south" if dz < 0 else "north",
+                                 "bottom" if dy > 0 else "top"))
+                    else:
+                        s.set(xw, 2 + dy, zc + dz, P["plank"])
+    # the bonnet, a half-round arch: side walls, shoulder stairs, stairs again, a one-block crown.
+    # A stair's facing is the side of its tall back, so these face inward and the outer top corners
+    # are cut away.
+    shell = {
+        (-2, 4): "a", (2, 4): "a",
+        (-2, 5): ("s", "east"), (2, 5): ("s", "west"),
+        (-1, 6): ("s", "east"), (1, 6): ("s", "west"), (0, 6): "c",
+    }
+    for d in range(0, 6):
         z = Z(d)
-        hoop = d in (0, 5)
-        for (dx, y), k in hood.items():
+        for (dx, y), k in shell.items():
             x = cx + dx
-            if hoop:
-                if k in ("w", "c"):
-                    s.set(x, y, z, P["spruce"])
-                else:
-                    s.set(x, y, z, st("minecraft:spruce_stairs", k[1]))
-            elif k == "w":
-                s.set(x, y, z, wool("white"))
+            if k == "a":
+                s.set(x, y, z, wool(accent) if 0 < d < 5 else wool("white"))
             elif k == "c":
                 s.set(x, y, z, wool(accent))
             else:
-                s.set(x, y, z, st(Q, k[1]))
-    for d in range(1, 5):                                 # the accent band along both sides
-        s.set(cx - 2, 5, Z(d), wool(accent)); s.set(cx + 2, 5, Z(d), wool(accent))
-    # open tail: cargo under the hood, a lantern hung from the rear hoop
-    for x in (cx - 1, cx, cx + 1):
-        s.set(x, 4, Z(0), None); s.set(x, 4, Z(1), None)
+                s.set(x, y, z, st("minecraft:smooth_quartz_stairs", k[1]))
+    # the dark of the opening: black wool set in behind the cargo (tail) and the bench (front)
+    for d in (2, 3):
+        s.set(cx, 4, Z(d), wool("black"))
+        for dx in (-1, 0, 1):
+            s.set(cx + dx, 5, Z(d), wool("black"))
+    # open tail: cargo on the bed, a lantern hung under the rear lintel, a tail step
     s.set(cx - 1, 4, Z(1), barrel("up")); s.set(cx, 4, Z(1), crate()); s.set(cx + 1, 4, Z(1), barrel("up"))
     s.set(cx, 3, Z(0), P["spruce"])
-    s.set(cx, 4, Z(0), None)
     s.set(cx, 5, Z(0), lamp(hanging=True))
-    # driver's bench under the front of the hood, its back to the cargo, the driver facing the tongue
+    # driver's bench in front of the dark, the driver facing the tongue
     s.set(cx, 4, Z(4), st("minecraft:spruce_stairs", behind))
-    # the tongue: a pole on the ground from under the front axle to under the front hoop, and a yoke
-    # across the wagon's nose
+    # the tongue: a pole on the ground from under the front axle to under the front, and a yoke
     for d in (4, 5):
         s.set(cx, 1, Z(d), sl("minecraft:spruce_slab", "bottom"))
     for x in (cx - 1, cx, cx + 1):
