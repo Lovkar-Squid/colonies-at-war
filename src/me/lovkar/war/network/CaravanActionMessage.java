@@ -167,6 +167,11 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
 
     /** The rate limit, emptied: for the rig. */
     public static void resetRateForTests() {
+        forget();
+    }
+
+    /** The rate limit's memory, emptied when the server stops: the tick count starts again at 0 with the next one. */
+    public static void forget() {
         RECENT.clear();
     }
 
@@ -196,6 +201,9 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
         final int now = player.getServer() == null ? 0 : player.getServer().getTickCount();
         final Deque<Integer> recent = RECENT.computeIfAbsent(player.getUUID(), k -> new ArrayDeque<>());
         synchronized (recent) {
+            if (!recent.isEmpty() && recent.peekLast() > now) {
+                recent.clear();     // the tick count went back: a new server run in the same game
+            }
             while (!recent.isEmpty() && now - recent.peekFirst() >= WINDOW_TICKS) {
                 recent.pollFirst();
             }
@@ -273,7 +281,9 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
             return no(Terms.reason("com.colonies_at_war.caravan.no.post"));
         }
         final IColony them = Standing.colony(level, colony);
-        final String theirName = them == null ? "colony " + colony : them.getName();
+        // a colony that is gone has no name: the answer says "colony 12" in the reader's own language
+        final Component theirName = them == null ? Component.translatable("com.colonies_at_war.colony_n", colony)
+                : Component.literal(them.getName());
         switch (v) {
             case LOAD -> {
                 final Item item = item(what);
@@ -297,7 +307,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 final ItemStack kind = new ItemStack(item);
                 final int off = bay.unload(colony, kind, Math.max(0, Math.min(MOST_ITEMS, number)));
                 if (off <= 0) {
-                    return no(Terms.reason("com.colonies_at_war.caravan.no.not_on", kind.getHoverName().getString(), theirName));
+                    return new Answer(false, Component.translatable("com.colonies_at_war.caravan.no.not_on", kind.getHoverName().getString(), theirName));
                 }
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.unload", off, kind.getHoverName().getString(),
                         theirName, bay.wantedStacks(colony), BuildingCaravanPost.stacks(postBuilding)));
@@ -318,8 +328,9 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                     return yes(Component.translatable("com.colonies_at_war.bird.done.send", Component.translatable(Caravans.kindKey(t.kind)),
                             t.toName, Plunder.describe(t.goods), Caravans.span(t.travel)));
                 }
-                final String carter = mine.getCitizenManager().getCivilian(t.carter) == null
-                        ? "The carter" : mine.getCitizenManager().getCivilian(t.carter).getName();
+                final Component carter = mine.getCitizenManager().getCivilian(t.carter) == null
+                        ? Component.translatable("com.colonies_at_war.caravan.the_carter")
+                        : Component.literal(mine.getCitizenManager().getCivilian(t.carter).getName());
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.send", carter, t.toName,
                         Plunder.describe(t.goods), CaravanBayModule.escortWords(t.guards.length), Math.max(1, Math.round(t.travel / 1200f))));
             }

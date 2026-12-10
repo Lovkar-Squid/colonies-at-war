@@ -343,6 +343,28 @@ public final class BirdGate {
         return false;
     }
 
+    /** The last argument of the newest letter with this key. */
+    private String lastArg(final IColony colony, final String key) {
+        String found = null;
+        for (final Letters.Letter l : Letters.all(server, colony.getID())) {
+            if (l.key().equals(key) && !l.args().isEmpty()) {
+                found = l.args().get(l.args().size() - 1);
+            }
+        }
+        return found;
+    }
+
+    /** The first argument of the newest letter with this key. */
+    private String firstArg(final IColony colony, final String key) {
+        String found = null;
+        for (final Letters.Letter l : Letters.all(server, colony.getID())) {
+            if (l.key().equals(key) && !l.args().isEmpty()) {
+                found = l.args().get(0);
+            }
+        }
+        return found;
+    }
+
     private static String why(final String reason) {
         return reason == null ? "allowed" : Terms.text(reason).getString();
     }
@@ -713,6 +735,18 @@ public final class BirdGate {
                         && d != null && toPost < 70,
                 "bread +" + (count(millStore, Items.BREAD) - breadBefore) + ", phase " + t.phase + ", landing "
                         + (d == null ? "none" : String.format("%.0f blocks off", toPost)));
+        final String kindArg = lastArg(oakford, "com.colonies_at_war.bird.letter.delivered");
+        final String leftArg = firstArg(oakford, "com.colonies_at_war.bird.letter.left");
+        final String comingArg = firstArg(millbrook, "com.colonies_at_war.bird.letter.coming");
+        check("5. a bird letter keeps the bird's lang key, not the English word: it reads as a translatable word, and a letter saved"
+                        + " with the plain word in an earlier build still reads as that word",
+                "com.colonies_at_war.bird.pigeon".equals(kindArg) && "com.colonies_at_war.bird.pigeon".equals(leftArg)
+                        && "com.colonies_at_war.bird.pigeon".equals(comingArg)
+                        && Letters.word(kindArg) instanceof net.minecraft.network.chat.Component c
+                        && c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                        && "com.colonies_at_war.bird.pigeon".equals(tc.getKey())
+                        && "pigeon".equals(Letters.word("pigeon")) && "Millbrook".equals(Letters.word("Millbrook")),
+                "delivered " + kindArg + ", left " + leftArg + ", coming " + comingArg);
         watched = t.id;
         samples.clear();
         poses.clear();

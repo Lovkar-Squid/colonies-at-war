@@ -1,6 +1,5 @@
 package me.lovkar.war.campaign;
 
-import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import com.minecolonies.api.colony.IColony;
@@ -280,7 +279,7 @@ public final class BirdFlight {
         }
         final double envelope = Math.min(1.0, u * 5.0);
         final double side = drift * Math.sin(2.0 * Math.PI * 1.35 * u) * envelope;
-        final double bob = (eagle ? 0.10 : 0.14) * Math.sin(Math.PI * age / Math.max(2.0, beatLength)) * envelope;
+        final double bob = (eagle ? 0.10 : 0.14) * Math.sin(2.0 * Math.PI * age / Math.max(2.0, beatLength)) * envelope;
         final double x = perch.x + dx * along + (-dz) * side;
         final double z = perch.z + dz * along + dx * side;
         return new Vec3(x, perch.y + (eagle ? EAGLE_LIFT : PIGEON_LIFT) + height + bob, z);
@@ -463,10 +462,5 @@ public final class BirdFlight {
 
     public static void forget() {
         ACTIVE.clear();
-    }
-
-    /** Whether the bird flight of this size and kind is configured to be seen at all: always, unless birds are off. */
-    static boolean shown() {
-        return WarConfig.birds();
     }
 }

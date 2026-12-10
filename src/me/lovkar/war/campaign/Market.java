@@ -231,12 +231,17 @@ public final class Market extends SavedData {
         return String.join(", ", parts);
     }
 
-    /** "Millbrook", "Millbrook and Farrow", "Millbrook, Ashgrove and Farrow": a letter keeps its words as plain text. */
+    /**
+     * "Millbrook", "Millbrook and Farrow", "Millbrook, Ashgrove and Farrow", as a letter argument: the "and" is
+     * the lang key {@code market.and} with the two halves (as {@link Terms#reason} writes it), which
+     * {@code Letters.word} reads when the letter is read, so it translates; one name stays plain text.
+     */
     static String inWords(final List<String> names) {
         if (names.size() <= 1) {
             return names.isEmpty() ? "" : names.get(0);
         }
-        return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
+        return Terms.reason("com.colonies_at_war.market.and", String.join(", ", names.subList(0, names.size() - 1)),
+                names.get(names.size() - 1));
     }
 
     private static String nameOf(final ServerLevel level, final int id) {
@@ -987,7 +992,8 @@ public final class Market extends SavedData {
      * Every 600 ticks: dealings between colonies that are no longer allies (or have given notice) are
      * called off with their goods sent home, and offers, packing and asks that ran out of time expire.
      * A trade with both halves packed is only ended when it never could go: a colony in it is gone, or
-     * neither half has left and a post is torn down. Finished dealings a day old are forgotten.
+     * a half that has not left has lost its post; a half already on the road is left to arrive. Finished
+     * dealings a day old are forgotten.
      */
     public void slowPass(final MinecraftServer server) {
         for (final Trade t : new ArrayList<>(trades)) {
@@ -999,13 +1005,16 @@ public final class Market extends SavedData {
                 final IColony a = Standing.colony(level, t.a);
                 final IColony b = Standing.colony(level, t.b);
                 if (t.bothPacked()) {
-                    // nobody may call it off now - but a half whose colony is gone, or that still waits at a
-                    // post that was torn down while the other half waits too, would be held for ever
+                    // nobody may call it off now - but a half that has not left and never can, because its
+                    // colony is gone or its post torn down, would be held for ever (whether the other half has
+                    // left or not): the trade is off, and every half still here goes home. A half already on
+                    // the road finishes its walk.
                     if (a == null || b == null) {
                         endTrade(level, t, "com.colonies_at_war.market.letter.trade_gone", "gone");
-                    } else if (!t.stagedA.isEmpty() && !t.stagedB.isEmpty() && (postOf(a) == null || postOf(b) == null)) {
-                        endTrade(level, t, "com.colonies_at_war.market.letter.trade_no_post",
-                                postOf(a) == null ? t.aName : t.bName);
+                    } else if (!t.stagedA.isEmpty() && postOf(a) == null) {
+                        endTrade(level, t, "com.colonies_at_war.market.letter.trade_no_post", t.aName);
+                    } else if (!t.stagedB.isEmpty() && postOf(b) == null) {
+                        endTrade(level, t, "com.colonies_at_war.market.letter.trade_no_post", t.bName);
                     }
                     continue;
                 }
@@ -1182,9 +1191,9 @@ public final class Market extends SavedData {
         } else {
             final Ask a = data.ask(t.ref);
             if (a != null && a.active()) {
-                a.state = CANCELLED;
-                a.closed = now(level);
-                data.setDirty();
+                // both sides get a letter, and their windows are told: the asker was only left with "called off"
+                data.endAsk(level, a, CANCELLED, a.help() ? "com.colonies_at_war.market.letter.help_turned_back"
+                        : "com.colonies_at_war.market.letter.ask_turned_back", "turned back");
             }
         }
     }

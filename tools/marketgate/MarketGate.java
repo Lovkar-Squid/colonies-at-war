@@ -652,6 +652,19 @@ public final class MarketGate {
                         && !has(ashgrove, "com.colonies_at_war.market.letter.help_posted")
                         && reads.equals("asked Millbrook and Farrow - 48 h left"),
                 "list " + shown + ", post " + posted + ", " + (a == null ? "no call" : "#" + a.id + " " + a.state) + ", \"" + reads + "\"");
+        String sentArg = null;
+        String sentText = "";
+        for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
+            if (l.key().equals("com.colonies_at_war.market.letter.help_sent") && l.args().size() == 3) {
+                sentArg = l.args().get(2);
+                sentText = l.text().getString();
+            }
+        }
+        check("6. Oakford's letter keeps the list of allies as the lang key market.and with the two names, not an English \"and\","
+                        + " and reads \"Millbrook and Farrow\"",
+                sentArg != null && sentArg.startsWith("com.colonies_at_war.market.and") && !sentArg.contains(" and ")
+                        && sentText.contains("Millbrook and Farrow may take it on"),
+                "arg " + (sentArg == null ? "none" : sentArg.replace('\u001f', '|')) + ", reads \"" + sentText + "\"");
         if (a == null) {
             return;
         }
@@ -786,6 +799,56 @@ public final class MarketGate {
                         + count(oakPost, Items.IRON_INGOT) + ", Millbrook's porch bread " + porchBefore + " -> "
                         + count(Caravans.porch(level, mill), Items.BREAD));
         takeOut(oakPost, Items.IRON_INGOT);
+        halfOnTheRoad();
+    }
+
+    /**
+     * 2. Both halves packed, Oakford's has set out, then Millbrook's post is torn down before its half left: the
+     * trade is off and the half still here goes home, while the half on the road is not touched and arrives.
+     */
+    private void halfOnTheRoad() {
+        final int mill = millbrook.getID();
+        final Market.Done made = Market.offerTrade(level, oakford, mill, new ItemStack(Items.IRON_INGOT), 8, new ItemStack(Items.BREAD), 8);
+        Market.acceptTrade(level, millbrook, made.id());
+        final Market.Trade t = market().trade(made.id());
+        put(oakPost, Items.IRON_INGOT, 8);
+        put(millPost, Items.BREAD, 8);
+        bay(oakford, oakPost);
+        bay(millbrook, millPost);
+        final boolean both = t != null && t.bothPacked();
+        final int porchBefore = count(Caravans.porch(level, mill), Items.BREAD);
+        final int ironBefore = count(millStore, Items.IRON_INGOT);
+        millPost.setBuildingLevel(0);
+        final List<Caravans.Trip> trips;
+        final boolean onlyOakfordWent;
+        final boolean stuck;
+        try {
+            market().tick(server);
+            trips = tripsFor(Market.TRADE, made.id());
+            onlyOakfordWent = t != null && t.stagedA.isEmpty() && !t.stagedB.isEmpty() && trips.size() == 1;
+            market().slowPass(server);
+            stuck = t != null && Market.ACCEPTED.equals(t.state);
+        } finally {
+            millPost.setBuildingLevel(2);
+        }
+        final boolean off = t != null && Market.CANCELLED.equals(t.state) && t.stagedA.isEmpty() && t.stagedB.isEmpty();
+        final boolean stillGoing = trips.size() == 1 && Caravans.involving(level, oakford.getID()).contains(trips.get(0));
+        check("2. one half on the road, then the other post is torn down before its half left: the trade is off, the bread on"
+                        + " Millbrook's porch, the half on the road untouched, both told",
+                made.reason() == null && both && onlyOakfordWent && !stuck && off && stillGoing
+                        && count(Caravans.porch(level, mill), Items.BREAD) - porchBefore == 8
+                        && has(oakford, "com.colonies_at_war.market.letter.trade_no_post")
+                        && has(millbrook, "com.colonies_at_war.market.letter.trade_no_post"),
+                why(made.reason()) + ", both packed " + both + ", only Oakford's half went " + onlyOakfordWent + ", still held "
+                        + stuck + ", " + (t == null ? "none" : t.state) + ", Millbrook's porch bread " + porchBefore + " -> "
+                        + count(Caravans.porch(level, mill), Items.BREAD));
+        for (final Caravans.Trip one : trips) {
+            land(one);
+        }
+        check("2. the half that was on the road still arrives: 8 iron in Millbrook's warehouse, and the trade stays off, not done",
+                count(millStore, Items.IRON_INGOT) - ironBefore == 8 && t != null && Market.CANCELLED.equals(t.state),
+                "iron " + ironBefore + " -> " + count(millStore, Items.IRON_INGOT) + ", " + (t == null ? "none" : t.state));
+        everyoneHome();
     }
 
     // ------------------------------------------------------------------ 8: limits
