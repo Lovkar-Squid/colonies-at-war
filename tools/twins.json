@@ -1,5 +1,5 @@
 {
-  "_about": "Every verb a window may send (a public static final String in network/*Message.java) and the command that does the same thing. tools/check_twins.py checks that every verb has a row and that every row's command is registered. In-game tests cannot click a window; they type the twin. A verb listed under 'exempt' has no twin yet, and says why.",
+  "_about": "Every verb a window may send (a public static final String in network/*Message.java) and the command that does the same thing. tools/check_twins.py checks that every verb has a row and that every row's command is registered. In-game tests cannot click a window; they type the twin. There is no way to excuse a verb: one without a twin fails the check.",
   "twins": {
     "WarTableMessage.MARCH": ["/war march at <x> <z> [guards]", "/war march <colony> [guards]"],
     "WarTableMessage.RECALL": ["/war recall"],
@@ -16,15 +16,13 @@
     "WarTableMessage.HIRE": ["/war hire [count]"],
     "WarTableMessage.LOAD": ["/war load <item> [count]"],
     "WarTableMessage.UNLOAD": ["/war unload [item] [count]"],
-    "WallActionMessage.UPGRADE_ALL": ["/war raise <level>"]
+    "WallActionMessage.UPGRADE_ALL": ["/war raise <level>"],
+    "WallActionMessage.REPAIR_ALL": ["/war repair"],
+    "WallActionMessage.UPGRADE_ONE": ["/war raise <level> at <piece>"],
+    "WallActionMessage.FORGET_ONE": ["/war forget at <piece>"]
   },
   "views": {
     "/caravan ally list": "the War Table's colony rows (allies, notices, offers)",
     "/caravan letters": "the letters shown at login"
-  },
-  "exempt": {
-    "WallActionMessage.REPAIR_ALL": "0.3.0 wall panel button; a command twin is not part of 0.4.0",
-    "WallActionMessage.UPGRADE_ONE": "0.3.0 wall panel button for one piece; a command twin is not part of 0.4.0",
-    "WallActionMessage.FORGET_ONE": "0.3.0 wall panel button for one piece; /war undo and /war forget cover the last piece and the whole plan"
   }
 }

@@ -10,8 +10,11 @@ import me.lovkar.war.campaign.Terms;
 import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Rights;
 import me.lovkar.war.colony.Standing;
+import me.lovkar.war.wall.WallKind;
+import me.lovkar.war.wall.WallPlan;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -111,6 +114,7 @@ public final class AllyGate {
                 cooldown();
                 saveAndReadBack();
                 letters();
+                wallTwins();
                 finish();
             }
             if (!finished && tick >= TIMEOUT) {
@@ -502,5 +506,36 @@ public final class AllyGate {
                         && Letters.unread(farrowOwner).isEmpty() && Letters.atLogin(farrowOwner).isEmpty(),
                 read + " shown, " + Letters.unread(farrowOwner).size() + " left unread");
         check("7. the officer still has Oakford's letters unread", !Letters.unread(officer).isEmpty(), Letters.unread(officer).size());
+    }
+
+    // ------------------------------------------------------------------ 10: the wall panel's twins
+
+    /**
+     * Every window verb has a command twin (tools/twins.json); the wall panel's three per-piece and
+     * repair buttons are typed here. Gaps are planned so nothing is ordered from a blueprint.
+     */
+    private void wallTwins() {
+        final WallPlan plan = WallPlan.of(level);
+        final int id = oakford.getID();
+        final BlockPos c = oakford.getCenter();
+        final BlockPos a = c.offset(20, 0, 0);
+        final BlockPos b = c.offset(-20, 0, 0);
+        plan.add(id, new WallPlan.Piece(a, WallKind.GAP, Direction.NORTH, 1));
+        plan.add(id, new WallPlan.Piece(b, WallKind.GAP, Direction.NORTH, 1));
+        final String at = a.getX() + " " + a.getY() + " " + a.getZ();
+        final int raised = console(oakford, "war raise 3 at " + at);
+        final WallPlan.Piece pa = plan.at(id, a);
+        final WallPlan.Piece pb = plan.at(id, b);
+        check("10. /war raise <level> at <piece> raises that piece only", raised == 1 && pa != null && pa.wanted() == 3
+                        && pb != null && pb.wanted() == 1,
+                raised + ", wanted " + (pa == null ? "-" : pa.wanted()) + " / " + (pb == null ? "-" : pb.wanted()));
+        final int repair = console(oakford, "war repair");
+        check("10. /war repair runs for the colony stood in", repair == 1, repair);
+        final int forgot = console(oakford, "war forget at " + at);
+        final int again = console(oakford, "war forget at " + at);
+        check("10. /war forget at <piece> drops that piece only, and a second time finds nothing", forgot == 1 && again == 0
+                        && plan.at(id, a) == null && plan.at(id, b) != null,
+                forgot + " " + again);
+        plan.forget(id, b);
     }
 }

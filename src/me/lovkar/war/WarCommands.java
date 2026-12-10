@@ -8,6 +8,7 @@ import me.lovkar.war.colony.Standing;
 import me.lovkar.war.wall.WallRegister;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -164,8 +165,18 @@ public final class WarCommands {
                 .then(Commands.literal("raise")
                         .then(Commands.argument("level", IntegerArgumentType.integer(1, 5))
                                 .executes(ctx -> raise(ctx.getSource(),
-                                        IntegerArgumentType.getInteger(ctx, "level")))))
-                .then(Commands.literal("forget").executes(ctx -> forget(ctx.getSource())))
+                                        IntegerArgumentType.getInteger(ctx, "level")))
+                                .then(Commands.literal("at")
+                                        .then(Commands.argument("piece", BlockPosArgument.blockPos())
+                                                .executes(ctx -> raiseOne(ctx.getSource(),
+                                                        IntegerArgumentType.getInteger(ctx, "level"),
+                                                        BlockPosArgument.getBlockPos(ctx, "piece")))))))
+                .then(Commands.literal("repair").executes(ctx -> repair(ctx.getSource())))
+                .then(Commands.literal("forget").executes(ctx -> forget(ctx.getSource()))
+                        .then(Commands.literal("at")
+                                .then(Commands.argument("piece", BlockPosArgument.blockPos())
+                                        .executes(ctx -> forgetOne(ctx.getSource(),
+                                                BlockPosArgument.getBlockPos(ctx, "piece"))))))
                 .then(Commands.literal("paste").executes(ctx -> paste(ctx.getSource())))
                 .then(Commands.literal("grow").executes(ctx -> hand(ctx.getSource(), true)))
                 .then(Commands.literal("slot").executes(ctx -> hand(ctx.getSource(), false)))
@@ -276,6 +287,58 @@ public final class WarCommands {
         final int n = asked;
         src.sendSuccess(() -> Component.literal("the whole wall to level " + level
                 + " - " + n + " order(s)"), false);
+        return 1;
+    }
+
+    /**
+     * {@code /war raise <level> at <piece>} - the wall panel's button for one piece, from the
+     * keyboard. The piece is named by the position {@code /war plot} lists for it.
+     */
+    private static int raiseOne(final CommandSourceStack src, final int level, final BlockPos at) {
+        final IColony colony = colonyAt(src);
+        if (colony == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        final int asked = me.lovkar.war.network.WallActionMessage.upgradeOne(src.getLevel(), colony, at, level);
+        if (asked < 0) {
+            src.sendFailure(Component.literal("no piece of " + colony.getName() + "'s wall at " + at.toShortString()
+                    + " - /war plot lists them"));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("the piece at " + at.toShortString() + " to level " + level
+                + " - " + asked + " order(s)"), false);
+        return 1;
+    }
+
+    /** {@code /war repair} - the wall panel's mend button: ask again for every broken or missing piece. */
+    private static int repair(final CommandSourceStack src) {
+        final IColony colony = colonyAt(src);
+        if (colony == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        final int asked = me.lovkar.war.network.WallActionMessage.repairAll(src.getLevel(), colony);
+        src.sendSuccess(() -> Component.literal("mending the wall - " + asked + " order(s)"), false);
+        return 1;
+    }
+
+    /**
+     * {@code /war forget at <piece>} - the wall panel's button to drop one piece from the plan. The
+     * blocks stay; its work order is taken back.
+     */
+    private static int forgetOne(final CommandSourceStack src, final BlockPos at) {
+        final IColony colony = colonyAt(src);
+        if (colony == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        if (!me.lovkar.war.network.WallActionMessage.forgetOne(src.getLevel(), colony, at)) {
+            src.sendFailure(Component.literal("no piece of " + colony.getName() + "'s wall at " + at.toShortString()
+                    + " - /war plot lists them"));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("forgot the piece at " + at.toShortString()), false);
         return 1;
     }
 

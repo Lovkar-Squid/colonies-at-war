@@ -84,34 +84,62 @@ public record WallActionMessage(BlockPos building, String what, BlockPos piece, 
                             "com.colonies_at_war.gui.walls.ordered", asked, want)).sendTo(player);
                 }
                 case REPAIR_ALL -> {
-                    int asked = 0;
-                    for (final WallPlan.Piece piece : plan.all(id)) {
-                        if (WallOrders.raise(level, colony, piece,
-                                WallOrders.builtLevel(level, piece.pos()) > 0
-                                        ? WorkOrderType.REPAIR : WorkOrderType.BUILD)) {
-                            asked++;
-                        }
-                    }
+                    final int asked = repairAll(level, colony);
                     MessageUtils.format(Component.translatable(
                             "com.colonies_at_war.gui.walls.mending", asked)).sendTo(player);
                 }
-                case UPGRADE_ONE -> {
-                    final WallPlan.Piece piece = plan.at(id, message.piece());
-                    if (piece == null) {
-                        return;
-                    }
-                    plan.want(id, piece.pos(), want);
-                    order(level, colony, List.of(piece.at(want)), want);
-                }
-                case FORGET_ONE -> {
-                    WallOrders.cancel(colony, message.piece());
-                    plan.forget(id, message.piece());
-                }
+                case UPGRADE_ONE -> upgradeOne(level, colony, message.piece(), want);
+                case FORGET_ONE -> forgetOne(level, colony, message.piece());
                 default -> {
                     // a verb this version does not know: do nothing rather than guess
                 }
             }
         });
+    }
+
+    /**
+     * Mend the wall: every planned piece that is broken or missing is asked for again, at the level
+     * it is already meant to be. The wall panel's "repair" and {@code /war repair} both come here.
+     *
+     * @return how many pieces were ordered
+     */
+    public static int repairAll(final ServerLevel level, final IColony colony) {
+        int asked = 0;
+        for (final WallPlan.Piece piece : WallPlan.of(level).all(colony.getID())) {
+            if (WallOrders.raise(level, colony, piece,
+                    WallOrders.builtLevel(level, piece.pos()) > 0
+                            ? WorkOrderType.REPAIR : WorkOrderType.BUILD)) {
+                asked++;
+            }
+        }
+        return asked;
+    }
+
+    /**
+     * Raise one planned piece to {@code want}. The wall panel's per-piece raise and
+     * {@code /war raise <level> at <pos>} both come here.
+     *
+     * @return how many orders were made (0 or 1), or -1 when the colony planned no piece there
+     */
+    public static int upgradeOne(final ServerLevel level, final IColony colony, final BlockPos pos, final int want) {
+        final WallPlan plan = WallPlan.of(level);
+        final WallPlan.Piece piece = plan.at(colony.getID(), pos);
+        if (piece == null) {
+            return -1;
+        }
+        plan.want(colony.getID(), piece.pos(), want);
+        return order(level, colony, List.of(piece.at(want)), want);
+    }
+
+    /**
+     * Stop calling one piece part of the wall, and take back its work order. The blocks stay. The
+     * wall panel's per-piece forget and {@code /war forget at <pos>} both come here.
+     *
+     * @return whether the colony had planned a piece there
+     */
+    public static boolean forgetOne(final ServerLevel level, final IColony colony, final BlockPos pos) {
+        WallOrders.cancel(colony, pos);
+        return WallPlan.of(level).forget(colony.getID(), pos);
     }
 
     /** Ask for every piece that is not already at the level it should be. */

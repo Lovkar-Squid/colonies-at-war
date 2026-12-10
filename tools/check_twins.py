@@ -5,7 +5,9 @@ grabbed. So every verb a window can send has a twin a test (or a player, or an o
 and tools/twins.json says which. This checks the two against each other and against the source:
 
   * every verb - a `public static final String` in src/**/network/*Message.java - has a row in
-    twins.json, under "twins" (one or more command paths) or under "exempt" (with the reason);
+    twins.json under "twins", with one or more command paths. There is no way to excuse a verb:
+    the ground rule is that every GUI action has a command twin, so an "exempt" section (or any
+    other way of listing a verb without a command) fails the check;
   * no row names a verb that does not exist any more;
   * every command path in a row is registered: its literal words, in order, are a path in the
     brigadier tree built in WarCommands.java or CaravanCommands.java. Arguments (<colony>) and
@@ -103,7 +105,9 @@ def check(repo):
         return 1
     rows = json.loads(table.read_text(encoding="utf-8"))
     twins = rows.get("twins", {})
-    exempt = rows.get("exempt", {})
+    for key in sorted(set(rows) - {"_about", "twins", "views"}):
+        bad += 1
+        print(f"  !! twins.json has a '{key}' section; every verb needs a command twin under 'twins'")
 
     verbs = set()
     for java in sorted(repo.rglob("src/**/network/*Message.java")):
@@ -121,16 +125,9 @@ def check(repo):
     for verb in sorted(verbs):
         if verb in twins:
             continue
-        if verb in exempt:
-            if not str(exempt[verb]).strip():
-                bad += 1
-                print(f"  !! {verb} is exempt without a reason")
-            else:
-                print(f"  -  {verb}: no twin ({exempt[verb]})")
-            continue
         bad += 1
         print(f"  !! {verb} has no row in twins.json - add its command twin")
-    for verb in sorted(set(twins) | set(exempt)):
+    for verb in sorted(twins):
         if verb not in verbs:
             bad += 1
             print(f"  !! twins.json names {verb}, which no network/*Message.java declares")
@@ -148,7 +145,7 @@ def check(repo):
         if literals(cmd) not in registered:
             bad += 1
             print(f"  !! view command '{cmd}' is not registered")
-    print(f"  {repo.name}: {len(verbs)} verb(s), {len(twins)} with a twin, {len(exempt)} exempt, "
+    print(f"  {repo.name}: {len(verbs)} verb(s), {len(twins)} with a twin, "
           f"{len(registered)} command path(s) registered")
     return bad
 
