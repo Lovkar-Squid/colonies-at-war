@@ -15,7 +15,7 @@ the bird code read out of the blueprint:
     stand beside it (a courier has to be able to get at it);
   * a citizen can walk from the hut block to every loading, stable and road cell.
 
-Then it breaks the building in six ways and insists that each break is caught, so the check cannot
+Then it breaks the building in seven ways and insists that each break is caught, so the check cannot
 go quiet without anyone noticing.
 
   python tools/check_post.py
@@ -132,14 +132,16 @@ def problems(s, level, other_anchor=None):
     if start is None:
         bad.append("nowhere to stand beside the hut block")
         return bad
+    # every cell a citizen can walk to from the hut block (a goal that is never reached makes
+    # reachable() walk them all); a tag must be ON one of them, not merely next to one
+    _, seen = reachable(w, start, (10 ** 6, start[1], 10 ** 6))
     for tag in ("loading", "stable", "road"):
         for p in tagged(w, tag):
-            if not reachable(w, start, p)[0]:
+            if p not in seen:
                 bad.append(f"'{tag}' cell {p} cannot be walked to from {start}")
     for r in racks:
-        beside = [(r[0] + dx, r[1] + dy, r[2] + dz) for dx, dy, dz in
-                  ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))]
-        if not any(standable(w, *c) and reachable(w, start, c)[0] for c in beside):
+        beside = [(r[0] + dx, r[1], r[2] + dz) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        if not any(c in seen for c in beside):
             bad.append(f"rack {r} has no reachable cell beside it")
     return bad
 
@@ -155,15 +157,21 @@ def _road_inside(s):
     s.tag(p[0], p[1], p[2] - 6, "road")
 
 
-def _road_blocked_outside(s):
+def _road_mouth_blocked(s):
     (p,) = tagged(s, "road")
-    o = outward(p)
-    s.set(*o, "minecraft:stone")
+    s.set(p[0], p[1] + 1, p[2], "minecraft:stone_bricks")     # a lintel at head height: no way out
 
 
 def _rack_gone(s):
     r = next(p for p, b in s.blocks.items() if voxel.parse_state(b)[0] == RACK)
     s.set(*r, None)
+
+
+def _rack_walled_in(s):
+    r = min(p for p, b in s.blocks.items() if voxel.parse_state(b)[0] == RACK)
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        if s.get(r[0] + dx, r[1], r[2] + dz) is None:
+            s.set(r[0] + dx, r[1], r[2] + dz, "minecraft:barrel[facing=up,open=false]")
 
 
 def _second_hut(s):
@@ -181,8 +189,9 @@ def _loading_walled_in(s):
 MUTANTS = (
     ("no perch (no loft)", 1, _no_perch),
     ("road tag moved inside the box", 3, _road_inside),
-    ("road mouth blocked outside the box", 5, _road_blocked_outside),
+    ("road mouth blocked at head height", 5, _road_mouth_blocked),
     ("a rack removed", 4, _rack_gone),
+    ("a rack walled in by cargo", 5, _rack_walled_in),
     ("a second hut block", 2, _second_hut),
     ("a loading cell walled in", 3, _loading_walled_in),
 )

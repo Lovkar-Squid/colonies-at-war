@@ -39,6 +39,9 @@ written from it by `python tools/build_war.py`.
   balcony, striped wagons in a cobbled yard. The closest to the War Room and the best single piece (the
   gatehouse). Weak: a grey mass, the wagons walled in and like gift boxes, L2 and L4 only blocked out.
 
+Their level 1 and level 5 pictures are `docs/renders/caravanpost-candidate-a|b|c-level1|level5.png`. B is
+shown as the owner saw it when he picked: after the improvement pass on the judge's fix notes.
+
 ## The judge's verdict (Opus)
 
 | | A | B | C |
@@ -76,13 +79,15 @@ panels, nest holes, one roof family, mews arm, wagons, awnings, walls). The fina
 
 - **Wagons.** The hood is a five-wide round-backed canvas: walls two high, a shoulder of smooth-quartz stairs,
   wool, a second shoulder and a one-block crown in the wagon's accent colour (red or blue), a coloured band
-  along each side. Spruce hoops (the full outline) stand at both ends, a lantern hangs from the rear hoop,
-  there is a driver's bench under the front and a tongue with a stripped-log yoke. Wheels are open spruce
-  trapdoors on dark-oak axles.
-- **Dovecote.** The loft's north and west faces carry the same staggered checker of dark nest mouths as the
-  south and east. A mouth is a flush blackstone block (a hollow would show the pale plaster beside it from
-  oblique angles); a stone-brick slab ledge sits under it outside wherever there is room (south, east, and the
-  west where the hall roof leaves a gap; the north face is the box edge), and now and then a candle pigeon.
+  along each side. Spruce hoops (the full outline) stand at both ends, a lantern hangs from the rear hoop
+  and there is a driver's bench under the front. The red wagon has a tongue with a stripped-log yoke
+  towards the gate; the blue one (level 3+) is parked against the south edge and has no room for one.
+  Wheels are open spruce trapdoors on dark-oak axles.
+- **Dovecote.** At every level the loft's north and west faces carry the same staggered checker of dark nest
+  mouths as the south and east. A mouth is a flush blackstone block (a hollow would show the pale plaster
+  beside it from oblique angles); a stone-brick slab ledge sits under it outside wherever there is room
+  (south, east, north at levels 1 and 2, and the west where the hall roof leaves a gap; from level 3 the
+  overhanging loft's north face is the box edge), and now and then a candle pigeon.
 - **Gatehouse (level 5).** A gallery over the arch, four courses tall, with an open balcony (rail, red and
   white hangings, hanging lanterns) under a steep deepslate gable that faces the road, with tie beam, king
   post and shuttered windows on both gable faces (road side and yard side), and the colony windsock on the
@@ -95,8 +100,8 @@ panels, nest holes, one roof family, mews arm, wagons, awnings, walls). The fina
 
 | Level | Blocks | Racks | Loading | Stable | Road | Perch (birds) | Carters |
 |---|---|---|---|---|---|---|---|
-| 1 | 1733 | 2 | 1 | 1 | 1 | 1 (1) | 1 |
-| 2 | 1972 | 3 | 1 | 1 | 1 | 2 (2) | 1 |
+| 1 | 1737 | 2 | 1 | 1 | 1 | 1 (1) | 1 |
+| 2 | 1976 | 3 | 1 | 1 | 1 | 2 (2) | 1 |
 | 3 | 2252 | 4 | 2 | 1 | 1 | 4 (3) | 2 |
 | 4 | 2700 | 6 | 2 | 1 | 1 | 5 (3) | 2 |
 | 5 | 2987 | 8 | 3 | 1 | 1 | 6 (5) | 3 |
@@ -115,7 +120,9 @@ spans the road out. Five levels upgrade in place on the same footprint.
 
 `python tools/build_war.py` (ALL OK), `python tools/floatcheck.py caravanpost 1 2 3 4 5`,
 `python tools/walkcheck.py` (hut block to every loading, stable and road tag), `python tools/check_post.py`
-(tags, counts, loft, perches, road edge, box and anchor, racks, plus six deliberate breaks it must catch),
+(tags, counts, loft, perches, road edge, box and anchor, racks, plus seven deliberate breaks it must catch),
 `bash check-all.sh`, and the rig probe `tools/postprintgate` (reads the five blueprints out of the jar the
-way Structurize does). Pictures: `docs/renders/caravanpost-*.png`; the textured ones come from
-`render/render_post.sh` (Blender), the flat ones from `python tools/isorender.py --docs caravanpost`.
+way Structurize does). Pictures: `docs/renders/caravanpost-*.png`: levels 1-5 (angle 45), level 1 and 5
+from the back, level 5 from the road (angle 340, pitch 20), the level 3 and 5 cutaways, close-ups of the gate,
+wagons and dovecote, the hut block's model, the flat set (`-flat`) and the candidates. The textured ones come
+from `render/render_post.sh` (Blender), the flat ones from `python tools/isorender.py --docs caravanpost`.

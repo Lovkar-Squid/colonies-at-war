@@ -682,10 +682,12 @@ def dovecote(s, level):
         for z in range(lz0, lz1 + 1):
             if x in (lx0, lx1) or z in (lz0, lz1):
                 s.set(x, r0 + 3, z, lg("dark_oak_log", "x" if z in (lz0, lz1) else "z"))
-    # nest holes: dark mouths in a staggered checker on all four faces, so the tower says "pigeons" from
-    # every side. A mouth is a flush blackstone block (a void would show the pale plaster beside it from
-    # any oblique angle); a stone-brick slab ledge sits below it outside, where there is room: on the
-    # south, east and (where the hall's roof leaves a gap) west faces. The north face is the box edge.
+    # nest holes: dark mouths in a staggered checker on all four faces at every level, so the tower says
+    # "pigeons" from every side. A mouth is a flush blackstone block (a void would show the pale plaster
+    # beside it from any oblique angle); a stone-brick slab ledge sits below it outside, where there is
+    # room: on the south, east and north faces (not on the box edge, where the tall loft's north face
+    # stands from level 3) and on the west where the hall's roof leaves a gap.
+    north_ledges = lz0 > BOX[0][2]
     def mouth(x, y, z, dx, dz, ledge=True):
         s.set(x, y, z, "minecraft:blackstone")
         if ledge and s.get(x + dx, y - 1, z + dz) is None:
@@ -696,14 +698,12 @@ def dovecote(s, level):
         for r in range(3):
             if (i + r) % 2 == 0:
                 mouth(x, r0 + r, lz1, 0, 1)                 # south
-                if not small:
-                    mouth(x, r0 + r, lz0, 0, -1, ledge=False)   # north
+                mouth(x, r0 + r, lz0, 0, -1, ledge=north_ledges)   # north
     for i, z in enumerate(range(lz0 + 1, lz1)):
         for r in range(3):
             if (i + r) % 2 == 0:
                 mouth(lx1, r0 + r, z, 1, 0)                 # east
-                if not small:
-                    mouth(lx0, r0 + r, z, -1, 0)            # west
+                mouth(lx0, r0 + r, z, -1, 0)                # west
     top = hip_pyramid(s, lx0, lz0, lx1, lz1, r0 + 4, cap)
     if small:
         fx, fz = 8, -10
