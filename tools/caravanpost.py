@@ -686,13 +686,22 @@ def dovecote(s, level):
         for r in range(3):
             if (i + r) % 2 == 0:
                 hole(lx1, r0 + r, z, 1, 0)
-    if not small:                                          # niches on the north face too (no ledges: box edge)
+    if not small:
+        # the back faces get the same checker of niches. North is the box edge, so a niche there
+        # has a stone-brick sill inside the opening instead of a ledge outside it; west has a ledge
+        # wherever the hall's roof leaves room for one and a flush dark mouth (the perches sit behind it).
         for i, x in enumerate(range(lx0 + 1, lx1)):
             for r in range(3):
                 if (i + r) % 2 == 0:
-                    s.set(x, r0 + r, lz0, None)
-                    for yy in range(r0, r0 + r + 1):
-                        s.set(x, yy, lz0 + 1, "minecraft:blackstone")
+                    s.set(x, r0 + r, lz0, sl("minecraft:stone_brick_slab", "bottom"))
+                    s.set(x, r0 + r, lz0 + 1, "minecraft:blackstone")
+        for i, z in enumerate(range(lz0 + 1, lz1)):
+            for r in range(3):
+                if (i + r) % 2 == 0:
+                    y = r0 + r
+                    s.set(lx0, y, z, "minecraft:blackstone")      # flush dark mouth: the perches sit just behind this wall
+                    if s.get(lx0 - 1, y - 1, z) is None:
+                        s.set(lx0 - 1, y - 1, z, sl("minecraft:stone_brick_slab", "top"))
     top = hip_pyramid(s, lx0, lz0, lx1, lz1, r0 + 4, cap)
     if small:
         fx, fz = 8, -10
@@ -904,16 +913,30 @@ def wagon_yard(s, level):
 
 
 def wagon(s, cx, zt, accent, level, tongue=True):
-    """A covered wagon: bed zt+1..zt+4 (wheels at both ends), hood zt..zt+5 overhanging the bed by one
-    block at each end; white canvas, accent-coloured hoops at the two ends, a lantern at the tail,
-    a driver's bench under the front of the hood, and a tongue with a yoke towards the gate."""
-    for x in range(cx - 1, cx + 2):
+    """A covered wagon: bed zt+1..zt+4 with a wheel at each end, and a round-backed canvas hood zt..zt+5.
+
+    The hood is five wide and rounded: canvas walls two high, a shoulder of smooth-quartz stairs,
+    wool, a second shoulder and a one-block crown, so from any side it reads as an arch. Spruce hoops
+    (the full outline) stand at the two ends; the crown carries the accent colour. A lantern hangs
+    from the rear hoop, there is a driver's bench under the front, and a tongue with a stripped-log
+    yoke runs towards the gate."""
+    Q = "minecraft:smooth_quartz_stairs"
+    hood = {                                  # (dx, y): (kind, facing of the stair)
+        (-2, 4): "w", (-2, 5): "w", (2, 4): "w", (2, 5): "w",
+        (-2, 6): ("s", "east"), (2, 6): ("s", "west"),
+        (-1, 6): "w", (0, 6): "w", (1, 6): "w",
+        (-1, 7): ("s", "east"), (1, 7): ("s", "west"), (0, 7): "c",
+    }
+    for x in range(cx - 1, cx + 2):                       # the bed
         for z in range(zt + 1, zt + 5):
             s.set(x, 3, z, P["spruce"])
     for x in (cx - 1, cx + 1):
         for z in range(zt + 1, zt + 5):
             s.set(x, 3, z, lg("spruce_log", "z"))
-    for zc in (zt + 1, zt + 4):
+    for xs in (cx - 2, cx + 2):                           # mudguards between the wheels
+        for z in (zt + 2, zt + 3):
+            s.set(xs, 3, z, P["spruce"])
+    for zc in (zt + 1, zt + 4):                           # axles and wheels
         for x in range(cx - 2, cx + 3):
             s.set(x, 2, zc, lg("dark_oak_log", "x"))
         for xw in (cx - 2, cx + 2):
@@ -922,23 +945,34 @@ def wagon(s, cx, zt, accent, level, tongue=True):
                 s.set(xw, 2 + dy, zc + dz, trap("spruce", facing, "bottom", True))
             for dy, dz in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
                 s.set(xw, 2 + dy, zc + dz, None)
-    for z in range(zt, zt + 6):
+    for z in range(zt, zt + 6):                           # the hood
         hoop = z in (zt, zt + 5)
-        c = accent if hoop else "white"
-        for x in (cx - 1, cx + 1):
-            s.set(x, 4, z, wool(c)); s.set(x, 5, z, wool(c))
-        s.set(cx, 5, z, wool(c))
-        s.set(cx, 6, z, wool(c))
-    # open tail: cargo, and a lantern hung from the hood
+        for (dx, y), k in hood.items():
+            x = cx + dx
+            if hoop:
+                if k == "w":
+                    s.set(x, y, z, P["spruce"])
+                elif k == "c":
+                    s.set(x, y, z, P["spruce"])
+                else:
+                    s.set(x, y, z, st("minecraft:spruce_stairs", k[1]))
+            elif k == "w":
+                s.set(x, y, z, wool("white"))
+            elif k == "c":
+                s.set(x, y, z, wool(accent))
+            else:
+                s.set(x, y, z, st(Q, k[1]))
+    for z in range(zt + 1, zt + 5):                       # the accent band along both sides
+        s.set(cx - 2, 5, z, wool(accent)); s.set(cx + 2, 5, z, wool(accent))
+    # open tail: cargo under the hood, a lantern hung from the rear hoop
     for x in (cx - 1, cx, cx + 1):
         s.set(x, 4, zt, None); s.set(x, 4, zt + 1, None)
     s.set(cx - 1, 4, zt + 1, barrel("up")); s.set(cx, 4, zt + 1, crate()); s.set(cx + 1, 4, zt + 1, barrel("up"))
     s.set(cx, 3, zt, P["spruce"])
-    s.set(cx, 4, zt, lamp(hanging=True))
-    s.set(cx, 5, zt, wool(accent))
+    s.set(cx, 4, zt, None)
+    s.set(cx, 5, zt, lamp(hanging=True))
     # driver's bench under the front of the hood
     s.set(cx, 4, zt + 4, st("minecraft:spruce_stairs", "north"))
-    s.set(cx - 1, 4, zt + 4, None); s.set(cx + 1, 4, zt + 4, None)
     if tongue:
         s.set(cx, 1, zt + 6, sl("minecraft:spruce_slab", "bottom"))
         for x in (cx - 1, cx, cx + 1):
@@ -1094,16 +1128,16 @@ def gate(s, level):
 
 
 def gatehouse(s):
-    """The twin-pier gatehouse: a 5-wide, 4-tall passage with stair-chamfered corners and a
-    keystone, a chamber above it with an open balcony (rail, red and white hangings, hanging
-    lanterns) and a deepslate hip roof with the colony windsock."""
+    """The twin-pier gatehouse: a 5-wide, 4-tall passage with stair-chamfered corners, a keystone and a
+    raised portcullis; a gallery above it with an open balcony (rail, red and white hangings, hanging
+    lanterns) under a steep gable that faces the road; the colony windsock on the ridge."""
     z0, z1 = 10, 12
     SB = "minecraft:stone_brick_stairs"
     for z in range(z0, z1 + 1):
         for x in (-4, -3, 3, 4):
             for y in range(1, 5):
                 s.set(x, y, z, stone(x, y, z))
-        for x in range(-4, 5):                             # the floor course of the chamber
+        for x in range(-4, 5):                             # the floor course of the gallery
             s.set(x, 5, z, stone(x, 5, z))
         s.set(-2, 4, z, st(SB, "west", "top")); s.set(2, 4, z, st(SB, "east", "top"))
         for x in (-2, 2):
@@ -1114,44 +1148,60 @@ def gatehouse(s):
         for x in range(-2, 3):
             s.set(x, 0, z, stone(x, 0, z))
     s.set(-4, 4, z1, stone(-4, 4, z1))
-    # the chamber, y6..8
-    for y in (6, 7, 8):
+    for x in (-1, 0, 1):                                   # a raised portcullis: the iron teeth hang in the arch
+        s.set(x, 4, z0 + 1, "minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]")
+    # the gallery, y6..9: plaster walls, dark-oak corner posts, a tie beam under the roof
+    for y in (6, 7, 8, 9):
         for x in range(-4, 5):
             s.set(x, y, z0, P["plaster"])                   # back wall
         for z in range(z0, z1 + 1):
             for x in (-4, 4):
                 s.set(x, y, z, P["plaster"])
     for x in (-4, 4):
-        for y in (6, 7, 8):
+        for y in (6, 7, 8, 9):
             s.set(x, y, z1, lg("dark_oak_log", "y"))
             s.set(x, y, z0, lg("dark_oak_log", "y"))
     for x in (-2, 2):                                      # balcony posts
-        for y in (6, 7, 8):
+        for y in (6, 7, 8, 9):
             s.set(x, y, z1, lg("dark_oak_log", "y"))
+    for x in range(-4, 5):                                 # tie beam above the balcony
+        s.set(x, 9, z1, lg("dark_oak_log", "x"))
     for x in (-3, -1, 0, 1, 3):                            # balcony rail
         s.set(x, 6, z1, fence("dark_oak"))
-    for x, c1, c2 in ((-3, "red", "white"), (3, "red", "white")):    # hangings
-        s.set(x, 7, z1, wool(c1)); s.set(x, 8, z1, wool(c2))
-    for x in (-3, 3):
-        s.set(x, 6, z1, fence("dark_oak"))
+    for x in (-3, 3):                                      # red-over-white hangings beside the balcony
+        s.set(x, 7, z1, wool("red")); s.set(x, 8, z1, wool("white"))
     for x in (-1, 1):
         s.set(x, 8, z1, lamp(hanging=True))
     for x in (-2, 2):                                      # slit windows in the back wall
         s.set(x, 7, z0, pane()); s.set(x, 8, z0, pane())
-    for y in (6, 7, 8):                                    # plank floor and a bench inside
-        pass
     for x in range(-3, 4):
         for z in range(z0 + 1, z1):
             s.set(x, 6, z, None)
     s.set(0, 6, 11, barrel("up")); s.set(1, 6, 11, crate())
-    # roof: deepslate hip, 11 wide, windsock on the ridge
-    top = hip_pyramid(s, -5, 9, 5, 12, 9, False)
-    for y in range(top, top + 3):
-        s.set(0, y, 11, fence("dark_oak"))
+    # the roof: a steep gable with its end towards the road, 11 wide, deepslate
+    gable_roof(s, "z", z0 - 1, z1, -5, 5, 10, False)
+    gable_end(s, "z", z0, -5, 5, 10, P["plaster"])
+    gable_end(s, "z", z1, -5, 5, 10, P["plaster"])
+    for x in range(-4, 5):                                 # the road-side gable face: tie beam, king post, windows
+        s.set(x, 10, z1, lg("dark_oak_log", "x"))
+    for y in (11, 12, 13):
+        s.set(0, y, z1, lg("dark_oak_log", "y"))
+    for x in (-2, 2):
+        s.set(x, 11, z1, pane()); s.set(x, 12, z1, pane())
+        s.set(x - 1 if x < 0 else x + 1, 11, z1, trap("dark_oak", "south"))      # open shutters
+    s.set(-1, 11, z1, st("minecraft:dark_oak_stairs", "east", "bottom"))          # braces to the king post
+    s.set(1, 11, z1, st("minecraft:dark_oak_stairs", "west", "bottom"))
+    for x in (-1, 1):
+        s.set(x, 12, z1, pane())
+    for x in (-3, 3):
+        s.set(x, 11, z1, trap("dark_oak", "south"))
+    # windsock on the ridge, at the front
+    for y in range(16, 19):
+        s.set(0, y, z1 - 1, fence("dark_oak"))
     for i in (1, 2, 3):
-        s.set(i, top + 2, 11, wool("red" if i % 2 else "white"))
-    s.set(0, top + 3, 11, lamp())
-    # keystone-side banners hang from the piers' outer faces
+        s.set(i, 18, z1 - 1, wool("red" if i % 2 else "white"))
+    s.set(0, 19, z1 - 1, lamp())
+    # banners hang from the piers' outer faces
     for x in (-5, 5):
         for y in (3, 4):
             s.set(x, y, z1, wool("red" if y == 3 else "white"))
