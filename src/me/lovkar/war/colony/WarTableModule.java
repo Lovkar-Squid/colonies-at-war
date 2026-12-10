@@ -79,6 +79,9 @@ public class WarTableModule extends AbstractBuildingModule implements IPersisten
             buf.writeBoolean(target.ours());
             buf.writeUtf(target.convoy());
             buf.writeUtf(target.bond());
+            buf.writeBoolean(target.mayAlly());
+            buf.writeVarInt(target.notice());
+            buf.writeBoolean(target.noticeOurs());
         }
         final List<WarLog.Entry> lines = Campaigns.log(level).about(colony.getID(), LOG_LINES);
         buf.writeVarInt(lines.size());

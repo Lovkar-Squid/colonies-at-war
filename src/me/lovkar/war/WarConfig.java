@@ -68,6 +68,14 @@ public final class WarConfig {
     private static final ModConfigSpec.IntValue CONVOY_STANDING;
     private static final ModConfigSpec.IntValue CONVOYS_PER_WEEK;
     private static final ModConfigSpec.IntValue ALLY_THRESHOLD;
+    private static final ModConfigSpec.BooleanValue ALLIANCE_NEEDS_WARM;
+    private static final ModConfigSpec.IntValue ALLY_OFFER_HOURS;
+    private static final ModConfigSpec.IntValue ALLY_OFFER_COOLDOWN_HOURS;
+    private static final ModConfigSpec.IntValue ALLIANCE_NOTICE_HOURS;
+    private static final ModConfigSpec.IntValue BETRAYAL_WITNESS_COST;
+    private static final ModConfigSpec.IntValue BETRAYAL_SIGHT_BLOCKS;
+    private static final ModConfigSpec.IntValue BETRAYAL_MEMORY_HOURS;
+    private static final ModConfigSpec.IntValue LETTERS_KEPT;
     private static final ModConfigSpec.BooleanValue CAPTAINS;
     private static final ModConfigSpec.IntValue CAPTAIN_EXTRA_HEALTH;
     private static final ModConfigSpec.BooleanValue CAPTAIN_BOSS_BAR;
@@ -210,9 +218,49 @@ public final class WarConfig {
                 .comment("Stacks of goods (16 a stack) a vassal's warehouse pays its lord every day.")
                 .defineInRange("tributeStacks", 2, 0, 12);
         ALLY_THRESHOLD = builder
-                .comment("Standing at or above which an alliance may be offered - the mirror of warThreshold.",
-                        "An alliance is never made by the game; one side offers, the other accepts.")
+                .comment("Standing at or above which two colonies read as warm - the mirror of warThreshold. An",
+                        "alliance, once sworn, lifts standing to at least this; with alliances.allianceNeedsWarm on,",
+                        "it is also the standing needed to offer one. An alliance is never made by the game.")
                 .defineInRange("allyThreshold", 40, 0, 100);
+        builder.pop();
+
+        builder.comment("Alliances - offered and accepted by hand, left with notice, and betrayal remembered.",
+                "Every time below is in hours of server time: 72,000 ticks of overworld game time. The clock",
+                "runs only while the server runs and is not paused, so downtime does not use it up; on a",
+                "server that is always on it reads as wall-clock hours, and a lagging server stretches it.").push("alliances");
+        ALLIANCE_NEEDS_WARM = builder
+                .comment("Whether an alliance may only be offered at warm standing (allyThreshold or more), as in",
+                        "0.3.0. Off, any two colonies not at war, not lord and vassal and not already allied may",
+                        "offer one: an alliance is something players agree on, not something standing earns.")
+                .define("allianceNeedsWarm", false);
+        ALLY_OFFER_HOURS = builder
+                .comment("Hours an offer of an alliance stays on the table before it lapses.")
+                .defineInRange("allyOfferHours", 48, 1, 336);
+        ALLY_OFFER_COOLDOWN_HOURS = builder
+                .comment("Hours a colony whose alliance was refused waits before it may offer the same colony again.")
+                .defineInRange("allyOfferCooldownHours", 12, 0, 168);
+        ALLIANCE_NOTICE_HOURS = builder
+                .comment("Hours of notice before an alliance one side leaves is over. While it runs the two are",
+                        "still allies (an attack is still a betrayal) and the leaver may take the notice back.",
+                        "0 ends an alliance at once.")
+                .defineInRange("allianceNoticeHours", 24, 0, 336);
+        BETRAYAL_WITNESS_COST = builder
+                .comment("Standing every witness of a betrayal loses toward the betrayer; the victim's own allies",
+                        "lose twice this.")
+                .defineInRange("betrayalWitnessCost", 15, 0, 100);
+        BETRAYAL_SIGHT_BLOCKS = builder
+                .comment("How far a betrayal is seen: every colony whose centre is within this many blocks (flat,",
+                        "same dimension) of the victim's or the betrayer's centre is a witness, besides both sides'",
+                        "allies. 0 makes every colony in that dimension a witness.")
+                .defineInRange("betrayalSightBlocks", 1500, 0, 30000);
+        BETRAYAL_MEMORY_HOURS = builder
+                .comment("Hours the victim of a betrayal remembers it: until then the betrayer may not offer it an",
+                        "alliance. The victim may still offer one.")
+                .defineInRange("betrayalMemoryHours", 168, 0, 1440);
+        LETTERS_KEPT = builder
+                .comment("Letters kept per colony for owners who were away; older ones go first, and every letter",
+                        "goes after 14 x 24 hours.")
+                .defineInRange("lettersKept", 30, 5, 100);
         builder.pop();
 
         builder.comment("Convoys - goods sent to another colony or a kingdom, with an escort, for standing").push("convoys");
@@ -648,6 +696,79 @@ public final class WarConfig {
             return CAPTAIN_TROPHY.get();
         } catch (final Throwable t) {
             return TROPHY_BANNER;
+        }
+    }
+
+    /** Ticks in one hour of server time: the unit of every alliance clock. */
+    public static final long HOUR = 72000L;
+
+    /** Set only by the rig probe: forces {@link #allianceNeedsWarm()}; null reads the config. */
+    public static Boolean allianceNeedsWarmForTests = null;
+
+    public static boolean allianceNeedsWarm() {
+        if (allianceNeedsWarmForTests != null) {
+            return allianceNeedsWarmForTests;
+        }
+        try {
+            return ALLIANCE_NEEDS_WARM.get();
+        } catch (final Throwable t) {
+            return false;
+        }
+    }
+
+    public static int allyOfferHours() {
+        try {
+            return ALLY_OFFER_HOURS.get();
+        } catch (final Throwable t) {
+            return 48;
+        }
+    }
+
+    public static int allyOfferCooldownHours() {
+        try {
+            return ALLY_OFFER_COOLDOWN_HOURS.get();
+        } catch (final Throwable t) {
+            return 12;
+        }
+    }
+
+    public static int allianceNoticeHours() {
+        try {
+            return ALLIANCE_NOTICE_HOURS.get();
+        } catch (final Throwable t) {
+            return 24;
+        }
+    }
+
+    public static int betrayalWitnessCost() {
+        try {
+            return BETRAYAL_WITNESS_COST.get();
+        } catch (final Throwable t) {
+            return 15;
+        }
+    }
+
+    public static int betrayalSightBlocks() {
+        try {
+            return BETRAYAL_SIGHT_BLOCKS.get();
+        } catch (final Throwable t) {
+            return 1500;
+        }
+    }
+
+    public static int betrayalMemoryHours() {
+        try {
+            return BETRAYAL_MEMORY_HOURS.get();
+        } catch (final Throwable t) {
+            return 168;
+        }
+    }
+
+    public static int lettersKept() {
+        try {
+            return LETTERS_KEPT.get();
+        } catch (final Throwable t) {
+            return 30;
         }
     }
 

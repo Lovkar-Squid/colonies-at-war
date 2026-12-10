@@ -25,6 +25,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * there is to do with that neighbour: offer or accept a peace, offer or accept an alliance, send
  * a convoy. One button chooses how many go; the warband out, the men held or the sellswords
  * waiting, and the last lines of the war log sit above and below.</p>
+ *
+ * <p>A colony we are not at war with can never be marched on, so its first button is the
+ * alliance's instead: Ally when one may be offered, Leave for an ally, Stay while our own notice
+ * runs. The second button stays the convoy's, so allies keep it.</p>
  */
 public class WarTableWindow extends AbstractModuleWindow<WarTableModuleView> {
 
@@ -209,9 +213,11 @@ public class WarTableWindow extends AbstractModuleWindow<WarTableModuleView> {
         }
         final ButtonImage march = row.findPaneOfTypeByID("march", ButtonImage.class);
         if (march != null) {
-            march.setEnabled(target.canMarch() && sent == 0);
+            final String verb = bond(target);
+            march.setText(Component.translatable(KEY + (WarTableMessage.MARCH.equals(verb) ? "march" : verb)));
+            march.setEnabled((WarTableMessage.MARCH.equals(verb) ? target.canMarch() : true) && sent == 0);
             march.setHandler(clicked -> {
-                send(WarTableMessage.MARCH, target.pos(), wanted, "");
+                send(verb, target.pos(), WarTableMessage.MARCH.equals(verb) ? wanted : 0, "");
                 clicked.setEnabled(false);
                 sent = 20;
             });
@@ -223,6 +229,9 @@ public class WarTableWindow extends AbstractModuleWindow<WarTableModuleView> {
             if (target.hasOffer()) {
                 detail3.setText(Component.translatable(KEY + (target.ours() ? "offered" : "offers"), target.offer())
                         .withStyle(ChatFormatting.DARK_BLUE));
+            } else if (target.notice() > 0) {
+                detail3.setText(Component.translatable(KEY + (target.noticeOurs() ? "notice_ours" : "notice_theirs"), target.notice())
+                        .withStyle(ChatFormatting.DARK_RED));
             } else if (!target.bond().isEmpty()) {
                 detail3.setText(Component.literal(target.bond()).withStyle(ChatFormatting.DARK_PURPLE));
             } else if ("convoy".equals(dealing) && target.canConvoy() && loadedStacks() > 0) {
@@ -241,9 +250,26 @@ public class WarTableWindow extends AbstractModuleWindow<WarTableModuleView> {
     }
 
     /**
+     * The first button's verb: march, unless this is a colony we are not at war with - then the
+     * alliance's: ally when we may offer one and nothing is on the table, leave an ally, stay while
+     * our own notice runs. While theirs runs, March sits there grey, as it would.
+     */
+    private static String bond(final WarTableModuleView.Target target) {
+        if (!"colony".equals(target.kind()) || target.atWar()) {
+            return WarTableMessage.MARCH;
+        }
+        if (target.allied()) {
+            if (target.notice() <= 0) {
+                return WarTableMessage.LEAVE;
+            }
+            return target.noticeOurs() ? WarTableMessage.STAY : WarTableMessage.MARCH;
+        }
+        return target.mayAlly() && !target.hasOffer() ? WarTableMessage.ALLY : WarTableMessage.MARCH;
+    }
+
+    /**
      * The second button is whatever else there is to do with this neighbour: answer an offer
-     * of theirs, offer a peace while at war, offer an alliance when the standing has earned it,
-     * or send a convoy the rest of the time - and when nothing is loaded for one, open the bay
+     * of theirs, offer a peace while at war, or send a convoy the rest of the time - and when nothing is loaded for one, open the bay
      * instead, because the goods have to be brought to the room before anything can leave it.
      * A camp or a village has nothing to deal with.
      */
@@ -265,9 +291,6 @@ public class WarTableWindow extends AbstractModuleWindow<WarTableModuleView> {
         } else if (target.atWar()) {
             verb = WarTableMessage.OFFER;
             label = "peace";
-        } else if ("warm".equals(target.state())) {
-            verb = WarTableMessage.ALLY;
-            label = "ally";
         } else {
             verb = WarTableMessage.CONVOY;
             label = "convoy";

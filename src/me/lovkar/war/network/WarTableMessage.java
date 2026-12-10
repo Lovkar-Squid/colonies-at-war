@@ -14,6 +14,8 @@ import net.minecraft.world.item.Items;
 import me.lovkar.war.campaign.Campaigns;
 import me.lovkar.war.campaign.Terms;
 import me.lovkar.war.campaign.WarTable;
+import me.lovkar.war.colony.Rights;
+import me.lovkar.war.colony.Standing;
 import me.lovkar.war.compat.Kingdoms;
 import me.lovkar.war.WarConfig;
 import net.minecraft.core.BlockPos;
@@ -33,7 +35,8 @@ import org.jetbrains.annotations.NotNull;
  *
  * <p>One packet, a dozen verbs, every one re-checked here: who is asking, whether they may manage
  * the colony's huts, and whether what they point at is really there. A client that invents a
- * target gets a line saying why not.</p>
+ * target gets a line saying why not. The diplomatic verbs - offer, accept, refuse, ally, leave,
+ * stay - need more than the huts: the colony's owner or an officer ({@link Rights#canAct}).</p>
  *
  * @param building the War Room
  * @param what     the verb
@@ -56,6 +59,10 @@ public record WarTableMessage(BlockPos building, String what, BlockPos pos, int 
     public static final String REFUSE = "refuse";
     /** An alliance, offered to the colony at {@code pos}. */
     public static final String ALLY = "ally";
+    /** Notice to leave the alliance with the colony at {@code pos}. */
+    public static final String LEAVE = "leave";
+    /** Our notice to the colony at {@code pos}, taken back: we stay. */
+    public static final String STAY = "stay";
     /** Goods to the colony or kingdom at {@code pos}, with {@code number} guards. */
     public static final String CONVOY = "convoy";
     /** {@code number} sellswords, hired. */
@@ -94,6 +101,17 @@ public record WarTableMessage(BlockPos building, String what, BlockPos pos, int 
             }
             final StringBuilder why = new StringBuilder();
             switch (message.what()) {
+                case OFFER, ACCEPT, REFUSE, ALLY, LEAVE, STAY -> {
+                    if (!Rights.canAct(player, colony)) {
+                        say(player, Component.translatable("com.colonies_at_war.caravan.no_right", colony.getName()));
+                        return;
+                    }
+                }
+                default -> {
+                    // the rest need the huts only, as in 0.3.0
+                }
+            }
+            switch (message.what()) {
                 case MARCH -> {
                     final Campaigns.Campaign c = WarTable.marchAt(level, colony, message.pos(), Math.max(0, message.number()), why);
                     say(player, c == null ? "The men stay: " + why : c.describe() + ".");
@@ -121,12 +139,32 @@ public record WarTableMessage(BlockPos building, String what, BlockPos pos, int 
                     final IColony them = IColonyManager.getInstance().getColonyByPosFromWorld(level, message.pos());
                     final String no = them == null ? "no colony stands there" : ACCEPT.equals(message.what())
                             ? Terms.accept(level, colony, them.getID()) : Terms.refuse(level, colony, them.getID());
-                    say(player, no == null ? (ACCEPT.equals(message.what()) ? "Accepted." : "Refused.") : no);
+                    say(player, no == null ? Component.literal(ACCEPT.equals(message.what()) ? "Accepted." : "Refused.") : Terms.text(no));
                 }
                 case ALLY -> {
                     final IColony them = IColonyManager.getInstance().getColonyByPosFromWorld(level, message.pos());
                     final String no = them == null ? "no colony stands there" : Terms.offerAlliance(level, colony, them.getID());
-                    say(player, no == null ? "An alliance is offered to " + them.getName() + ". They have " + WarConfig.offerDays() + " days to answer." : no);
+                    say(player, no == null ? Component.translatable("com.colonies_at_war.ally.done.offer", them.getName(), WarConfig.allyOfferHours())
+                            : Terms.text(no));
+                }
+                case LEAVE, STAY -> {
+                    final IColony them = IColonyManager.getInstance().getColonyByPosFromWorld(level, message.pos());
+                    if (them == null) {
+                        say(player, "no colony stands there");
+                        return;
+                    }
+                    final boolean leave = LEAVE.equals(message.what());
+                    final String no = leave ? Terms.breakAlliance(level, colony, them.getID()) : Terms.stay(level, colony, them.getID());
+                    if (no != null) {
+                        say(player, Terms.text(no));
+                    } else if (!leave) {
+                        say(player, Component.translatable("com.colonies_at_war.ally.done.stay", them.getName()));
+                    } else if (Standing.allied(colony, them.getID())) {
+                        say(player, Component.translatable("com.colonies_at_war.ally.done.leave", them.getName(),
+                                Terms.hoursLeft(level, Standing.noticeUntil(colony, them.getID()))));
+                    } else {
+                        say(player, Component.translatable("com.colonies_at_war.ally.done.left", them.getName()));
+                    }
                 }
                 case CONVOY -> {
                     final IColony them = IColonyManager.getInstance().getColonyByPosFromWorld(level, message.pos());
@@ -181,8 +219,12 @@ public record WarTableMessage(BlockPos building, String what, BlockPos pos, int 
     }
 
     private static void say(final ServerPlayer player, final String text) {
+        say(player, Component.literal(text));
+    }
+
+    private static void say(final ServerPlayer player, final Component text) {
         try {
-            MessageUtils.format(Component.literal(text)).sendTo(player);
+            MessageUtils.format(text).sendTo(player);
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[table] could not answer {}: {}", player.getGameProfile().getName(), t.toString());
         }

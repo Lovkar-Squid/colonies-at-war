@@ -8,6 +8,7 @@ import me.lovkar.war.colony.Standing;
 import me.lovkar.war.wall.WallRegister;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -141,7 +142,8 @@ public final class WarCommands {
                                                         IntegerArgumentType.getInteger(ctx, "guards")))))))
                 .then(Commands.literal("biomes").executes(ctx -> biomes(ctx.getSource())))
                 .then(Commands.literal("ransom").executes(ctx -> ransom(ctx.getSource())))
-                .then(Commands.literal("recall").executes(ctx -> recall(ctx.getSource())))
+                .then(Commands.literal("recall").executes(ctx -> recall(ctx.getSource()))
+                        .then(Commands.literal("expedition").executes(ctx -> recallExpedition(ctx.getSource()))))
                 .then(Commands.literal("campaigns").executes(ctx -> campaigns(ctx.getSource())))
                 .then(Commands.literal("log").executes(ctx -> log(ctx.getSource(), 12))
                         .then(Commands.argument("lines", IntegerArgumentType.integer(1, 50))
@@ -163,8 +165,18 @@ public final class WarCommands {
                 .then(Commands.literal("raise")
                         .then(Commands.argument("level", IntegerArgumentType.integer(1, 5))
                                 .executes(ctx -> raise(ctx.getSource(),
-                                        IntegerArgumentType.getInteger(ctx, "level")))))
-                .then(Commands.literal("forget").executes(ctx -> forget(ctx.getSource())))
+                                        IntegerArgumentType.getInteger(ctx, "level")))
+                                .then(Commands.literal("at")
+                                        .then(Commands.argument("piece", BlockPosArgument.blockPos())
+                                                .executes(ctx -> raiseOne(ctx.getSource(),
+                                                        IntegerArgumentType.getInteger(ctx, "level"),
+                                                        BlockPosArgument.getBlockPos(ctx, "piece")))))))
+                .then(Commands.literal("repair").executes(ctx -> repair(ctx.getSource())))
+                .then(Commands.literal("forget").executes(ctx -> forget(ctx.getSource()))
+                        .then(Commands.literal("at")
+                                .then(Commands.argument("piece", BlockPosArgument.blockPos())
+                                        .executes(ctx -> forgetOne(ctx.getSource(),
+                                                BlockPosArgument.getBlockPos(ctx, "piece"))))))
                 .then(Commands.literal("paste").executes(ctx -> paste(ctx.getSource())))
                 .then(Commands.literal("grow").executes(ctx -> hand(ctx.getSource(), true)))
                 .then(Commands.literal("slot").executes(ctx -> hand(ctx.getSource(), false)))
@@ -275,6 +287,58 @@ public final class WarCommands {
         final int n = asked;
         src.sendSuccess(() -> Component.literal("the whole wall to level " + level
                 + " - " + n + " order(s)"), false);
+        return 1;
+    }
+
+    /**
+     * {@code /war raise <level> at <piece>} - the wall panel's button for one piece, from the
+     * keyboard. The piece is named by the position {@code /war plot} lists for it.
+     */
+    private static int raiseOne(final CommandSourceStack src, final int level, final BlockPos at) {
+        final IColony colony = colonyAt(src);
+        if (colony == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        final int asked = me.lovkar.war.network.WallActionMessage.upgradeOne(src.getLevel(), colony, at, level);
+        if (asked < 0) {
+            src.sendFailure(Component.literal("no piece of " + colony.getName() + "'s wall at " + at.toShortString()
+                    + " - /war plot lists them"));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("the piece at " + at.toShortString() + " to level " + level
+                + " - " + asked + " order(s)"), false);
+        return 1;
+    }
+
+    /** {@code /war repair} - the wall panel's mend button: ask again for every broken or missing piece. */
+    private static int repair(final CommandSourceStack src) {
+        final IColony colony = colonyAt(src);
+        if (colony == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        final int asked = me.lovkar.war.network.WallActionMessage.repairAll(src.getLevel(), colony);
+        src.sendSuccess(() -> Component.literal("mending the wall - " + asked + " order(s)"), false);
+        return 1;
+    }
+
+    /**
+     * {@code /war forget at <piece>} - the wall panel's button to drop one piece from the plan. The
+     * blocks stay; its work order is taken back.
+     */
+    private static int forgetOne(final CommandSourceStack src, final BlockPos at) {
+        final IColony colony = colonyAt(src);
+        if (colony == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        if (!me.lovkar.war.network.WallActionMessage.forgetOne(src.getLevel(), colony, at)) {
+            src.sendFailure(Component.literal("no piece of " + colony.getName() + "'s wall at " + at.toShortString()
+                    + " - /war plot lists them"));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("forgot the piece at " + at.toShortString()), false);
         return 1;
     }
 
@@ -454,13 +518,21 @@ public final class WarCommands {
         return value;
     }
 
+    /**
+     * {@code /war declare <colony> <goal> [betray]}. An ally cannot be declared on - unless the
+     * last word is {@code betray}, which is the only way to: the betrayal is applied first (the
+     * alliance ends, the victim remembers, every colony that saw it thinks less of you), then the
+     * war. The war table never offers this.
+     */
     private static int declare(final CommandSourceStack src, final int theirs, final String goal) {
         final IColony mine = colonyAt(src);
         if (mine == null) {
             src.sendFailure(Component.literal("stand in a colony"));
             return 0;
         }
-        final String want = goal == null ? "" : goal.trim().toLowerCase(java.util.Locale.ROOT);
+        final String[] words = goal == null ? new String[0] : goal.trim().toLowerCase(java.util.Locale.ROOT).split("\\s+");
+        final boolean betray = words.length > 0 && "betray".equals(words[words.length - 1]);
+        final String want = String.join(" ", betray ? java.util.Arrays.copyOf(words, words.length - 1) : words).trim();
         if (!want.isEmpty() && !"plunder".equals(want) && !"raze".equals(want) && !"conquer".equals(want)) {
             src.sendFailure(Component.literal("the goal is plunder, raze or conquer"));
             return 0;
@@ -473,13 +545,22 @@ public final class WarCommands {
             src.sendFailure(Component.literal("conquer is a conquest-depth goal and this world is at " + WarConfig.warLevel() + " depth (warLevel)"));
             return 0;
         }
-        if (!Standing.declare(mine, theirs, want)) {
+        final boolean ally = Standing.allied(mine, theirs);
+        if (ally && !betray) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.declare.ally", theirs, want.isEmpty() ? "plunder" : want));
+            return 0;
+        }
+        if (!Standing.declare(mine, theirs, want, betray)) {
             src.sendFailure(Component.literal("not yet: standing is "
                     + Standing.between(mine, theirs) + " and the two are " + Standing.state(mine, theirs)));
             return 0;
         }
-        src.sendSuccess(() -> Component.literal(mine.getName() + " is at war with colony " + theirs
-                + " - goal: " + goal), true);
+        if (ally) {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.declare.betrayed", mine.getName(), theirs, want), true);
+        } else {
+            src.sendSuccess(() -> Component.literal(mine.getName() + " is at war with colony " + theirs
+                    + " - goal: " + want), true);
+        }
         return 1;
     }
 
@@ -515,7 +596,7 @@ public final class WarCommands {
         final String no = yes ? me.lovkar.war.campaign.Terms.accept(src.getLevel(), mine, theirs)
                 : me.lovkar.war.campaign.Terms.refuse(src.getLevel(), mine, theirs);
         if (no != null) {
-            src.sendFailure(Component.literal(no));
+            src.sendFailure(me.lovkar.war.campaign.Terms.text(no));
             return 0;
         }
         src.sendSuccess(() -> Component.literal(yes ? "accepted - " + mine.getName() + " and colony " + theirs + " are now "
@@ -532,14 +613,15 @@ public final class WarCommands {
         }
         final String no = me.lovkar.war.campaign.Terms.offerAlliance(src.getLevel(), mine, theirs);
         if (no != null) {
-            src.sendFailure(Component.literal(no));
+            src.sendFailure(me.lovkar.war.campaign.Terms.text(no));
             return 0;
         }
-        src.sendSuccess(() -> Component.literal(mine.getName() + " offers colony " + theirs + " an alliance - they have "
-                + WarConfig.offerDays() + " days to answer"), true);
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.ally.done.offer", "colony " + theirs,
+                WarConfig.allyOfferHours()), true);
         return 1;
     }
 
+    /** {@code /war break <colony>}: notice to leave the alliance, as {@code /caravan ally leave} gives it. */
     private static int breakAlliance(final CommandSourceStack src, final int theirs) {
         final IColony mine = colonyAt(src);
         if (mine == null) {
@@ -548,10 +630,14 @@ public final class WarCommands {
         }
         final String no = me.lovkar.war.campaign.Terms.breakAlliance(src.getLevel(), mine, theirs);
         if (no != null) {
-            src.sendFailure(Component.literal(no));
+            src.sendFailure(me.lovkar.war.campaign.Terms.text(no));
             return 0;
         }
-        src.sendSuccess(() -> Component.literal("the alliance with colony " + theirs + " is broken - standing is back at 0"), true);
+        final long until = Standing.noticeUntil(mine, theirs);
+        src.sendSuccess(() -> until > 0
+                ? Component.translatable("com.colonies_at_war.ally.done.leave", "colony " + theirs,
+                        me.lovkar.war.campaign.Terms.hoursLeft(src.getLevel(), until))
+                : Component.translatable("com.colonies_at_war.ally.done.left", "colony " + theirs), true);
         return 1;
     }
 
@@ -863,6 +949,22 @@ public final class WarCommands {
             return 0;
         }
         src.sendSuccess(() -> Component.literal("the ransom is paid and the men are home"), true);
+        return 1;
+    }
+
+    /** {@code /war recall expedition} - the table's call to bring the Explorer home. */
+    private static int recallExpedition(final CommandSourceStack src) {
+        final IColony mine = colonyAt(src);
+        if (mine == null) {
+            src.sendFailure(Component.literal("stand in a colony"));
+            return 0;
+        }
+        final StringBuilder why = new StringBuilder();
+        if (!me.lovkar.war.campaign.Campaigns.recallExpedition(src.getLevel(), mine, why)) {
+            src.sendFailure(Component.literal(why.toString()));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("the explorer turns for home"), true);
         return 1;
     }
 

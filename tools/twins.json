@@ -1,0 +1,28 @@
+{
+  "_about": "Every verb a window may send (a public static final String in network/*Message.java) and the command that does the same thing. tools/check_twins.py checks that every verb has a row and that every row's command is registered. In-game tests cannot click a window; they type the twin. There is no way to excuse a verb: one without a twin fails the check.",
+  "twins": {
+    "WarTableMessage.MARCH": ["/war march at <x> <z> [guards]", "/war march <colony> [guards]"],
+    "WarTableMessage.RECALL": ["/war recall"],
+    "WarTableMessage.RANSOM": ["/war ransom"],
+    "WarTableMessage.EXPLORE": ["/war explore <biome> [difficulty] [guards]"],
+    "WarTableMessage.RECALL_EXPEDITION": ["/war recall expedition"],
+    "WarTableMessage.OFFER": ["/war offer <colony> white", "/war peace <colony>"],
+    "WarTableMessage.ACCEPT": ["/caravan ally accept <colony>", "/war accept <colony>"],
+    "WarTableMessage.REFUSE": ["/caravan ally refuse <colony>", "/war refuse <colony>"],
+    "WarTableMessage.ALLY": ["/caravan ally offer <colony>", "/war ally <colony>"],
+    "WarTableMessage.LEAVE": ["/caravan ally leave <colony>", "/war break <colony>"],
+    "WarTableMessage.STAY": ["/caravan ally stay <colony>"],
+    "WarTableMessage.CONVOY": ["/war convoy <colony> [guards]", "/war convoy at <x> <z> [guards]"],
+    "WarTableMessage.HIRE": ["/war hire [count]"],
+    "WarTableMessage.LOAD": ["/war load <item> [count]"],
+    "WarTableMessage.UNLOAD": ["/war unload [item] [count]"],
+    "WallActionMessage.UPGRADE_ALL": ["/war raise <level>"],
+    "WallActionMessage.REPAIR_ALL": ["/war repair"],
+    "WallActionMessage.UPGRADE_ONE": ["/war raise <level> at <piece>"],
+    "WallActionMessage.FORGET_ONE": ["/war forget at <piece>"]
+  },
+  "views": {
+    "/caravan ally list": "the War Table's colony rows (allies, notices, offers)",
+    "/caravan letters": "the letters shown at login"
+  }
+}
