@@ -90,6 +90,14 @@ public final class WarConfig {
     private static final ModConfigSpec.IntValue ASK_HOURS;
     private static final ModConfigSpec.IntValue TRADES_PER_PAIR;
     private static final ModConfigSpec.IntValue ASKS_OPEN;
+    private static final ModConfigSpec.BooleanValue HELP_BY_BIRD;
+    private static final ModConfigSpec.BooleanValue BIRDS;
+    private static final ModConfigSpec.IntValue PIGEON_ITEMS;
+    private static final ModConfigSpec.IntValue EAGLE_STACKS;
+    private static final ModConfigSpec.DoubleValue PIGEON_SPEED;
+    private static final ModConfigSpec.DoubleValue EAGLE_SPEED;
+    private static final ModConfigSpec.DoubleValue BIRD_MINIMUM_MINUTES;
+    private static final ModConfigSpec.IntValue EAGLE_LEVEL;
     private static final ModConfigSpec.BooleanValue CAPTAINS;
     private static final ModConfigSpec.IntValue CAPTAIN_EXTRA_HEALTH;
     private static final ModConfigSpec.BooleanValue CAPTAIN_BOSS_BAR;
@@ -345,6 +353,36 @@ public final class WarConfig {
         ASKS_OPEN = builder
                 .comment("Asks and builder's requests a colony may have open with its allies at one time.")
                 .defineInRange("asksOpen", 5, 1, 20);
+        HELP_BY_BIRD = builder
+                .comment("Whether an ask or a builder's help that is small enough for a bird goes by the post's pigeon or",
+                        "eagle instead of waiting for a carter. Trades always go by caravan.")
+                .define("helpByBird", true);
+        builder.pop();
+
+        builder.comment("Birds - the Caravan Post's loft: pigeons from level 1, eagles later, for small loads that",
+                "should not wait for a caravan. No carter, no escort; the bird is back after as long again.").push("birds");
+        BIRDS = builder
+                .comment("Whether Caravan Posts keep birds at all. Birds already in the air finish their trip either way.")
+                .define("birds", true);
+        PIGEON_ITEMS = builder
+                .comment("Items in the one stack a pigeon carries.")
+                .defineInRange("pigeonItems", 16, 1, 64);
+        EAGLE_STACKS = builder
+                .comment("Whole stacks an eagle carries.")
+                .defineInRange("eagleStacks", 2, 1, 9);
+        PIGEON_SPEED = builder
+                .comment("How much of a caravan's time a pigeon takes: 0.35 is a little over a third.")
+                .defineInRange("pigeonSpeed", 0.35, 0.05, 1.0);
+        EAGLE_SPEED = builder
+                .comment("How much of a caravan's time an eagle takes.")
+                .defineInRange("eagleSpeed", 0.25, 0.05, 1.0);
+        BIRD_MINIMUM_MINUTES = builder
+                .comment("The shortest a bird's trip may be, one way, in minutes, however near.")
+                .defineInRange("birdMinimumMinutes", 0.5, 0.1, 10.0);
+        EAGLE_LEVEL = builder
+                .comment("The post level at which the loft keeps an eagle without the Falconry research (two at level 5).",
+                        "With Falconry the loft keeps one from level 2.")
+                .defineInRange("eagleLevel", 4, 1, 5);
         builder.pop();
 
         builder.comment("Expeditions - the War Room's Explorer, sent out to a biome with an escort").push("expeditions");
@@ -951,6 +989,78 @@ public final class WarConfig {
             return ASKS_OPEN.get();
         } catch (final Throwable t) {
             return 5;
+        }
+    }
+
+    /** Set only by the rig probe: forces {@link #helpByBird()}; null reads the config. */
+    public static Boolean helpByBirdForTests = null;
+
+    public static boolean helpByBird() {
+        if (helpByBirdForTests != null) {
+            return helpByBirdForTests;
+        }
+        try {
+            return HELP_BY_BIRD.get();
+        } catch (final Throwable t) {
+            return true;
+        }
+    }
+
+    // ------------------------------------------------------------------ birds
+
+    public static boolean birds() {
+        try {
+            return BIRDS.get();
+        } catch (final Throwable t) {
+            return true;
+        }
+    }
+
+    public static int pigeonItems() {
+        try {
+            return PIGEON_ITEMS.get();
+        } catch (final Throwable t) {
+            return 16;
+        }
+    }
+
+    public static int eagleStacks() {
+        try {
+            return EAGLE_STACKS.get();
+        } catch (final Throwable t) {
+            return 2;
+        }
+    }
+
+    public static double pigeonSpeed() {
+        try {
+            return PIGEON_SPEED.get();
+        } catch (final Throwable t) {
+            return 0.35;
+        }
+    }
+
+    public static double eagleSpeed() {
+        try {
+            return EAGLE_SPEED.get();
+        } catch (final Throwable t) {
+            return 0.25;
+        }
+    }
+
+    public static double birdMinimumMinutes() {
+        try {
+            return BIRD_MINIMUM_MINUTES.get();
+        } catch (final Throwable t) {
+            return 0.5;
+        }
+    }
+
+    public static int eagleLevel() {
+        try {
+            return EAGLE_LEVEL.get();
+        } catch (final Throwable t) {
+            return 4;
         }
     }
 
