@@ -53,7 +53,7 @@
                 disabledsize="56 17"
                 label="$(com.colonies_at_war.gui.caravan.clear)"/>
 
-        <list id="items" size="168 44" pos="11 102"
+        <list id="items" size="168 36" pos="11 102"
               emptytext="$(com.colonies_at_war.gui.caravan.nothing_found)" emptycolor="black">
             <box size="100% 18" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 1"/>
@@ -64,17 +64,20 @@
             </box>
         </list>
 
-        <text id="birdinfo" size="168 9" pos="11 147" color="black" textscale="0.6"/>
-        <button id="fewerguards" size="14 15" pos="11 158" color="black" label="-"
-                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <button id="moreguards" size="14 15" pos="27 158" color="black" label="+"
-                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <text id="escort" size="76 9" pos="44 162" color="black" textscale="0.6"/>
-        <button id="sendbird" size="56 15" pos="123 157" color="black"
+        <!-- by bird: why one can or cannot take it, beside its button -->
+        <text id="birdinfo" size="108 16" pos="11 140" color="black" textscale="0.6" wrap="true"/>
+        <button id="sendbird" size="56 15" pos="123 140" color="black"
                 source="minecolonies:textures/gui/builderhut/builder_button_small.png"
                 disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
                 disabledsize="56 15"
                 label="$(com.colonies_at_war.gui.caravan.send_bird)"/>
+
+        <!-- by caravan: the guards who ride along, then why it can or cannot go, beside Send -->
+        <button id="fewerguards" size="14 15" pos="11 157" color="black" label="-"
+                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+        <button id="moreguards" size="14 15" pos="27 157" color="black" label="+"
+                source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+        <text id="escort" size="135 15" pos="44 157" color="black" textscale="0.6" wrap="true"/>
         <text id="why" size="108 16" pos="11 175" color="black" textscale="0.6"/>
         <button id="send" size="56 17" pos="123 173" color="black"
                 source="minecolonies:textures/gui/builderhut/builder_button_small.png"

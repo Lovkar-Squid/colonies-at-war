@@ -36,13 +36,14 @@
 ## Pigeons and eagles
 
 - **The loft.** Every Caravan Post keeps messenger birds: pigeons from level 1 (0, 1, 1, 2, 2 and 3 by level) and an eagle from level 4 (two at level 5), or from level 2 with the Falconry research. A new Loft tab shows which are home and which are away, what each carries and why there is no eagle yet. `/caravan loft` says the same.
-- **By bird.** The bay has a By bird button beside Send, and `/caravan send <colony> [guards] bird` does the same. A bird needs no carter and no escort: it takes what has reached the post for that colony and is off at once. A pigeon carries one stack of up to 16 items, an eagle two stacks; a bigger load is refused with the limits. A pigeon takes about a third of a caravan's time over the same road, an eagle a quarter, never under half a minute, and is home again after as long. Thieves may still catch one and take up to half.
+- **By bird.** The bay has a By bird button above Send, with a line beside it that says which bird would take the load and how long it flies, or why none can; `/caravan send <colony> [guards] bird` does the same. A bird needs no carter and no escort: it takes what has reached the post for that colony and is off at once. A pigeon carries one stack of up to 16 items, an eagle two stacks; a bigger load is refused with the limits. A pigeon takes about a third of a caravan's time over the same road, an eagle a quarter, never under half a minute, and is home again after as long. Thieves may still catch one and take up to half.
 - **Small asks go by bird by themselves.** An ask or a builder's help that fits a bird and finds one at home goes by bird, and by caravan when none does. Trades always go by caravan. The letters at both ends say which.
 - **You see them go.** A pigeon or eagle hops off the loft, beats its wings, and climbs away along the bearing of the colony it is bound for; when the colony at the other end is loaded it lands on their loft, wings slowing, and the bird that comes home lands the same way. They are item displays with models made of cubes on vanilla textures, so nothing needs installing on the client.
 - Eight new server settings: `helpByBird` (on) under `caravans`, and a new `birds` section: `birds` (on), `pigeonItems` (16), `eagleStacks` (2), `pigeonSpeed` (0.35), `eagleSpeed` (0.25), `birdMinimumMinutes` (0.5) and `eagleLevel` (4).
 - **Bridge.** `travellersNear` now lists birds (kinds 2 and 3, escort 0) and `travellerKind` answers `"pigeon"` and `"eagle"`; `convoysNear` still never lists them.
 - The asks and help letters are worded so that they read right for a bird as well as a caravan.
 - Worlds from earlier 0.4.0 builds load as they were, with every bird at home.
+- Two static checks guard the words: `tools/check_fit.py` lays out every line of the bay and the loft in the vanilla font and fails when one would lose words in its pane, and `tools/check_lang.py` now fails on an "a" or "an" right before a filled-in word, which would read "a eagle".
 
 ## Allies, trades, asks and builder help
 

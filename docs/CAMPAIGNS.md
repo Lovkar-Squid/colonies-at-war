@@ -616,7 +616,8 @@ Letters at both ends say bird, not caravan, and the strings the Market shares ar
 **What is seen.** `BirdFlight`: a vanilla `item_display` entity with the stack of the token item
 `colonies_at_war:pigeon` or `:eagle` - never in anyone's inventory or the creative tab - whose model
 is cubes on vanilla concrete textures. It has two poses, wings up (the plain model) and wings down
-(custom model data 1), which the flight swaps every three or four ticks so the wings beat; it hops
+(custom model data 1), which the flight swaps so the wings beat - every three or four ticks for a
+pigeon, four or five for an eagle, which also glides a moment every fifth beat on the way out; it hops
 off the perch, climbs along the bearing of the colony it is bound for on a rising arc with a drift to
 either side, and is gone; if the receiving post is loaded the same flight comes in the other way with
 the wings slowing, flares and settles on the perch, and likewise when the bird comes home. It is

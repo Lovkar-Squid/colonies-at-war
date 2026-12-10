@@ -34,6 +34,7 @@ ENUM_ID = re.compile(r'^\s*[A-Z][A-Z_0-9]*\("([a-z_]+)"', re.M)
 LITERAL = re.compile(r'"(com\.[a-z_]+\.[A-Za-z0-9_.]+)"')
 JOINED = re.compile(r'"(com\.[a-z_]+\.[A-Za-z0-9_.]*\.)"\s*\+')
 IN_XML = re.compile(r'\$\((com\.[A-Za-z0-9_.]+)\)')
+ARTICLE = re.compile(r'\b[Aa]n? %(?:\d+\$)?s')
 
 
 def ids_in(path):
@@ -115,12 +116,23 @@ def check(repo):
     spare = sorted(k for k in have
                    if k not in wanted and k not in claimed and not k.startswith(THEIRS))
 
+    # "a %s" picks its article before it knows the word: a bird's letter came out as "A eagle from
+    # Millbrook". The word that fills the gap decides between a and an, so a line never puts either
+    # straight in front of one - "the %s", "by %s" or a sentence without the article instead.
+    guessed = []
+    for one in lang_files:
+        for key, text in json.loads(one.read_text()).items():
+            if ARTICLE.search(text):
+                guessed.append(key)
+
     print(f"  {repo.name}: {len(wanted)} key(s) asked for, {len(have)} in the lang file")
     for key in missing:
         print(f"  !! MISSING  {key}   (asked for in {wanted[key]})")
+    for key in guessed:
+        print(f"  !! ARTICLE  {key}   (\"a\" or \"an\" right before a %s: the word filled in decides which)")
     for key in spare:
         print(f"  -  spare    {key}")
-    return len(missing)
+    return len(missing) + len(guessed)
 
 
 if __name__ == "__main__":
@@ -132,5 +144,5 @@ if __name__ == "__main__":
     print("names:")
     for repo in repos:
         bad += check(repo)
-    print("  all names present" if bad == 0 else f"  {bad} name(s) missing")
+    print("  all names present" if bad == 0 else f"  {bad} name(s) missing or with a guessed article")
     sys.exit(1 if bad else 0)
