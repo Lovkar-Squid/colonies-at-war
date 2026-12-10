@@ -639,12 +639,15 @@ public final class MarketGate {
                 a = one;
             }
         }
-        check("6. Oakford's officer passes it to the allies with /caravan help post: an open call, a letter to Millbrook and Farrow",
+        final String reads = a == null ? "" : MarketModule.askState(a, oakford.getID(), 48).getString();
+        check("6. Oakford's officer passes it to the allies with /caravan help post: an open call, a letter to Millbrook and Farrow,"
+                        + " and Oakford's row names them",
                 shown >= 1 && posted == 1 && a != null && Market.OPEN.equals(a.state) && a.to == 0
                         && has(millbrook, "com.colonies_at_war.market.letter.help_posted")
                         && has(farrow, "com.colonies_at_war.market.letter.help_posted")
-                        && !has(ashgrove, "com.colonies_at_war.market.letter.help_posted"),
-                "list " + shown + ", post " + posted + ", " + (a == null ? "no call" : "#" + a.id + " " + a.state));
+                        && !has(ashgrove, "com.colonies_at_war.market.letter.help_posted")
+                        && reads.equals("asked Millbrook and Farrow - 48 h left"),
+                "list " + shown + ", post " + posted + ", " + (a == null ? "no call" : "#" + a.id + " " + a.state) + ", \"" + reads + "\"");
         if (a == null) {
             return;
         }

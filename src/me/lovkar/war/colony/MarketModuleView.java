@@ -23,7 +23,10 @@ public class MarketModuleView extends AbstractBuildingModuleView {
     public record Ally(int id, String name, boolean notice, int cap) {
     }
 
-    /** A builder's waiting request, and the call for help made for it if there is one ({@code posted} 0: none). */
+    /**
+     * A builder's waiting request, and the call for help made for it if there is one ({@code posted} 0:
+     * none). {@code by}: who took the call on, or while it is open every ally it was passed to.
+     */
     public record Request(ItemStack item, int count, String who, String token, long posted, String state, String by, int hours) {
     }
 

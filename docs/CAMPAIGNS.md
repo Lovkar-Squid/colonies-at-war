@@ -633,7 +633,8 @@ and letters both ways; trips already on the road finish. Run-out clocks are read
 Finished dealings are forgotten a day after they closed. A colony that is gone ends its dealings.
 
 **The Allies tab** (`AlliesModule`, nothing kept): every colony in the dimension, the 64 nearest,
-each as four lines - name; state word, standing and distance; what is pending (a notice and when
+each as four lines - name; a short state word (`gui.allies.word.*`, the War Table's are too long for
+the row), standing and distance; what is pending (a notice and when
 it ends and who gave it, an offer either way with its hours, a betrayal remembered either way,
 otherwise why an alliance cannot be offered); and the road both ways with the open dealings. Up to
 two buttons a row: Offer (greyed when `Terms.cannotOfferAlliance` says no, the reason then on the
@@ -642,11 +643,18 @@ first, unread ones marked for the player looking, and Mark read. The module look
 whether its colony's letters, trips or market changed, and sends the window again if so.
 
 **The Market tab** (`MarketModule`): three pages. *Builders* - every waiting stack request, with the
-builder's name and Ask allies, or "asked - taken by Millbrook" once posted. *Deals* - every trade,
+builder's name and Ask allies; once asked, how it stands ("#6: asked Millbrook and Farrow - 46 h
+left", then "Millbrook is gathering it"). The call keeps the allies it was passed to in `toName`. *Deals* - every trade,
 ask and call for help the colony is in, the ones waiting for its answer first, each with its state
 in words and Accept, Refuse, Cancel or Give up. *Propose* - pick an ally, choose Trade or Ask,
 pick items from the shelf or by search (Give and Want buttons on each), set counts, and Propose;
 the line beside it says why it would be refused before you press.
+
+**Two BlockUI traps the layouts keep clear of.** A list's rows are 8 narrower than the list (the
+scrollbar has the rest, and the row container clips there), so in a 168-wide list everything in a
+row ends by x 158. And a text pane that is too short for its text drops whole lines without a word
+(`AbstractTextElement` keeps `((int)(height / scale) + 1) / 9` lines; without `wrap` only the
+first), so every pane is sized for its longest likely line.
 
 **Commands.** `/caravan trade offer <colony> <give> <count> <want> <count>`, `/caravan trade
 accept|cancel <id>`, `/caravan ask <colony> <item> <count>`, `/caravan asks [accept|cancel <id>]`,

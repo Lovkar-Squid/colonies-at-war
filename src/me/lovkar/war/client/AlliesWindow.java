@@ -164,13 +164,14 @@ public class AlliesWindow extends AbstractModuleWindow<AlliesModuleView> {
     // ------------------------------------------------------------------ the colonies
 
     private static Component stateWords(final String state) {
+        // the War Table's words are longer ("warm - an alliance may be offered"); the row has room for one
         return Component.translatable(switch (state) {
-            case "allied" -> "com.colonies_at_war.gui.wartable.state.allied";
-            case "war" -> "com.colonies_at_war.gui.wartable.state.war";
-            case "truce" -> "com.colonies_at_war.gui.wartable.state.truce";
-            case "tense" -> "com.colonies_at_war.gui.wartable.state.tense";
-            case "warm" -> "com.colonies_at_war.gui.wartable.state.warm";
-            default -> "com.colonies_at_war.gui.wartable.state.peace";
+            case "allied" -> "com.colonies_at_war.gui.allies.word.allied";
+            case "war" -> "com.colonies_at_war.gui.allies.word.war";
+            case "truce" -> "com.colonies_at_war.gui.allies.word.truce";
+            case "tense" -> "com.colonies_at_war.gui.allies.word.tense";
+            case "warm" -> "com.colonies_at_war.gui.allies.word.warm";
+            default -> "com.colonies_at_war.gui.allies.word.peace";
         });
     }
 

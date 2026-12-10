@@ -485,12 +485,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
 
     /** "Millbrook", "Millbrook and Ashgrove", "Millbrook, Ashgrove and Farrow". */
     private static Component names(final String joined) {
-        final String[] all = joined.split("\u001f");
-        if (all.length <= 1) {
-            return Component.literal(joined);
-        }
-        final String head = String.join(", ", java.util.Arrays.copyOf(all, all.length - 1));
-        return Component.translatable("com.colonies_at_war.market.and", head, all[all.length - 1]);
+        return me.lovkar.war.colony.MarketModule.names(joined);
     }
 
     private static Item item(final String id) {

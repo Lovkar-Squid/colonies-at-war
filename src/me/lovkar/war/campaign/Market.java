@@ -149,7 +149,7 @@ public final class Market extends SavedData {
         public long until;
         public long closed;
         public String fromName = "";
-        /** The ally asked, for an ask; "" for a call for help. */
+        /** The ally asked, for an ask; for a call for help every ally it was passed to, joined by {@code \u001f}. */
         public String toName = "";
         public String byName = "";
         /** For help: whose request it is, "Bob". */
@@ -207,6 +207,28 @@ public final class Market extends SavedData {
     /** "32 Iron Ingot", for letters and answers. */
     public static String goods(final ItemStack kind, final int count) {
         return count + " " + (kind == null || kind.isEmpty() ? "?" : kind.getHoverName().getString());
+    }
+
+    /** What a market caravan brought, for its letters: "32 Bread" (one kind, as every dealing carries), or a short list. */
+    static String what(final List<ItemStack> goods) {
+        final java.util.Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
+        for (final ItemStack stack : goods) {
+            if (stack != null && !stack.isEmpty()) {
+                kinds.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
+            }
+        }
+        if (kinds.isEmpty()) {
+            return Plunder.describe(goods);
+        }
+        final List<String> parts = new ArrayList<>();
+        for (final java.util.Map.Entry<String, Integer> kind : kinds.entrySet()) {
+            if (parts.size() == 4) {
+                parts.add("...");
+                break;
+            }
+            parts.add(kind.getValue() + " " + kind.getKey());
+        }
+        return String.join(", ", parts);
     }
 
     private static String nameOf(final ServerLevel level, final int id) {
@@ -654,6 +676,7 @@ public final class Market extends SavedData {
                     a.who, WarConfig.askHours(), a.id);
             touch(Standing.colony(level, ally));
         }
+        a.toName = String.join("\u001f", names);
         letter(level, a.from, 0, "com.colonies_at_war.market.letter.help_sent", goods(a.item, a.count), a.who, String.join(", ", names));
         touch(mine);
         Warfare.LOGGER.info("[market] help #{}: {} passes {}'s request for {} to {}", a.id, a.fromName, a.who,
@@ -1016,7 +1039,7 @@ public final class Market extends SavedData {
      */
     static int deliver(final ServerLevel level, final IColony them, final Caravans.Trip t, final List<ItemStack> goods) {
         final Market data = of(level);
-        final String what = Plunder.describe(goods);
+        final String what = what(goods);
         switch (t.purpose) {
             case HELP -> {
                 final Ask a = data.ask(t.ref);

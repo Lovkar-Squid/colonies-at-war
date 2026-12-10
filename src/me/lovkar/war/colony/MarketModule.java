@@ -100,14 +100,16 @@ public class MarketModule extends AbstractBuildingModule implements IBuildingMod
      *
      * @param mineAsked whether this colony asked
      * @param mineTook  whether this colony took it on
-     * @param other     for the asker the ally asked (or who took it); for anyone else the asker
+     * @param other     for the asker the ally asked, or for a call still open every ally asked joined by
+     *                  {@code \u001f} (or who took it on); for anyone else the asker
      * @param by        who took it on, or ""
      */
     public static Component askState(final boolean help, final String state, final boolean mineAsked, final boolean mineTook,
                                      final String other, final String by, final long hours) {
         return switch (state) {
             case Market.OPEN -> mineAsked
-                    ? help ? Component.translatable("com.colonies_at_war.market.state.help_open_out", hours)
+                    ? help ? other.isEmpty() ? Component.translatable("com.colonies_at_war.market.state.help_open_any", hours)
+                            : Component.translatable("com.colonies_at_war.market.state.help_open_out", names(other), hours)
                             : Component.translatable("com.colonies_at_war.market.state.ask_open_out", other, hours)
                     : help ? Component.translatable("com.colonies_at_war.market.state.help_open_in", hours)
                             : Component.translatable("com.colonies_at_war.market.state.ask_open_in", hours);
@@ -121,6 +123,16 @@ public class MarketModule extends AbstractBuildingModule implements IBuildingMod
             case Market.EXPIRED -> Component.translatable("com.colonies_at_war.market.state.expired");
             default -> Component.translatable("com.colonies_at_war.market.state.called_off");
         };
+    }
+
+    /** "Millbrook", "Millbrook and Farrow", "Ashgrove, Millbrook and Farrow": names joined by {@code \u001f}, in words. */
+    public static Component names(final String joined) {
+        final String[] all = joined.split("\u001f");
+        if (all.length <= 1) {
+            return Component.literal(joined);
+        }
+        final String head = String.join(", ", java.util.Arrays.copyOf(all, all.length - 1));
+        return Component.translatable("com.colonies_at_war.market.and", head, all[all.length - 1]);
     }
 
     /** {@link #askState} for an ask as the server keeps it. */
@@ -185,7 +197,8 @@ public class MarketModule extends AbstractBuildingModule implements IBuildingMod
             buf.writeUtf(one.token());
             buf.writeVarLong(posted == null ? 0L : posted.id);
             buf.writeUtf(posted == null ? "" : posted.state);
-            buf.writeUtf(posted == null ? "" : posted.byName);
+            // who took it on, or while it is open the allies it was passed to
+            buf.writeUtf(posted == null ? "" : posted.by != 0 ? posted.byName : posted.toName);
             buf.writeVarInt(posted == null ? 0 : (int) Terms.hoursLeft(level, posted.until));
         }
         buf.writeVarInt(trades.size());
