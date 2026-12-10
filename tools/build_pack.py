@@ -100,19 +100,22 @@ def unknown_blocks(s, known):
 
 # ---------------------------------------------------------------- pack.json
 
-DESC = ("Colonies at War: two buildings and a wall. The Wall Tower is a guard post that stands in "
-        "a wall line - run your rampart into either side of it and the walk carries straight "
-        "through. The War Room is the table a colony decides to march at, and the quarters of the "
-        "garrison that marches. The wall segment, corner, gate and stair are the wall itself: mark "
-        "out a line, and the colony raises a real curtain around the town, eight blocks at a time, "
-        "with the walk at the tower's own height, a gate to come through and a stair to get up on. "
+DESC = ("Colonies at War: the War Room, the Wall Tower, walls, and the Caravan Post. The Wall Tower is a "
+        "guard post that stands in a wall line - run your rampart into either side of it and the walk "
+        "carries straight through. The War Room is the table a colony decides to march at, and the "
+        "quarters of the garrison that marches. The wall segment, corner, gate and stair are the wall "
+        "itself: mark out a line, and the colony raises a real curtain around the town, eight blocks at "
+        "a time, with the walk at the tower's own height, a gate to come through and a stair to get up "
+        "on. The Caravan Post is the road between allies: a timber hall round a cobbled yard, whose "
+        "carters lead caravans out with a pack llama and an escort and whose loft sends pigeons and "
+        "eagles with the lighter loads, growing a mews and a gatehouse as it is raised. "
         "Works with every colony style.")
 
 
 def write_pack_json():
     os.makedirs(PACK_DIR, exist_ok=True)
     path = os.path.join(PACK_DIR, "pack.json")
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         json.dump({
             "icon": PACK_ICON,
             "name": PACK_NAME,

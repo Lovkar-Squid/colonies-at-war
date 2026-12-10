@@ -36,6 +36,7 @@ BOX = ((-12, 0, -12), (12, 22, 12))
 CARTERS = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3}
 PIGEONS = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3}
 EAGLES = {1: 0, 2: 1, 3: 1, 4: 1, 5: 2}
+# RACKS is copied by hand into tools/postprintgate/PostPrintGate.java (RACKS there): change both together
 RACKS = {1: 2, 2: 3, 3: 4, 4: 6, 5: 8}
 # parked covered wagons: (centre x, first z, accent, the end the tongue points to); see wagon()
 WAGONS = {lv: [(8, -3, "red", "south")] + ([(8, 6, "blue", "north")] if lv >= 3 else []) for lv in range(1, 6)}
@@ -820,7 +821,7 @@ def tack_stable(s, level):
         for z in range(0, 4):
             s.set(9, 3, z, None)
         for z in range(0, 4):
-            s.set(9, 2, z, fence("dark_oak")) if z in (0, 3) or True else None
+            s.set(9, 2, z, fence("dark_oak"))
         s.set(9, 1, 0, fence("dark_oak")); s.set(9, 1, 3, fence("dark_oak"))
         s.set(9, 2, 0, fence("dark_oak")); s.set(9, 2, 3, fence("dark_oak"))
         s.set(9, 2, 1, fence("dark_oak")); s.set(9, 2, 2, fence("dark_oak"))

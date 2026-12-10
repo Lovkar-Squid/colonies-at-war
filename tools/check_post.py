@@ -9,7 +9,8 @@ the bird code read out of the blueprint:
     (all four counts come from caravanpost.py), every one standable or - for a perch - an air cell
     over a solid block;
   * the loft exists from level 1: a perch up in the dovecote, under a roof;
-  * the `road` cell is on the box edge with air outward and two blocks of head room: the way out;
+  * the `road` cell is on the box edge, its way out leaves the box, and the run just inside it has two
+    blocks of head room too (what lies outside the box is the world's: the blueprint holds nothing there);
   * every `stable` cell has two free blocks of head room (a horse walks in);
   * `minecolonies:blockminecoloniesrack` as many as RACKS says, each one with a reachable cell to
     stand beside it (a courier has to be able to get at it);
@@ -17,7 +18,7 @@ the bird code read out of the blueprint:
   * every parked covered wagon (as many as WAGONS lists) has its tongue: a slab pole on the ground
     at one end of the hood and a yoke of three stripped logs across its tip, inside the box.
 
-Then it breaks the building in eight ways and insists that each break is caught, so the check cannot
+Then it breaks the building in nine ways and insists that each break is caught, so the check cannot
 go quiet without anyone noticing.
 
   python tools/check_post.py
@@ -51,7 +52,8 @@ def on_box_edge(p):
 
 
 def outward(p):
-    """The cell just outside the box beside an edge cell (the road leaves through the south edge)."""
+    """The cell just outside the box beside an edge cell (the road leaves through the south edge).
+    The blueprint holds nothing out there, so it cannot be tested for air; see inward()."""
     (x0, _, z0), (x1, _, z1) = cp.BOX
     if p[2] == z1:
         return (p[0], p[1], p[2] + 1)
@@ -60,6 +62,17 @@ def outward(p):
     if p[0] == x1:
         return (p[0] + 1, p[1], p[2])
     return (p[0] - 1, p[1], p[2])
+
+
+def inward(p):
+    """The cell beside an edge cell on the other side from outward(): the first step of the way in."""
+    o = outward(p)
+    return (2 * p[0] - o[0], p[1], 2 * p[2] - o[2])
+
+
+def inside_box(p):
+    (x0, y0, z0), (x1, y1, z1) = cp.BOX
+    return x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and z0 <= p[2] <= z1
 
 
 def block_name(s, p):
@@ -152,8 +165,11 @@ def problems(s, level, other_anchor=None):
             bad.append(f"road cell {p} is not on the box edge")
         else:
             o = outward(p)
-            if not is_air(s, o):
-                bad.append(f"road cell {p}: the cell outward {o} is not air")
+            if inside_box(o):
+                bad.append(f"road cell {p}: the cell outward {o} is still inside the box, so it is not an edge cell")
+            i = inward(p)
+            if not (is_air(s, i) and is_air(s, (i[0], i[1] + 1, i[2]))):
+                bad.append(f"road cell {p}: the first step in, {i}, is blocked or has less than 2 free blocks of head room")
         if p[1] != cp.HUT_POS[1]:
             bad.append(f"road cell {p} is not at ground level")
 
@@ -209,6 +225,12 @@ def _road_mouth_blocked(s):
     s.set(p[0], p[1] + 1, p[2], "minecraft:stone_bricks")     # a lintel at head height: no way out
 
 
+def _road_run_blocked(s):
+    (p,) = tagged(s, "road")
+    i = inward(p)
+    s.set(i[0], i[1] + 1, i[2], "minecraft:stone_bricks")     # a lintel one step in: the cell stands but no way in
+
+
 def _rack_gone(s):
     r = next(p for p, b in s.blocks.items() if voxel.parse_state(b)[0] == RACK)
     s.set(*r, None)
@@ -244,6 +266,7 @@ MUTANTS = (
     ("no perch (no loft)", 1, _no_perch),
     ("road tag moved inside the box", 3, _road_inside),
     ("road mouth blocked at head height", 5, _road_mouth_blocked),
+    ("the first step in from the road lintelled", 3, _road_run_blocked),
     ("a rack removed", 4, _rack_gone),
     ("a rack walled in by cargo", 5, _rack_walled_in),
     ("a second hut block", 2, _second_hut),
