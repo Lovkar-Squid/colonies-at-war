@@ -454,6 +454,11 @@ public final class Caravans extends SavedData {
         READY.add(tripId);
     }
 
+    /** Whether the carter has walked this caravan out and it waits only for the clock's next look. */
+    public static boolean isReady(final long tripId) {
+        return READY.contains(tripId);
+    }
+
     /**
      * The caravan takes the road: the men leave the world (the Nether Worker's way), the llama goes,
      * and the clock starts. Only a trip still {@code leaving}; calling it twice does nothing.
@@ -513,6 +518,8 @@ public final class Caravans extends SavedData {
             } else if (t.guards.length < t.asked) {
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.left_short", false, t.toName, goods,
                         t.guards.length, t.asked, minutes);
+            } else if (t.guards.length == 1) {
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.left_one", false, t.toName, goods, minutes);
             } else {
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.left", false, t.toName, goods,
                         t.guards.length, minutes);

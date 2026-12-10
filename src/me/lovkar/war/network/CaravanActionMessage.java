@@ -232,7 +232,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 final String carter = mine.getCitizenManager().getCivilian(t.carter) == null
                         ? "The carter" : mine.getCitizenManager().getCivilian(t.carter).getName();
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.send", carter, t.toName,
-                        Plunder.describe(t.goods), t.guards.length, Math.max(1, Math.round(t.travel / 1200f))));
+                        Plunder.describe(t.goods), CaravanBayModule.escortWords(t.guards.length), Math.max(1, Math.round(t.travel / 1200f))));
             }
             default -> {
                 return no(Terms.reason("com.colonies_at_war.caravan.no.verb"));

@@ -10,6 +10,7 @@ import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.client.gui.WindowInfo;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.CaravanBayModule;
 import me.lovkar.war.colony.CaravanBayModuleView;
 import me.lovkar.war.network.CaravanActionMessage;
 import net.minecraft.ChatFormatting;
@@ -484,9 +485,9 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text how = row.findPaneOfTypeByID("how", Text.class);
         if (how != null) {
             how.setText((trip.robbed() > 0
-                    ? Component.translatable("com.colonies_at_war.gui.caravan.trip.load_robbed", trip.guards(), trip.items(),
-                            trip.robbed(), trip.setOutWith()).withStyle(ChatFormatting.DARK_RED)
-                    : Component.translatable("com.colonies_at_war.gui.caravan.trip.load", trip.guards(), trip.items())
+                    ? Component.translatable("com.colonies_at_war.gui.caravan.trip.load_robbed", CaravanBayModule.escortWords(trip.guards()),
+                            trip.items(), trip.robbed(), trip.setOutWith()).withStyle(ChatFormatting.DARK_RED)
+                    : Component.translatable("com.colonies_at_war.gui.caravan.trip.load", CaravanBayModule.escortWords(trip.guards()), trip.items())
                             .withStyle(ChatFormatting.DARK_GRAY)));
         }
     }

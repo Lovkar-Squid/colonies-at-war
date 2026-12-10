@@ -29,6 +29,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -98,6 +99,13 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     public static int stacksOf(final ItemStack kind, final int count) {
         final int max = Math.max(1, kind.getMaxStackSize());
         return (Math.max(0, count) + max - 1) / max;
+    }
+
+    /** A caravan's escort in words, for the window and the commands: "no escort", "one guard", "3 guards". */
+    public static Component escortWords(final int guards) {
+        return guards <= 0 ? Component.translatable("com.colonies_at_war.caravan.escort.none")
+                : guards == 1 ? Component.translatable("com.colonies_at_war.caravan.escort.one")
+                : Component.translatable("com.colonies_at_war.caravan.escort.many", guards);
     }
 
     public List<Line> lines() {

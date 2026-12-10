@@ -421,7 +421,7 @@ public final class CaravanCommands {
                         mineOut ? t.toName : t.fromName, t.id);
             } else if (Caravans.OUT.equals(t.phase)) {
                 line = Component.translatable(mineOut ? "com.colonies_at_war.caravan.trips.out" : "com.colonies_at_war.caravan.trips.incoming",
-                        mineOut ? t.toName : t.fromName, t.id, minutes, t.guards.length, Plunder.count(t.goods));
+                        mineOut ? t.toName : t.fromName, t.id, minutes, CaravanBayModule.escortWords(t.guards.length), Plunder.count(t.goods));
             } else {
                 line = Component.translatable(mineOut ? "com.colonies_at_war.caravan.trips.back" : "com.colonies_at_war.caravan.trips.arrived",
                         mineOut ? t.toName : t.fromName, t.id, minutes);

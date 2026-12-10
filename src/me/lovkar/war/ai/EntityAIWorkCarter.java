@@ -99,7 +99,13 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
     }
 
     private IAIState idle() {
-        if (leaving() != null) {
+        final Caravans.Trip t = leaving();
+        if (t != null && Caravans.isReady(t.id)) {
+            // walked out already: he waits at the end of the road, the llama at heel, for the clock to take them
+            CaravanBeast.heel(t, worker);
+            return AIWorkerState.IDLE;
+        }
+        if (t != null) {
             return CarterState.LOADING;
         }
         if (away()) {
