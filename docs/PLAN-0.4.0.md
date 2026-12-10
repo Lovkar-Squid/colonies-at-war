@@ -428,8 +428,9 @@ Notes:
 ### Owner answers (10 Dec 2026, ~16:00)
 
 The owner approved the plan with every recommended answer: 2 (a) 24 hours of server time, 3 (a), 4 (a),
-5 (a) War Room guards only, 6 (a), 7 (a), 8 (a) keep both. Question 1 (the look) is answered after the
-design round below.
+5 (a) War Room guards only, 6 (a), 7 (a), 8 (a) keep both. Question 1 (the look): after the design round he picked **B, the trading post, with copper caps on the
+two bird towers** (10 Dec ~18:20), from side-by-side textured renders of A, B and C. The panel's
+verdict is in `tools/CARAVANPOST-DESIGN.md` (C2 copies it there).
 
 **Change to C2's process (approved with the plan):** the design panel runs *before* C2, outside the
 chunk script, so the owner can pick from real pictures:
