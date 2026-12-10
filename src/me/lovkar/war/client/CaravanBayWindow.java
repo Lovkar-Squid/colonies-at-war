@@ -410,14 +410,25 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         }
         final Text have = row.findPaneOfTypeByID("have", Text.class);
         if (have != null) {
-            have.setText(line.complete()
-                    ? Component.translatable("com.colonies_at_war.gui.caravan.here").withStyle(ChatFormatting.DARK_GREEN)
-                    : Component.translatable("com.colonies_at_war.gui.caravan.coming", Math.min(line.loaded(), line.count()), line.count())
-                            .withStyle(ChatFormatting.DARK_GRAY));
+            final int here = Math.min(line.loaded(), line.count());
+            if (!line.gift()) {
+                // a trade's half, an ask or a builder's help: the Market's line, packed or sent by itself
+                have.setText(Component.translatable(switch (line.purpose()) {
+                    case "trade" -> "com.colonies_at_war.gui.caravan.line_trade";
+                    case "help" -> "com.colonies_at_war.gui.caravan.line_help";
+                    default -> "com.colonies_at_war.gui.caravan.line_ask";
+                }, line.ref(), here, line.count()).withStyle(ChatFormatting.DARK_BLUE));
+            } else {
+                have.setText(line.complete()
+                        ? Component.translatable("com.colonies_at_war.gui.caravan.here").withStyle(ChatFormatting.DARK_GREEN)
+                        : Component.translatable("com.colonies_at_war.gui.caravan.coming", here, line.count())
+                                .withStyle(ChatFormatting.DARK_GRAY));
+            }
         }
         final int stack = Math.max(1, line.kind().getMaxStackSize());
         final ButtonImage less = row.findPaneOfTypeByID("less", ButtonImage.class);
         if (less != null) {
+            less.setVisible(line.gift());
             less.setEnabled(sent == 0);
             less.setHandler(clicked -> {
                 send(CaravanActionMessage.UNLOAD, idOf(line.kind()), stack);
@@ -426,6 +437,7 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         }
         final ButtonImage more = row.findPaneOfTypeByID("more", ButtonImage.class);
         if (more != null) {
+            more.setVisible(line.gift());
             more.setEnabled(sent == 0 && roomFor(line.kind()));
             more.setHandler(clicked -> {
                 send(CaravanActionMessage.LOAD, idOf(line.kind()), stack);

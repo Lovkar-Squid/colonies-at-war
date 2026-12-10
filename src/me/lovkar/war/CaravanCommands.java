@@ -4,14 +4,18 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.ICitizenData;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import me.lovkar.war.campaign.Caravans;
+import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.BuilderRequests;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
 import me.lovkar.war.colony.Letters;
+import me.lovkar.war.colony.MarketModule;
 import me.lovkar.war.colony.Rights;
 import me.lovkar.war.colony.Standing;
 import me.lovkar.war.network.CaravanActionMessage;
@@ -42,6 +46,10 @@ import java.util.Map;
  * <p>The Caravan Post's bay is here too: {@code status}, {@code load}, {@code unload},
  * {@code clear}, {@code send} and {@code trips}. The four that change something go through
  * {@link CaravanActionMessage#act}, the very code the bay's buttons reach.</p>
+ *
+ * <p>And the Market tab's: {@code trade offer|accept|cancel}, {@code ask}, {@code asks} (with
+ * {@code accept|cancel}) and {@code help list|post|accept|cancel} - again through
+ * {@link CaravanActionMessage#actFor}, so a typed order and a pressed button are the same order.</p>
  */
 public final class CaravanCommands {
     private CaravanCommands() {
@@ -88,7 +96,44 @@ public final class CaravanCommands {
                         .then(sendTail(Commands.argument("colony", IntegerArgumentType.integer())
                                 .executes(ctx -> send(ctx, -1, Caravans.BY_CARAVAN))
                                 .then(sendTail(Commands.argument("guards", IntegerArgumentType.integer(0, 64))
-                                        .executes(ctx -> send(ctx, IntegerArgumentType.getInteger(ctx, "guards"), Caravans.BY_CARAVAN))))))));
+                                        .executes(ctx -> send(ctx, IntegerArgumentType.getInteger(ctx, "guards"), Caravans.BY_CARAVAN)))))))
+                .then(Commands.literal("trade")
+                        .then(Commands.literal("offer")
+                                .then(Commands.argument("colony", IntegerArgumentType.integer())
+                                        .then(Commands.argument("give", ItemArgument.item(event.getBuildContext()))
+                                                .then(Commands.argument("giveCount", IntegerArgumentType.integer(1, Market.MOST_ITEMS))
+                                                        .then(Commands.argument("want", ItemArgument.item(event.getBuildContext()))
+                                                                .then(Commands.argument("wantCount", IntegerArgumentType.integer(1, Market.MOST_ITEMS))
+                                                                        .executes(CaravanCommands::tradeOffer)))))))
+                        .then(Commands.literal("accept")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1))
+                                        .executes(ctx -> market(ctx, CaravanActionMessage.TRADE_ACCEPT))))
+                        .then(Commands.literal("cancel")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1))
+                                        .executes(ctx -> market(ctx, CaravanActionMessage.TRADE_CANCEL)))))
+                .then(Commands.literal("ask")
+                        .then(Commands.argument("colony", IntegerArgumentType.integer())
+                                .then(Commands.argument("item", ItemArgument.item(event.getBuildContext()))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, Market.MOST_ITEMS))
+                                                .executes(CaravanCommands::ask)))))
+                .then(Commands.literal("asks").executes(ctx -> asks(ctx.getSource()))
+                        .then(Commands.literal("accept")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1))
+                                        .executes(ctx -> market(ctx, CaravanActionMessage.ASK_ACCEPT))))
+                        .then(Commands.literal("cancel")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1))
+                                        .executes(ctx -> market(ctx, CaravanActionMessage.ASK_CANCEL)))))
+                .then(Commands.literal("help")
+                        .then(Commands.literal("list").executes(ctx -> helpList(ctx.getSource())))
+                        .then(Commands.literal("post")
+                                .then(Commands.argument("n", IntegerArgumentType.integer(1))
+                                        .executes(CaravanCommands::helpPost)))
+                        .then(Commands.literal("accept")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1))
+                                        .executes(ctx -> market(ctx, CaravanActionMessage.HELP_ACCEPT))))
+                        .then(Commands.literal("cancel")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1))
+                                        .executes(ctx -> market(ctx, CaravanActionMessage.HELP_CANCEL))))));
     }
 
     /** {@code caravan} or {@code bird} after the colony or the guards: how it goes. */
@@ -126,44 +171,8 @@ public final class CaravanCommands {
             src.sendFailure(Component.translatable("com.colonies_at_war.caravan.no_right", mine.getName()));
             return 0;
         }
-        final ServerLevel level = (ServerLevel) mine.getWorld();
-        final IColony them = IColonyManager.getInstance().getColonyByDimension(theirs, level.dimension());
-        if (them == null || theirs == mine.getID()) {
-            src.sendFailure(Terms.text(Terms.reason(theirs == mine.getID() ? "com.colonies_at_war.ally.no.self" : "com.colonies_at_war.ally.no.such", theirs)));
-            return 0;
-        }
-        final String no;
-        switch (verb) {
-            case "offer" -> no = Terms.offerAlliance(level, mine, theirs);
-            case "accept", "refuse" -> {
-                final Standing.Offer offer = Standing.offerBetween(mine, theirs);
-                if (offer == null || offer.isPeace()) {
-                    no = Terms.reason("com.colonies_at_war.ally.no.offer", them.getName());
-                } else if ("accept".equals(verb) && offer.from() == mine.getID()) {
-                    no = Terms.reason("com.colonies_at_war.ally.no.own", them.getName());
-                } else {
-                    no = "accept".equals(verb) ? Terms.accept(level, mine, theirs) : Terms.refuse(level, mine, theirs);
-                }
-            }
-            case "leave" -> no = Terms.breakAlliance(level, mine, theirs);
-            case "stay" -> no = Terms.stay(level, mine, theirs);
-            default -> no = Terms.reason("com.colonies_at_war.ally.no.colony");
-        }
-        if (no != null) {
-            src.sendFailure(Terms.text(no));
-            return 0;
-        }
-        final Component done = switch (verb) {
-            case "offer" -> Component.translatable("com.colonies_at_war.ally.done.offer", them.getName(), WarConfig.allyOfferHours());
-            case "accept" -> Component.translatable("com.colonies_at_war.ally.done.accept", them.getName());
-            case "refuse" -> Component.translatable("com.colonies_at_war.ally.done.refuse", them.getName());
-            case "leave" -> Standing.allied(mine, theirs)
-                    ? Component.translatable("com.colonies_at_war.ally.done.leave", them.getName(), Terms.hoursLeft(level, Standing.noticeUntil(mine, theirs)))
-                    : Component.translatable("com.colonies_at_war.ally.done.left", them.getName());
-            default -> Component.translatable("com.colonies_at_war.ally.done.stay", them.getName());
-        };
-        src.sendSuccess(() -> done, false);
-        return 1;
+        // the very code the post's Allies tab reaches
+        return answer(src, CaravanActionMessage.ally(mine, verb, theirs));
     }
 
     /** {@code /caravan ally list}: the colony's allies, the notices running, the offers on the table, the betrayals remembered. */
@@ -259,6 +268,10 @@ public final class CaravanCommands {
                 shown++;
             }
             Letters.markRead(src.getServer(), colony.getID(), player.getUUID());
+            final BuildingCaravanPost post = BuildingCaravanPost.of(colony);
+            if (post != null) {
+                post.markDirty();                   // the Allies tab's unread marks
+            }
         }
         return shown;
     }
@@ -333,6 +346,138 @@ public final class CaravanCommands {
         return 0;
     }
 
+    // ------------------------------------------------------------------ the Market
+
+    /** The player's colony, if they may act for it; null with the reason sent. Its post may be missing: an ask needs none. */
+    private static IColony colonyToAct(final CommandSourceStack src, final ServerPlayer player) {
+        final IColony mine = Rights.myColony(player);
+        if (mine == null) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.stand_in_colony"));
+            return null;
+        }
+        if (!Rights.canAct(player, mine)) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.no_right", mine.getName()));
+            return null;
+        }
+        return mine;
+    }
+
+    private static int marketVerb(final CommandSourceStack src, final String verb, final int colony, final long ref,
+                                  final String text, final int number) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToAct(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        return answer(src, CaravanActionMessage.actFor(player, mine, BuildingCaravanPost.of(mine), verb, colony, ref, text, number));
+    }
+
+    /** {@code /caravan trade accept|cancel <id>}, {@code /caravan asks accept|cancel <id>}, {@code /caravan help accept|cancel <id>}. */
+    private static int market(final CommandContext<CommandSourceStack> ctx, final String verb) {
+        return marketVerb(ctx.getSource(), verb, 0, LongArgumentType.getLong(ctx, "id"), "", 0);
+    }
+
+    /** {@code /caravan trade offer <colony> <give item> <count> <want item> <count>}. */
+    private static int tradeOffer(final CommandContext<CommandSourceStack> ctx) {
+        final String give = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "give").getItem()).toString();
+        final String want = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "want").getItem()).toString();
+        return marketVerb(ctx.getSource(), CaravanActionMessage.TRADE_OFFER, IntegerArgumentType.getInteger(ctx, "colony"),
+                IntegerArgumentType.getInteger(ctx, "wantCount"), give + " " + want, IntegerArgumentType.getInteger(ctx, "giveCount"));
+    }
+
+    /** {@code /caravan ask <colony> <item> <count>}. */
+    private static int ask(final CommandContext<CommandSourceStack> ctx) {
+        final String item = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "item").getItem()).toString();
+        return marketVerb(ctx.getSource(), CaravanActionMessage.ASK, IntegerArgumentType.getInteger(ctx, "colony"), 0L, item,
+                IntegerArgumentType.getInteger(ctx, "count"));
+    }
+
+    /** {@code /caravan help post <n>}: the n-th line of {@code /caravan help list}. */
+    private static int helpPost(final CommandContext<CommandSourceStack> ctx) {
+        return marketVerb(ctx.getSource(), CaravanActionMessage.HELP_POST, 0, 0L, "", IntegerArgumentType.getInteger(ctx, "n"));
+    }
+
+    /** {@code /caravan help list}: what the colony's builders are waiting for - the Market tab's Builders page in words. */
+    private static int helpList(final CommandSourceStack src) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToView(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        final ServerLevel level = (ServerLevel) mine.getWorld();
+        final List<BuilderRequests.Open> open = BuilderRequests.open(mine);
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.market.list.builders", mine.getName(), open.size()), false);
+        if (open.isEmpty()) {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.market.list.no_builders"), false);
+        }
+        final List<Market.Ask> asks = Market.asksOf(level, mine);
+        for (int i = 0; i < open.size(); i++) {
+            final BuilderRequests.Open one = open.get(i);
+            Market.Ask posted = null;
+            for (final Market.Ask a : asks) {
+                if (a.help() && a.active() && a.from == mine.getID() && a.token.equals(one.token())) {
+                    posted = a;
+                }
+            }
+            final int n = i + 1;
+            final Component line = posted == null
+                    ? Component.translatable("com.colonies_at_war.market.list.builder", n, Market.goods(one.item(), one.count()), one.who())
+                    : Component.translatable("com.colonies_at_war.market.list.builder_asked", n, Market.goods(one.item(), one.count()),
+                            one.who(), posted.id, MarketModule.askState(posted, mine.getID(), Terms.hoursLeft(level, posted.until)));
+            src.sendSuccess(() -> line, false);
+        }
+        return open.size();
+    }
+
+    /** {@code /caravan asks}: every trade, ask and call for help the colony is in - the Market tab's Deals page in words. */
+    private static int asks(final CommandSourceStack src) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToView(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        final ServerLevel level = (ServerLevel) mine.getWorld();
+        final int me = mine.getID();
+        final List<Component> lines = new ArrayList<>();
+        for (final Market.Trade t : Market.tradesOf(src.getServer(), me)) {
+            final boolean a = t.a == me;
+            lines.add(Component.translatable(a ? "com.colonies_at_war.market.list.trade_out" : "com.colonies_at_war.market.list.trade_in",
+                    t.id, t.other(me), Market.goods(a ? t.giveKind : t.wantKind, a ? t.give : t.want),
+                    Market.goods(a ? t.wantKind : t.giveKind, a ? t.want : t.give),
+                    MarketModule.tradeState(t, me, Terms.hoursLeft(level, t.until))));
+        }
+        for (final Market.Ask a : Market.asksOf(level, mine)) {
+            final String key;
+            final String other;
+            if (a.help()) {
+                key = a.from == me ? "com.colonies_at_war.market.list.help_out" : "com.colonies_at_war.market.list.help_in";
+                other = a.from == me ? a.who : a.fromName;
+            } else {
+                key = a.from == me ? "com.colonies_at_war.market.list.ask_out" : "com.colonies_at_war.market.list.ask_in";
+                other = a.from == me ? name(level, a.to) : a.fromName;
+            }
+            lines.add(Component.translatable(key, a.id, other, Market.goods(a.item, a.count),
+                    MarketModule.askState(a, me, Terms.hoursLeft(level, a.until)), a.who));
+        }
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.market.list.head", mine.getName(), lines.size()), false);
+        if (lines.isEmpty()) {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.market.list.none"), false);
+        }
+        for (final Component line : lines) {
+            src.sendSuccess(() -> line, false);
+        }
+        return lines.size();
+    }
+
     /** The colony the player may look at, or null with the reason sent. */
     private static IColony colonyToView(final CommandSourceStack src, final ServerPlayer player) {
         final IColony mine = Rights.viewColony(player);
@@ -369,10 +514,23 @@ public final class CaravanCommands {
         src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.post.head", mine.getName(), post.getBuildingLevel(),
                 BuildingCaravanPost.stacks(post), BuildingCaravanPost.escortMax(post.getBuildingLevel()), free, carters.size()), false);
         final Map<Integer, Integer> wanted = new LinkedHashMap<>();
+        final List<CaravanBayModule.Line> market = new ArrayList<>();
         for (final CaravanBayModule.Line line : bay.lines()) {
-            wanted.merge(line.to, CaravanBayModule.stacksOf(line.kind, line.count), Integer::sum);
+            if (CaravanBayModule.gift(line)) {
+                wanted.merge(line.to, CaravanBayModule.stacksOf(line.kind, line.count), Integer::sum);
+            } else {
+                market.add(line);
+            }
         }
-        if (wanted.isEmpty()) {
+        for (final CaravanBayModule.Line line : market) {
+            final Component one = Component.translatable(switch (line.purpose) {
+                case Market.TRADE -> "com.colonies_at_war.caravan.post.trade";
+                case Market.HELP -> "com.colonies_at_war.caravan.post.help";
+                default -> "com.colonies_at_war.caravan.post.ask";
+            }, line.ref, name(level, line.to), Math.min(bay.loaded(line), line.count), Market.goods(line.kind, line.count));
+            src.sendSuccess(() -> one, false);
+        }
+        if (wanted.isEmpty() && market.isEmpty()) {
             src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.post.empty"), false);
         }
         for (final Map.Entry<Integer, Integer> e : wanted.entrySet()) {

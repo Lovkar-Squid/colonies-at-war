@@ -86,6 +86,10 @@ public final class WarConfig {
     private static final ModConfigSpec.BooleanValue CARAVAN_BEAST;
     private static final ModConfigSpec.IntValue CARAVAN_STANDING;
     private static final ModConfigSpec.BooleanValue CARAVANS_TO_NON_ALLIES;
+    private static final ModConfigSpec.IntValue TRADE_HOURS;
+    private static final ModConfigSpec.IntValue ASK_HOURS;
+    private static final ModConfigSpec.IntValue TRADES_PER_PAIR;
+    private static final ModConfigSpec.IntValue ASKS_OPEN;
     private static final ModConfigSpec.BooleanValue CAPTAINS;
     private static final ModConfigSpec.IntValue CAPTAIN_EXTRA_HEALTH;
     private static final ModConfigSpec.BooleanValue CAPTAIN_BOSS_BAR;
@@ -327,6 +331,20 @@ public final class WarConfig {
                 .comment("Whether a caravan may carry a gift to a colony that is not an ally. Never to a colony at",
                         "war with the sender, nor to one in notice with it.")
                 .define("caravansToNonAllies", true);
+        TRADE_HOURS = builder
+                .comment("Hours a trade offer waits for its answer, and then again, once accepted, for both halves to",
+                        "be packed. Until both are packed either side may call it off; the goods go back to their post.")
+                .defineInRange("tradeHours", 48, 1, 336);
+        ASK_HOURS = builder
+                .comment("Hours an ask for goods (or a builder's request passed to the allies) waits for an ally to",
+                        "take it on, and then again for the ally's caravan to set out with it.")
+                .defineInRange("askHours", 48, 1, 336);
+        TRADES_PER_PAIR = builder
+                .comment("Trades that may be open between the same two allies at one time.")
+                .defineInRange("tradesPerPair", 3, 1, 10);
+        ASKS_OPEN = builder
+                .comment("Asks and builder's requests a colony may have open with its allies at one time.")
+                .defineInRange("asksOpen", 5, 1, 20);
         builder.pop();
 
         builder.comment("Expeditions - the War Room's Explorer, sent out to a biome with an escort").push("expeditions");
@@ -901,6 +919,38 @@ public final class WarConfig {
             return CARAVANS_TO_NON_ALLIES.get();
         } catch (final Throwable t) {
             return true;
+        }
+    }
+
+    public static int tradeHours() {
+        try {
+            return TRADE_HOURS.get();
+        } catch (final Throwable t) {
+            return 48;
+        }
+    }
+
+    public static int askHours() {
+        try {
+            return ASK_HOURS.get();
+        } catch (final Throwable t) {
+            return 48;
+        }
+    }
+
+    public static int tradesPerPair() {
+        try {
+            return TRADES_PER_PAIR.get();
+        } catch (final Throwable t) {
+            return 3;
+        }
+    }
+
+    public static int asksOpen() {
+        try {
+            return ASKS_OPEN.get();
+        } catch (final Throwable t) {
+            return 5;
         }
     }
 

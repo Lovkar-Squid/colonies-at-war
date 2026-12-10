@@ -27,10 +27,15 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         }
     }
 
-    /** A manifest line: where, what, how many, and how many are in the post. */
-    public record Line(int to, ItemStack kind, int count, int loaded, String purpose) {
+    /** A manifest line: where, what, how many, how many are in the post, and for which dealing ({@code send}: a gift). */
+    public record Line(int to, ItemStack kind, int count, int loaded, String purpose, long ref) {
         public boolean complete() {
             return loaded >= count;
+        }
+
+        /** A gift: the player's to load and unload. The rest are the Market's and go by themselves. */
+        public boolean gift() {
+            return "send".equals(purpose);
         }
     }
 
@@ -75,7 +80,7 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         for (int i = 0; i < lineCount; i++) {
             final int to = buf.readVarInt();
             final ItemStack kind = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
-            lines.add(new Line(to, kind, buf.readVarInt(), buf.readVarInt(), buf.readUtf()));
+            lines.add(new Line(to, kind, buf.readVarInt(), buf.readVarInt(), buf.readUtf(), buf.readVarLong()));
         }
         final int carterCount = buf.readVarInt();
         for (int i = 0; i < carterCount; i++) {
@@ -143,10 +148,13 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         return out;
     }
 
+    /** The gift lines for {@code to}, in stacks: what Send takes, as the server counts it. */
     public int wantedStacks(final int to) {
         int stacks = 0;
         for (final Line line : linesFor(to)) {
-            stacks += CaravanBayModule.stacksOf(line.kind(), line.count());
+            if (line.gift()) {
+                stacks += CaravanBayModule.stacksOf(line.kind(), line.count());
+            }
         }
         return stacks;
     }
@@ -154,7 +162,9 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
     public int loadedStacks(final int to) {
         int stacks = 0;
         for (final Line line : linesFor(to)) {
-            stacks += CaravanBayModule.stacksOf(line.kind(), Math.min(line.loaded(), line.count()));
+            if (line.gift()) {
+                stacks += CaravanBayModule.stacksOf(line.kind(), Math.min(line.loaded(), line.count()));
+            }
         }
         return stacks;
     }

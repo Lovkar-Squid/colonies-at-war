@@ -21,6 +21,7 @@ import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.campaign.Campaigns;
 import me.lovkar.war.campaign.Caravans;
+import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
 import net.minecraft.core.BlockPos;
@@ -59,6 +60,12 @@ import java.util.function.Predicate;
  * <p>A destination's lines may never ask for more than one caravan carries
  * ({@link BuildingCaravanPost#stacks}): a load that does not fit is refused, with the cap and the
  * room left in the reason, rather than left to wait for a second trip nobody asked for.</p>
+ *
+ * <p>Gifts are the lines a player makes ({@code send}). The {@link Market} makes the others - a
+ * trade's half, an ask or a builder's help someone took on - and those are nobody's to unload: they
+ * are gathered the same way, and once one is complete it is packed or sent by itself, so an ally who
+ * accepted and logged off still delivers. Each of them fits one caravan on its own and does not
+ * count against the gift caps.</p>
  */
 public class CaravanBayModule extends AbstractBuildingModule implements IPersistentModule, ITickingModule, IAltersRequiredItems {
 
@@ -74,7 +81,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         /** The kind, always a count of one; the count is {@link #count}. */
         public final ItemStack kind;
         public int count;
-        /** {@code send} for a gift; trades, asks and help come later. */
+        /** {@code send} for a gift; {@code trade}, {@code ask} or {@code help} for a line the Market keeps. */
         public final String purpose;
         public final long ref;
 
@@ -111,6 +118,11 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
 
     public List<Line> lines() {
         return new ArrayList<>(lines);
+    }
+
+    /** Whether this line is a gift: one a player put on and may take off. */
+    public static boolean gift(final Line line) {
+        return Caravans.SEND.equals(line.purpose);
     }
 
     public List<Line> linesFor(final int to) {
@@ -169,10 +181,11 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         return 0;
     }
 
+    /** The gift lines for {@code to}, in stacks: what Send takes and what the caps count. */
     public int wantedStacks(final int to) {
         int stacks = 0;
         for (final Line line : lines) {
-            if (line.to == to) {
+            if (line.to == to && gift(line)) {
                 stacks += stacksOf(line.kind, line.count);
             }
         }
@@ -182,7 +195,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     public int loadedStacks(final int to) {
         int stacks = 0;
         for (final Line line : lines) {
-            if (line.to == to) {
+            if (line.to == to && gift(line)) {
                 stacks += stacksOf(line.kind, loaded(line));
             }
         }
@@ -192,7 +205,9 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     private int wantedStacksAll() {
         int stacks = 0;
         for (final Line line : lines) {
-            stacks += stacksOf(line.kind, line.count);
+            if (gift(line)) {
+                stacks += stacksOf(line.kind, line.count);
+            }
         }
         return stacks;
     }
@@ -246,6 +261,95 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     }
 
     /**
+     * A line the {@link Market} keeps: a trade's half, an ask or a builder's help, for colony
+     * {@code to}. It has to fit one caravan by itself; it is not held to the gift caps, and the
+     * Market has already said who may deal with whom. Null when it is on the manifest.
+     */
+    public String addMarket(final int to, final ItemStack kind, final int count, final String purpose, final long ref) {
+        if (kind == null || kind.isEmpty()) {
+            return Terms.reason("com.colonies_at_war.caravan.no.item");
+        }
+        if (count <= 0) {
+            return Terms.reason("com.colonies_at_war.caravan.no.count");
+        }
+        final int cap = BuildingCaravanPost.stacks(building);
+        if (cap <= 0) {
+            return Terms.reason("com.colonies_at_war.caravan.no.post");
+        }
+        if (stacksOf(kind, count) > cap) {
+            return Terms.reason("com.colonies_at_war.market.no.too_big", count + " " + kind.getHoverName().getString(), cap);
+        }
+        drop(purpose, ref);
+        lines.add(new Line(to, kind, count, purpose, ref));
+        markDirty();
+        return null;
+    }
+
+    /** The Market's line for this dealing, or null. */
+    public Line lineFor(final String purpose, final long ref) {
+        for (final Line line : lines) {
+            if (line.ref == ref && line.purpose.equals(purpose)) {
+                return line;
+            }
+        }
+        return null;
+    }
+
+    /** The Market's line for this dealing, torn up. The goods stay where they are. */
+    public void drop(final String purpose, final long ref) {
+        if (lines.removeIf(line -> line.ref == ref && line.purpose.equals(purpose))) {
+            markDirty();
+        }
+    }
+
+    /**
+     * A complete Market line, out of the post whole: exactly its count, as full stacks, and the line
+     * gone. All or nothing - if the racks turn out to hold less after all, what was taken goes back
+     * and nothing changes.
+     */
+    public List<ItemStack> takeLine(final Line line) {
+        final List<ItemStack> out = new ArrayList<>();
+        if (building == null || line == null || !lines.contains(line) || loaded(line) < line.count) {
+            return out;
+        }
+        final List<IItemHandler> handlers = new ArrayList<>();
+        try {
+            handlers.addAll(InventoryUtils.getItemHandlersFromProvider(building));
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[caravan] could not open the post's racks: {}", t.toString());
+            return out;
+        }
+        int taken = 0;
+        for (final IItemHandler handler : handlers) {
+            for (int slot = 0; slot < handler.getSlots() && taken < line.count; slot++) {
+                if (!sameKind(handler.getStackInSlot(slot), line.kind)) {
+                    continue;
+                }
+                final ItemStack got = handler.extractItem(slot, line.count - taken, false);
+                if (!got.isEmpty()) {
+                    taken += got.getCount();
+                    merge(out, got);
+                }
+            }
+        }
+        if (taken < line.count) {
+            for (final ItemStack stack : out) {
+                try {
+                    InventoryUtils.addItemStackToProvider(building, stack);
+                } catch (final Throwable t) {
+                    Warfare.LOGGER.warn("[caravan] could not put {} back into the post: {}", stack, t.toString());
+                }
+            }
+            return new ArrayList<>();
+        }
+        lines.remove(line);
+        markDirty();
+        Warfare.LOGGER.info("[caravan] {} x{} taken out of the post whole for {} #{}", line.kind.getHoverName().getString(),
+                line.count, line.purpose, line.ref);
+        return out;
+    }
+
+    /**
      * Take some of a kind off colony {@code to}'s lines, or the whole line when {@code count} is
      * not positive. The goods stay where they are.
      *
@@ -292,7 +396,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         }
         final Map<Line, Integer> share = new LinkedHashMap<>();
         for (final Line line : lines) {
-            if (line.to == to) {
+            if (line.to == to && gift(line)) {
                 share.put(line, loaded(line));
             }
         }
@@ -417,6 +521,13 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             }
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[caravan] the bay could not ask for its goods: {}", t.toString());
+        }
+        if (building instanceof BuildingCaravanPost post && colony.getWorld() instanceof ServerLevel level) {
+            try {
+                Market.bayTick(level, colony, post, this);
+            } catch (final Throwable t) {
+                Warfare.LOGGER.warn("[caravan] the bay's trade, ask and help lines could not move on: {}", t.toString());
+            }
         }
     }
 
@@ -622,6 +733,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             buf.writeVarInt(line.count);
             buf.writeVarInt(loaded(line));
             buf.writeUtf(line.purpose);
+            buf.writeVarLong(line.ref);
         }
         buf.writeVarInt(carters.size());
         for (final Carter c : carters) {
