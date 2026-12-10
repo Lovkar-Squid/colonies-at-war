@@ -165,6 +165,7 @@ public final class MarketGate {
         try {
             Standing.nowForTests = -1L;
             WarConfig.allianceNeedsWarmForTests = null;
+            WarConfig.helpByBirdForTests = null;
             CaravanActionMessage.resetRateForTests();
             if (op != null) {
                 server.getPlayerList().deop(op.getGameProfile());
@@ -219,6 +220,7 @@ public final class MarketGate {
         builderHut = hut(oakford, oak.offset(0, 0, 12), block("blockhutbuilder"), 1);
 
         WarConfig.allianceNeedsWarmForTests = false;
+        WarConfig.helpByBirdForTests = false;          // these asks go by caravan; birdgate has the ones that go by bird
         ally(oakford, millbrook);
         ally(oakford, farrow);
         LOGGER.info("[marketgate] Oakford {} = {}, Millbrook {} = {}, Ashgrove {}, Farrow {} = {}", oakford.getID(),

@@ -115,8 +115,8 @@ public final class BirdFlight {
     /** Ticks the bird sits on the perch after it has landed. */
     private static final int SIT = 44;
     /** From the bird's centre down to its feet, in blocks, so that it stands on the perch rather than in it. */
-    private static final double PIGEON_LIFT = 0.30;
-    private static final double EAGLE_LIFT = 0.42;
+    private static final double PIGEON_LIFT = 0.16;
+    private static final double EAGLE_LIFT = 0.31;
     /** Ticks the final flare of a landing lasts, wings held up. */
     private static final int FLARE = 12;
 
