@@ -289,7 +289,8 @@ public class AlliesWindow extends AbstractModuleWindow<AlliesModuleView> {
         } else if (n.allianceOffered()) {
             show(first, "com.colonies_at_war.gui.allies.withdraw", CaravanActionMessage.ALLY_REFUSE, n.id(), true);
             second.setVisible(false);
-        } else if ("war".equals(n.state()) || "truce".equals(n.state())) {
+        } else if ("war".equals(n.state())) {
+            // a truce is peace made: an alliance may be offered then, so only open war hides the button
             first.setVisible(false);
             second.setVisible(false);
         } else {

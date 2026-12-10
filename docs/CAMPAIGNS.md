@@ -622,15 +622,21 @@ request again by token among the builder's open requests. **Still open:** the go
 builder's hut (`InventoryUtils.addItemStackToProvider`, as much as fits) and the request is
 overruled with what went in (`IRequestManager.overruleRequest`, what a player's "fulfil" does);
 the builder takes them from his own hut. `marketgate` shows the request `COMPLETED` and 20 planks
-in the hut, so this is the path that ships; the plan's warehouse fallback was not built. **Gone**
-(filled, cancelled, hut unloaded or gone): everything goes to the warehouse, post or porch, and the
-letter says where. A call still open whose request has gone is withdrawn by the slow pass, with a
-letter.
+in the hut, so this is the path that ships; the plan's warehouse fallback was not built. **Still
+open, but the hut cannot take it** (its ground is not loaded because the owner is away, or it is
+full): everything goes to the warehouse, post or porch, the request stays open for the couriers to
+fill from there, and the letters say so (`help_wait.*`, `help_out_stores`). **Gone** (filled,
+cancelled, hut gone): everything goes to the warehouse, post or porch, and the letter says where. A
+call still open whose request has gone is withdrawn by the slow pass, with a letter.
 
 **Calling off.** Every 600 ticks the slow pass looks at every dealing not yet on the road: a pair
 no longer allied, or under notice, has everything between it called off, with the goods sent home
 and letters both ways; trips already on the road finish. Run-out clocks are read here too.
 Finished dealings are forgotten a day after they closed. A colony that is gone ends its dealings.
+A trade with both halves packed is ended only when it never could go: a colony in it is gone, or
+neither half has left and one side's post is gone (`trade_no_post`); both halves then go home. A
+trade half that turns back (the other side gone, or at war) calls the trade off the same way, so
+it is never counted done.
 
 **The Allies tab** (`AlliesModule`, nothing kept): every colony in the dimension, the 64 nearest,
 each as four lines - name; a short state word (`gui.allies.word.*`, the War Table's are too long for
@@ -678,7 +684,9 @@ ask taken on and delivered by itself; a builder's request for 20 planks listed, 
 Oakford's officer with `/caravan help post 1`, refused a second time, taken by Millbrook, refused
 to Farrow and shown to it as taken, and delivered into the builder's hut with the request
 completed; a call whose request was cancelled on the road ending in the warehouse with the letter
-saying so; the fourth trade, the sixth ask, too many items and too big a load refused; saved and
+saying so; a call for a builder whose hut is full ending in the warehouse with the request still
+open; a trade with both halves packed whose post goes before either left, both halves home; the
+fourth trade, the sixth ask, too many items and too big a load refused; saved and
 read back with 70 packed iron in two stacks; the packet's rights; a notice, then a betrayal, each
 calling off the open trade and ask with the iron back home.
 

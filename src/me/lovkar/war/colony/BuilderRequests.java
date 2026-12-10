@@ -35,7 +35,9 @@ import java.util.Map;
  * overruled with them - exactly what the "fulfil" button of the request window does - so the
  * builder picks them up from his own hut as if a courier had brought them. If the request is no
  * longer there (filled meanwhile, cancelled, or the hut gone) the goods are simply the colony's,
- * and go to its stores.</p>
+ * and go to its stores. If it still waits but the hut cannot take them - its ground is not loaded
+ * because the owner is away, or it is full - they go to the stores too, where the request system
+ * finds them and a courier carries them on.</p>
  */
 public final class BuilderRequests {
     private BuilderRequests() {
@@ -52,6 +54,11 @@ public final class BuilderRequests {
     public enum Path {
         /** Into the builder's hut, and the request overruled with them. */
         BUILDER,
+        /**
+         * The request still waits, but the hut could not take the goods - out of loaded ground (an
+         * owner who is away) or full: they go to the stores, and the couriers carry them on.
+         */
+        WAITING,
         /** The request was gone: nothing went to the builder. */
         GONE
     }
@@ -130,8 +137,11 @@ public final class BuilderRequests {
             }
         }
         final IRequest<? extends Stack> request = find(colony, builder, token);
-        if (request == null || !WorldUtil.isBlockLoaded(level, builder)) {
+        if (request == null) {
             return new Filled(Path.GONE, 0, rest);
+        }
+        if (!WorldUtil.isBlockLoaded(level, builder)) {
+            return new Filled(Path.WAITING, 0, rest);
         }
         final IBuilding hut = colony.getServerBuildingManager().getBuilding(builder);
         final ItemStack kind = request.getRequest().getStack();
@@ -155,7 +165,7 @@ public final class BuilderRequests {
             }
         }
         if (given <= 0) {
-            return new Filled(Path.GONE, 0, rest);
+            return new Filled(Path.WAITING, 0, rest);
         }
         try {
             colony.getRequestManager().overruleRequest(request.getId(), kind.copyWithCount(given));

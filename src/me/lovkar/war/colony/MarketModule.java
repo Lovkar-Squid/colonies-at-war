@@ -43,7 +43,8 @@ public class MarketModule extends AbstractBuildingModule implements IBuildingMod
             return;
         }
         try {
-            int now = 1;
+            // the hours left on every dealing count down with the alliance clock: once an hour the window hears it
+            int now = colony.getWorld() instanceof ServerLevel level ? (int) (Standing.now(level) / WarConfig.HOUR) : 1;
             for (final BuilderRequests.Open one : BuilderRequests.open(colony)) {
                 now = now * 31 + one.token().hashCode();
                 now = now * 31 + one.count();

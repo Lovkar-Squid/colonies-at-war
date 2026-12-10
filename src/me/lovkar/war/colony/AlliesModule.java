@@ -57,7 +57,10 @@ public class AlliesModule extends AbstractBuildingModule implements ITickingModu
         }
     }
 
-    /** A number that changes when a letter comes or a caravan moves for this colony: every change of standing writes a letter. */
+    /**
+     * A number that changes when a letter comes, a caravan moves, a standing moves (a caravan's
+     * welcome, a raid) or an hour of the alliance clock passes, so the hours left stay true.
+     */
     private static long fingerprint(final ServerLevel level, final IColony colony) {
         final List<Letters.Letter> letters = Letters.all(level.getServer(), colony.getID());
         long f = letters.isEmpty() ? 0 : letters.get(letters.size() - 1).t();
@@ -65,6 +68,12 @@ public class AlliesModule extends AbstractBuildingModule implements ITickingModu
         for (final Caravans.Trip t : Caravans.involving(level, colony.getID())) {
             f = f * 31 + t.id;
             f = f * 31 + t.phase.hashCode();
+        }
+        f = f * 31 + Standing.now(level) / me.lovkar.war.WarConfig.HOUR;
+        for (final IColony other : IColonyManager.getInstance().getColonies(level)) {
+            if (other != null && other.getID() != colony.getID()) {
+                f = f * 31 + Standing.between(colony, other.getID());
+            }
         }
         return f;
     }

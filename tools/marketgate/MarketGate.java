@@ -142,6 +142,8 @@ public final class MarketGate {
                 ask();
                 help();
                 helpGone();
+                helpWaiting();
+                noPost();
                 limits();
                 saveAndReadBack();
                 rights();
@@ -716,6 +718,72 @@ public final class MarketGate {
                 why(posted.reason()) + " / " + why(took.reason()) + ", trips " + trips.size() + ", gone " + gone + ", warehouse "
                         + storeBefore + " -> " + count(oakStore, Items.COBBLESTONE));
         everyoneHome();
+    }
+
+    /** 7. The request still waits, but the builder's hut is full: the goods go to the stores, the letter says the courier carries them on. */
+    private void helpWaiting() {
+        final IToken<?> token = builderHut.createRequest(builder, new Stack(new ItemStack(Items.GLASS), 12, 12), false);
+        final BuilderRequests.Open listed = token == null ? null : openFor(token);
+        if (listed == null) {
+            check("7. a third request to pass on", false, BuilderRequests.open(oakford));
+            return;
+        }
+        final Market.Done posted = Market.postHelp(level, oakford, listed);
+        final Market.Done took = Market.acceptAsk(level, millbrook, posted.id(), true);
+        put(millPost, Items.GLASS, 12);
+        bay(millbrook, millPost);
+        final List<Caravans.Trip> trips = tripsFor(Market.HELP, posted.id());
+        int stuffed = 0;
+        while (stuffed < 400 && InventoryUtils.addItemStackToProviderWithResult(builderHut, new ItemStack(Items.DIRT, 64)).isEmpty()) {
+            stuffed++;
+        }
+        final int storeBefore = count(oakStore, Items.GLASS);
+        for (final Caravans.Trip one : trips) {
+            land(one);
+        }
+        final Market.Ask a = market().ask(posted.id());
+        final boolean waits = BuilderRequests.find(oakford, builderHut.getPosition(), listed.token()) != null;
+        check("7. help for a builder whose hut cannot take it (full): the glass goes to Oakford's warehouse, the request still waits,"
+                        + " and the letters say a courier carries it on",
+                posted.reason() == null && took.reason() == null && trips.size() == 1 && a != null && Market.DONE.equals(a.state)
+                        && waits && count(oakStore, Items.GLASS) - storeBefore == 12 && count(builderHut, Items.GLASS) == 0
+                        && has(oakford, "com.colonies_at_war.market.letter.help_wait.warehouse")
+                        && has(millbrook, "com.colonies_at_war.market.letter.help_out_stores"),
+                why(posted.reason()) + " / " + why(took.reason()) + ", trips " + trips.size() + ", hut stuffed with " + stuffed
+                        + " stacks, still waits " + waits + ", warehouse " + storeBefore + " -> " + count(oakStore, Items.GLASS));
+        takeOut(builderHut, Items.DIRT);
+        oakford.getRequestManager().updateRequestState(token, RequestState.CANCELLED);
+        everyoneHome();
+    }
+
+    /** 2. Both halves packed and neither gone, then a post is torn down: the trade can never go, so both halves go home. */
+    private void noPost() {
+        final int mill = millbrook.getID();
+        final Market.Done made = Market.offerTrade(level, oakford, mill, new ItemStack(Items.IRON_INGOT), 8, new ItemStack(Items.BREAD), 8);
+        Market.acceptTrade(level, millbrook, made.id());
+        final Market.Trade t = market().trade(made.id());
+        put(oakPost, Items.IRON_INGOT, 8);
+        put(millPost, Items.BREAD, 8);
+        bay(oakford, oakPost);
+        bay(millbrook, millPost);
+        final boolean both = t != null && t.bothPacked();
+        final int porchBefore = count(Caravans.porch(level, mill), Items.BREAD);
+        millPost.setBuildingLevel(0);
+        try {
+            market().slowPass(server);
+        } finally {
+            millPost.setBuildingLevel(2);
+        }
+        check("2. both halves packed, then Millbrook's post is gone before either left: the trade is off, the iron back in Oakford's"
+                        + " post, the bread on Millbrook's porch, both told",
+                made.reason() == null && both && Market.CANCELLED.equals(t.state) && t.stagedA.isEmpty() && t.stagedB.isEmpty()
+                        && count(oakPost, Items.IRON_INGOT) == 8 && count(Caravans.porch(level, mill), Items.BREAD) - porchBefore == 8
+                        && has(oakford, "com.colonies_at_war.market.letter.trade_no_post")
+                        && has(millbrook, "com.colonies_at_war.market.letter.trade_no_post"),
+                why(made.reason()) + ", both packed " + both + ", " + (t == null ? "none" : t.state) + ", post iron "
+                        + count(oakPost, Items.IRON_INGOT) + ", Millbrook's porch bread " + porchBefore + " -> "
+                        + count(Caravans.porch(level, mill), Items.BREAD));
+        takeOut(oakPost, Items.IRON_INGOT);
     }
 
     // ------------------------------------------------------------------ 8: limits
