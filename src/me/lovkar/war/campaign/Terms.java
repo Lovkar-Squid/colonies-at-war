@@ -8,6 +8,7 @@ import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
+import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Standing;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -18,6 +19,7 @@ import net.neoforged.neoforge.items.IItemHandler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Peace, and alliance: both a negotiation, never a button one side presses alone.
@@ -27,6 +29,13 @@ import java.util.Locale;
  * everything the terms say at once: the gold changes warehouses, every man held on either side
  * goes home (a prisoner exchange), the truce clock starts, and the war weariness on both sides is
  * gone, because that was the point of making it.</p>
+ *
+ * <p>An alliance is offered and accepted the same way, lasts until one side gives notice, and
+ * ends by itself when the notice runs out ({@link #breakAlliance}, {@link #stay}). Every one of
+ * these writes a letter to each colony it concerns ({@link Letters}), besides the message the
+ * managers who are online see. The reasons the alliance calls give back are lang keys with their
+ * arguments ({@link #reason}); {@link #text} turns any reason - key or plain English - into a
+ * line to show.</p>
  */
 public final class Terms {
     private Terms() {
@@ -42,6 +51,42 @@ public final class Terms {
 
     private static IColony colony(final ServerLevel level, final int id) {
         return IColonyManager.getInstance().getColonyByDimension(id, level.dimension());
+    }
+
+    private static final char SEP = '\u001f';
+    private static final String KEY = "com.colonies_at_war.";
+
+    /** A reason to give back as a lang key and its arguments; {@link #text} reads it. */
+    public static String reason(final String key, final Object... args) {
+        final StringBuilder out = new StringBuilder(key);
+        for (final Object arg : args) {
+            out.append(SEP).append(arg);
+        }
+        return out.toString();
+    }
+
+    /** A reason, as a line to show: a lang key with its arguments, or plain English as it was written. */
+    public static Component text(final String reason) {
+        if (reason == null) {
+            return Component.empty();
+        }
+        if (!reason.startsWith(KEY)) {
+            return Component.literal(reason);
+        }
+        final String[] parts = reason.split(String.valueOf(SEP), -1);
+        final Object[] args = new Object[parts.length - 1];
+        System.arraycopy(parts, 1, args, 0, args.length);
+        return Component.translatable(parts[0], args);
+    }
+
+    /** Hours left until {@code until}, rounded up, at least 1. */
+    public static long hoursLeft(final ServerLevel level, final long until) {
+        return Math.max(1, (until - Standing.now(level) + WarConfig.HOUR - 1) / WarConfig.HOUR);
+    }
+
+    private static String nameOf(final ServerLevel level, final int id) {
+        final IColony c = Standing.colony(level, id);
+        return c == null ? "colony " + id : c.getName();
     }
 
     // ------------------------------------------------------------------ peace
@@ -80,33 +125,57 @@ public final class Terms {
         final String what = offer.describe(true);
         Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " offered " + (them == null ? "colony " + theirs : them.getName())
                 + " peace: " + what);
-        tell(them, mine.getName() + " offers peace: " + offer.describe(false) + ". Accept it (/war accept " + mine.getID()
+        final String told = mine.getName() + " offers peace: " + offer.describe(false) + ". Accept it (/war accept " + mine.getID()
                 + ", or the war table) or refuse it (/war refuse " + mine.getID() + ") within " + WarConfig.offerDays()
-                + (WarConfig.offerDays() == 1 ? " day." : " days."), MessageUtils.MessagePriority.IMPORTANT);
+                + (WarConfig.offerDays() == 1 ? " day." : " days.");
+        tell(them, told, MessageUtils.MessagePriority.IMPORTANT);
+        said(level, theirs, mine.getID(), told, true);
+        said(level, mine.getID(), theirs, "You offered " + nameOf(level, theirs) + " peace: " + what + ".", false);
         Campaigns.touch(mine);
         Campaigns.touch(them);
         return null;
     }
 
-    /** Why an alliance cannot be offered, or null. */
+    /**
+     * Why {@code mine} cannot offer {@code theirs} an alliance, or null. The same rule as
+     * {@link Standing#mayAlly}, one reason at a time.
+     */
     public static String cannotOfferAlliance(final IColony mine, final int theirs) {
-        if (mine == null) {
-            return "stand in a colony";
+        if (mine == null || !(mine.getWorld() instanceof ServerLevel level)) {
+            return reason("com.colonies_at_war.ally.no.colony");
         }
         if (theirs == mine.getID()) {
-            return "not with yourselves";
+            return reason("com.colonies_at_war.ally.no.self");
         }
+        final IColony them = colony(level, theirs);
+        if (them == null) {
+            return reason("com.colonies_at_war.ally.no.such", theirs);
+        }
+        final String name = them.getName();
         if (Standing.allied(mine, theirs)) {
-            return "already allied";
+            return reason("com.colonies_at_war.ally.no.already", name);
+        }
+        if (Standing.atWar(mine, theirs)) {
+            return reason("com.colonies_at_war.ally.no.war", name);
+        }
+        if (Standing.lordOf(mine) == theirs || Standing.isVassalOf(mine, theirs)) {
+            return reason("com.colonies_at_war.ally.no.vassal", name);
+        }
+        final long untrusted = Standing.untrustedUntil(mine, theirs);
+        if (untrusted > 0) {
+            return reason("com.colonies_at_war.ally.no.untrusted", name, hoursLeft(level, untrusted));
+        }
+        final long refused = Standing.refusedUntil(mine, theirs);
+        if (refused > 0) {
+            return reason("com.colonies_at_war.ally.no.cooldown", name, hoursLeft(level, refused));
         }
         if (!Standing.mayAlly(mine, theirs)) {
-            return "standing is " + Standing.between(mine, theirs) + " - an alliance needs " + WarConfig.allyThreshold()
-                    + " and no war, truce or vassalage between you";
+            return reason("com.colonies_at_war.ally.no.warm", Standing.between(mine, theirs), WarConfig.allyThreshold());
         }
         return null;
     }
 
-    /** {@code /war ally}: an alliance, put on the table. */
+    /** {@code /caravan ally offer}, {@code /war ally} and the table's Ally: an alliance, put on the table. */
     public static String offerAlliance(final ServerLevel level, final IColony mine, final int theirs) {
         final String no = cannotOfferAlliance(mine, theirs);
         if (no != null) {
@@ -114,11 +183,11 @@ public final class Terms {
         }
         final IColony them = colony(level, theirs);
         Standing.offer(mine, theirs, Standing.Offer.ALLIANCE, "", 0);
-        Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " offered " + (them == null ? "colony " + theirs : them.getName())
-                + " an alliance");
-        tell(them, mine.getName() + " offers an alliance. Accept it (/war accept " + mine.getID() + ", or the war table) or refuse it (/war refuse "
-                + mine.getID() + ") within " + WarConfig.offerDays() + (WarConfig.offerDays() == 1 ? " day." : " days."),
-                MessageUtils.MessagePriority.IMPORTANT);
+        Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " offered " + them.getName() + " an alliance");
+        final int hours = WarConfig.allyOfferHours();
+        notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.offered", MessageUtils.MessagePriority.IMPORTANT,
+                mine.getName(), hours, mine.getID());
+        Letters.write(level, mine.getID(), theirs, "com.colonies_at_war.ally.letter.offer_sent", false, them.getName(), hours);
         Campaigns.touch(mine);
         Campaigns.touch(them);
         return null;
@@ -142,13 +211,11 @@ public final class Terms {
         }
         if (!offer.isPeace()) {
             if (!Standing.ally(mine, theirs)) {
-                return "an alliance cannot be sworn now";
+                return reason("com.colonies_at_war.ally.no.sworn", them.getName());
             }
             Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " and " + them.getName() + " are allied");
-            tell(mine, mine.getName() + " and " + them.getName() + " are allied. Convoys between you carry three times the goods.",
-                    MessageUtils.MessagePriority.IMPORTANT);
-            tell(them, them.getName() + " and " + mine.getName() + " are allied. Convoys between you carry three times the goods.",
-                    MessageUtils.MessagePriority.IMPORTANT);
+            notify(level, mine, mine.getID(), theirs, "com.colonies_at_war.ally.letter.allied", MessageUtils.MessagePriority.IMPORTANT, them.getName());
+            notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.allied", MessageUtils.MessagePriority.IMPORTANT, mine.getName());
             Warfare.LOGGER.info("[war] {} and {} are allied", mine.getName(), them.getName());
             Campaigns.touch(mine);
             Campaigns.touch(them);
@@ -180,10 +247,14 @@ public final class Terms {
                 + (exchanged > 0 ? "; " + exchanged + (exchanged == 1 ? " man exchanged" : " men exchanged") : "")
                 + " - a truce for " + WarConfig.truceDays() + " days";
         Campaigns.log(level).add(level, mine.getID(), theirs, line);
-        tell(mine, "Peace with " + them.getName() + ": " + what + ". A truce holds for " + WarConfig.truceDays() + " days"
-                + (exchanged > 0 ? ", and the men held on both sides are home." : "."), MessageUtils.MessagePriority.IMPORTANT);
-        tell(them, mine.getName() + " has accepted your peace: " + offer.describe(true) + ". A truce holds for " + WarConfig.truceDays()
-                + " days" + (exchanged > 0 ? ", and the men held on both sides are home." : "."), MessageUtils.MessagePriority.IMPORTANT);
+        final String toMine = "Peace with " + them.getName() + ": " + what + ". A truce holds for " + WarConfig.truceDays() + " days"
+                + (exchanged > 0 ? ", and the men held on both sides are home." : ".");
+        final String toThem = mine.getName() + " has accepted your peace: " + offer.describe(true) + ". A truce holds for " + WarConfig.truceDays()
+                + " days" + (exchanged > 0 ? ", and the men held on both sides are home." : ".");
+        tell(mine, toMine, MessageUtils.MessagePriority.IMPORTANT);
+        tell(them, toThem, MessageUtils.MessagePriority.IMPORTANT);
+        said(level, mine.getID(), theirs, toMine, true);
+        said(level, theirs, mine.getID(), toThem, true);
         Warfare.LOGGER.info("[war] {}", line);
         Campaigns.touch(mine);
         Campaigns.touch(them);
@@ -204,29 +275,132 @@ public final class Terms {
         Standing.clearOffer(mine, theirs);
         Campaigns.log(level).add(level, mine.getID(), theirs, ours ? mine.getName() + " withdrew its offer"
                 : mine.getName() + " refused " + (them == null ? "colony " + theirs : them.getName()) + "'s offer of " + offer.describe(false));
-        tell(them, ours ? mine.getName() + " has withdrawn its offer." : mine.getName() + " has refused your offer of " + offer.describe(true) + ".",
-                MessageUtils.MessagePriority.IMPORTANT);
+        if (!offer.isPeace()) {
+            if (ours) {
+                notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.withdrawn", MessageUtils.MessagePriority.IMPORTANT, mine.getName());
+                Letters.write(level, mine.getID(), theirs, "com.colonies_at_war.ally.letter.you_withdrew", false, nameOf(level, theirs));
+            } else {
+                Standing.refused(mine, theirs);
+                notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.refused", MessageUtils.MessagePriority.IMPORTANT,
+                        mine.getName(), WarConfig.allyOfferCooldownHours());
+                Letters.write(level, mine.getID(), theirs, "com.colonies_at_war.ally.letter.you_refused", false, nameOf(level, theirs));
+            }
+        } else {
+            final String told = ours ? mine.getName() + " has withdrawn its offer." : mine.getName() + " has refused your offer of " + offer.describe(true) + ".";
+            tell(them, told, MessageUtils.MessagePriority.IMPORTANT);
+            said(level, theirs, mine.getID(), told, true);
+            said(level, mine.getID(), theirs, ours ? "You withdrew your offer to " + nameOf(level, theirs) + "."
+                    : "You refused " + nameOf(level, theirs) + "'s offer of " + offer.describe(false) + ".", false);
+        }
         Campaigns.touch(mine);
         Campaigns.touch(them);
         return null;
     }
 
-    /** {@code /war break}: out of the alliance, at the price of the standing it stood on. */
+    /**
+     * {@code /caravan ally leave}, {@code /war break} and the table's Leave: notice to leave the
+     * alliance. It holds for {@code allianceNoticeHours} more, the two still allies; then it ends by
+     * itself, at peace and at nothing ({@link #allianceEnded}). The leaver may take it back
+     * ({@link #stay}). Notice 0 ends it at once.
+     */
     public static String breakAlliance(final ServerLevel level, final IColony mine, final int theirs) {
         if (mine == null) {
-            return "stand in a colony";
+            return reason("com.colonies_at_war.ally.no.colony");
         }
-        if (!Standing.breakAlliance(mine, theirs)) {
-            return "not allied with colony " + theirs;
+        final String name = nameOf(level, theirs);
+        if (!Standing.allied(mine, theirs)) {
+            return reason("com.colonies_at_war.ally.no.not_allied", name);
+        }
+        final long running = Standing.noticeUntil(mine, theirs);
+        if (running > 0) {
+            return reason("com.colonies_at_war.ally.no.in_notice", name, hoursLeft(level, running));
+        }
+        if (!Standing.giveNotice(mine, theirs)) {
+            return reason("com.colonies_at_war.ally.no.not_allied", name);
+        }
+        if (!Standing.allied(mine, theirs)) {
+            allianceEnded(level, mine.getID(), theirs);
+            return null;
         }
         final IColony them = colony(level, theirs);
-        Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " broke its alliance with " + (them == null ? "colony " + theirs : them.getName()));
-        tell(them, mine.getName() + " has broken the alliance. Standing between you is back at nothing.", MessageUtils.MessagePriority.DANGER);
-        tell(mine, "The alliance with " + (them == null ? "colony " + theirs : them.getName()) + " is broken. Standing is back at nothing.",
-                MessageUtils.MessagePriority.IMPORTANT);
+        final long hours = hoursLeft(level, Standing.noticeUntil(mine, theirs));
+        Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " gave " + name + " notice: the alliance ends in "
+                + hours + (hours == 1 ? " hour" : " hours"));
+        notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.notice", MessageUtils.MessagePriority.DANGER, mine.getName(), hours);
+        notify(level, mine, mine.getID(), theirs, "com.colonies_at_war.ally.letter.notice_given", MessageUtils.MessagePriority.IMPORTANT,
+                name, hours, theirs);
         Campaigns.touch(mine);
         Campaigns.touch(them);
         return null;
+    }
+
+    /** {@code /caravan ally stay} and the table's Stay: the leaver takes its notice back, and the alliance holds. */
+    public static String stay(final ServerLevel level, final IColony mine, final int theirs) {
+        if (mine == null) {
+            return reason("com.colonies_at_war.ally.no.colony");
+        }
+        final String name = nameOf(level, theirs);
+        if (!Standing.allied(mine, theirs)) {
+            return reason("com.colonies_at_war.ally.no.not_allied", name);
+        }
+        if (!Standing.withdrawNotice(mine, theirs)) {
+            return reason("com.colonies_at_war.ally.no.not_leaving", name);
+        }
+        final IColony them = colony(level, theirs);
+        Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " took back its notice: the alliance with " + name + " holds");
+        notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.stays", MessageUtils.MessagePriority.IMPORTANT, mine.getName());
+        notify(level, mine, mine.getID(), theirs, "com.colonies_at_war.ally.letter.you_stay", MessageUtils.MessagePriority.IMPORTANT, name);
+        Campaigns.touch(mine);
+        Campaigns.touch(them);
+        return null;
+    }
+
+    /** The alliance between the two is over - a notice ran out, or one of 0 hours was given. Both are told. */
+    public static void allianceEnded(final ServerLevel level, final int leaver, final int other) {
+        final IColony a = Standing.colony(level, leaver);
+        final IColony b = Standing.colony(level, other);
+        final String an = nameOf(level, leaver);
+        final String bn = nameOf(level, other);
+        Campaigns.log(level).add(level, leaver, other, "the alliance between " + an + " and " + bn + " is over");
+        notify(level, a, leaver, other, "com.colonies_at_war.ally.letter.ended", MessageUtils.MessagePriority.IMPORTANT, bn);
+        notify(level, b, other, leaver, "com.colonies_at_war.ally.letter.ended", MessageUtils.MessagePriority.IMPORTANT, an);
+        Campaigns.touch(a);
+        Campaigns.touch(b);
+    }
+
+    /**
+     * An ally was betrayed (see {@code Standing.betray}): the victim is told, at once and by letter;
+     * every witness gets a letter and, if a manager is online, a message; the betrayer gets a
+     * letter saying who saw it; the war log gets one line.
+     *
+     * @param seen          every witness and the standing it lost toward the betrayer
+     * @param victimsAllies the witnesses that are the victim's allies
+     */
+    public static void betrayed(final ServerLevel level, final IColony betrayer, final int victim, final String why,
+                                final Map<Integer, Integer> seen, final List<Integer> victimsAllies) {
+        final String them = nameOf(level, victim);
+        final String reason = why == null || why.isBlank() ? "-" : why;
+        notify(level, Standing.colony(level, victim), victim, betrayer.getID(), "com.colonies_at_war.betrayal.letter.victim",
+                MessageUtils.MessagePriority.IMPORTANT, betrayer.getName(), reason, WarConfig.betrayalMemoryHours());
+        final List<String> names = new ArrayList<>();
+        for (final Map.Entry<Integer, Integer> e : seen.entrySet()) {
+            final String w = nameOf(level, e.getKey());
+            names.add(w);
+            notify(level, Standing.colony(level, e.getKey()), e.getKey(), betrayer.getID(),
+                    victimsAllies.contains(e.getKey()) ? "com.colonies_at_war.betrayal.letter.ally_of_victim" : "com.colonies_at_war.betrayal.letter.witness",
+                    MessageUtils.MessagePriority.NORMAL, betrayer.getName(), them, reason, e.getValue());
+        }
+        if (names.isEmpty()) {
+            notify(level, betrayer, betrayer.getID(), victim, "com.colonies_at_war.betrayal.letter.betrayer_unseen",
+                    MessageUtils.MessagePriority.IMPORTANT, them, reason);
+        } else {
+            notify(level, betrayer, betrayer.getID(), victim, "com.colonies_at_war.betrayal.letter.betrayer",
+                    MessageUtils.MessagePriority.IMPORTANT, them, reason, String.join(", ", names));
+        }
+        Campaigns.log(level).add(level, betrayer.getID(), victim, betrayer.getName() + " betrayed its ally " + them + " (" + reason + ")"
+                + (names.isEmpty() ? " - nobody else saw it" : " - seen by " + String.join(", ", names)));
+        Campaigns.touch(betrayer);
+        Campaigns.touch(Standing.colony(level, victim));
     }
 
     // ------------------------------------------------------------------ gold
@@ -269,13 +443,29 @@ public final class Terms {
     }
 
     private static void tell(final IColony colony, final String text, final MessageUtils.MessagePriority priority) {
+        tell(colony, Component.literal(text), priority);
+    }
+
+    private static void tell(final IColony colony, final Component text, final MessageUtils.MessagePriority priority) {
         if (colony == null) {
             return;
         }
         try {
-            MessageUtils.format(Component.literal(text)).withPriority(priority).sendTo(colony).forManagers();
+            MessageUtils.format(text).withPriority(priority).sendTo(colony).forManagers();
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[war] could not message {}: {}", colony.getName(), t.toString());
         }
+    }
+
+    /** A letter to the colony and the same words to its managers who are online. */
+    private static void notify(final ServerLevel level, final IColony colony, final int id, final int from, final String key,
+                               final MessageUtils.MessagePriority priority, final Object... args) {
+        Letters.write(level, id, from, key, priority != MessageUtils.MessagePriority.NORMAL, args);
+        tell(colony, Component.translatable(key, args), priority);
+    }
+
+    /** A letter whose words are 0.3.0's English message (a peace offer, an answer), kept as it was said. */
+    private static void said(final ServerLevel level, final int id, final int from, final String text, final boolean important) {
+        Letters.write(level, id, from, "com.colonies_at_war.letters.said", important, text);
     }
 }

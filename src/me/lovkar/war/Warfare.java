@@ -213,6 +213,13 @@ public class Warfare {
         modEventBus.addListener(Warfare::registerPayloads);
         modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(Warfare::lendVoiceLines));
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(WarCommands::register);
+        // /caravan: the same diplomacy for a colony's owner and officers, by rank rather than op
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CaravanCommands::register);
+        // alliances: a notice ends by itself even if nobody looks, and owners who were away get their letters
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.colony.Standing::onServerTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.colony.Letters::onLogin);
         // Somebody else's wall: a style pack's walls/ decoration is found where it stands, taken
         // in when its chunk loads and dropped when it is gone. See WallSurvey for why this is a
         // second door into the register and not a replacement for the first.

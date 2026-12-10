@@ -29,6 +29,12 @@ import java.util.List;
  * goods. Their signatures use only JDK, Minecraft and MineColonies types, so the thief can look
  * them up by name and parameter types without seeing a class of ours. None of them changes
  * standing: the thief calls {@link #offend} himself when his man was caught or seen.</p>
+ *
+ * <p>0.4.0 makes alliances something players do: offered and accepted by hand, left with notice,
+ * and betrayed. {@link #allied} says whether two colonies are allies (a notice running or not),
+ * and {@link #offend} on an allied pair is now a betrayal by the colony that acted - which is why
+ * the acting colony always comes first. The ten methods of 0.3.0 keep their names, parameter types,
+ * return types and row shapes.</p>
  */
 public final class WarBridge {
     private WarBridge() {
@@ -79,9 +85,25 @@ public final class WarBridge {
      * <p>This is the only way standing ever falls, and the thief calls it only when his man was
      * <b>caught or seen</b>. A clean job never reaches this method, which is Lovkar's first rule
      * expressed as a call that does not happen.</p>
+     *
+     * <p>{@code mine} is always the colony that acted and {@code theirs} the one wronged. Since
+     * 0.4.0, if the two are <b>allied</b> - with a notice running or not - and {@code amount} is
+     * above 0, this is a betrayal by {@code mine}: the alliance ends at once, the pair is tense at
+     * the war threshold so the victim may declare, the victim will not take an alliance offer
+     * from {@code mine} for a while, and every colony that saw it (the allies of either side, and
+     * every colony within {@code betrayalSightBlocks} of either centre) thinks less of
+     * {@code mine}. The amount itself does not matter then; the betrayal does.</p>
      */
     public static void offend(final IColony mine, final int theirs, final int amount, final String why) {
         Standing.offend(mine, theirs, amount, why);
+    }
+
+    /**
+     * True while the two colonies are allies - including while one of them has given notice to
+     * leave: until the notice runs out they are still allies, and wronging one is a betrayal.
+     */
+    public static boolean allied(final IColony mine, final int theirs) {
+        return mine != null && Standing.allied(mine, theirs);
     }
 
     /** Openly at war. Robbing them costs nothing further, because there is nothing left to spend. */

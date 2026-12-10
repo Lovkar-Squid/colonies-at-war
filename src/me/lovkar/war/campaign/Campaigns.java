@@ -1744,7 +1744,11 @@ public class Campaigns extends SavedData {
                     line.append("; breached the wall (").append(broke).append(" blocks)");
                 }
             }
-            Standing.offend(them, c.attacker, 10, "sacked");
+            // the attacker did it: since 0.4.0 the first colony given to offend is the one who acted
+            // (the pair is at war here, so this is never a betrayal; a vanished attacker has no standing)
+            if (mine != null) {
+                Standing.offend(mine, them.getID(), 10, "sacked");
+            }
             if (conquer && mine != null) {
                 line.append("; ").append(them.getName()).append(" is now ").append(mine.getName()).append("'s vassal");
                 subjugate(level, mine, them, now);
