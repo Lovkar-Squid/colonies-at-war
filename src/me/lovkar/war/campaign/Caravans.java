@@ -449,6 +449,128 @@ public final class Caravans extends SavedData {
         data.setDirty();
     }
 
+    /**
+     * Why a load the {@link Market} keeps could not set out from this post to colony {@code to} now,
+     * or null when it could: caravans on, a colony there in this dimension and not at war with us,
+     * a built post, a carter hired and one free. The alliance is the Market's business, not this.
+     */
+    public static String cannotDispatch(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to) {
+        if (!WarConfig.caravans()) {
+            return Terms.reason("com.colonies_at_war.caravan.no.off");
+        }
+        if (mine == null) {
+            return Terms.reason("com.colonies_at_war.caravan.stand_in_colony");
+        }
+        final IColony them = Standing.colony(level, to);
+        if (them == null) {
+            return Terms.reason("com.colonies_at_war.caravan.no.such", to);
+        }
+        if (!them.getDimension().equals(mine.getDimension())) {
+            return Terms.reason("com.colonies_at_war.caravan.no.dimension", them.getName());
+        }
+        if (Standing.atWar(mine, to)) {
+            return Terms.reason("com.colonies_at_war.caravan.no.war", them.getName());
+        }
+        if (post == null || post.getBuildingLevel() <= 0) {
+            return Terms.reason("com.colonies_at_war.caravan.no.post");
+        }
+        if (carters(post).isEmpty()) {
+            return Terms.reason("com.colonies_at_war.caravan.no.carter");
+        }
+        if (freeCarters(level, mine, post).isEmpty()) {
+            return Terms.reason("com.colonies_at_war.caravan.no.carter_busy");
+        }
+        return null;
+    }
+
+    /**
+     * A trade half, an ask or a builder's help sets out by itself: these goods, already out of the
+     * post, with the first free carter and no escort - nobody was asked for guards, and the War Room
+     * is not stripped behind its owner's back. From here it is a caravan like any other: the carter
+     * loads it and walks it out, and the clock does the rest. On a refusal the goods are untouched
+     * and the caller keeps them.
+     */
+    public static Sent dispatch(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
+                                final List<ItemStack> goods, final String purpose, final long ref) {
+        final String no = cannotDispatch(level, mine, post, to);
+        if (no != null) {
+            return new Sent(null, no);
+        }
+        if (goods == null || goods.isEmpty()) {
+            return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.loaded", nameOf(level, to)));
+        }
+        final IColony them = Standing.colony(level, to);
+        final Caravans data = of(level);
+        final ICitizenData carter = freeCarters(level, mine, post).get(0);
+        final List<ItemStack> load = new ArrayList<>();
+        for (final ItemStack stack : goods) {
+            load.addAll(split(stack));
+        }
+        final Trip t = new Trip();
+        t.id = data.next++;
+        t.from = mine.getID();
+        t.to = to;
+        t.dim = dimOf(level);
+        t.post = post.getPosition().asLong();
+        final BlockPos dest = destinationOf(them);
+        t.dest = dest.asLong();
+        t.carter = carter.getId();
+        t.guards = new int[0];
+        t.goods = load;
+        t.setOutWith = Plunder.count(load);
+        t.purpose = purpose == null ? SEND : purpose;
+        t.ref = ref;
+        t.sent = now(level.getServer());
+        t.travel = tripTicks(flat(post.getPosition(), dest), post.getBuildingLevel(), roads(mine));
+        t.asked = 0;
+        t.fromName = mine.getName();
+        t.toName = them.getName();
+        t.phase = LEAVING;
+        data.trips.add(t);
+        data.setDirty();
+        post.markDirty();
+        Warfare.LOGGER.info("[caravan] {} sends a caravan to {} by itself ({} #{}): {}, carter {}, {} ticks each way",
+                t.fromName, t.toName, t.purpose, ref, Plunder.describe(load), carter.getName(), t.travel);
+        return new Sent(t, null);
+    }
+
+    /**
+     * Goods that go back where they came from: into the colony's post if it is loaded and has room,
+     * else onto its porch. True when none had to wait on the porch.
+     */
+    static boolean backToPost(final ServerLevel level, final IColony colony, final int id, final List<ItemStack> goods) {
+        if (goods == null || goods.isEmpty()) {
+            return true;
+        }
+        final Caravans data = of(level);
+        final BuildingCaravanPost post = colony == null ? null : BuildingCaravanPost.of(colony);
+        boolean all = true;
+        for (final ItemStack stack : goods) {
+            ItemStack rest = stack.copy();
+            try {
+                if (post != null && post.getBuildingLevel() > 0 && WorldUtil.isBlockLoaded(level, post.getPosition())) {
+                    rest = InventoryUtils.addItemStackToProviderWithResult(post, rest);
+                }
+            } catch (final Throwable ignored) {
+                // the porch, then
+            }
+            if (!rest.isEmpty()) {
+                data.addToPorch(porchKey(id, dimOf(level)), rest);
+                all = false;
+            }
+        }
+        data.setDirty();
+        if (colony != null) {
+            touch(colony);
+        }
+        return all;
+    }
+
+    /** Into the colony's warehouse, else its post, else its porch: see {@link #deliver}. */
+    static int store(final ServerLevel level, final IColony colony, final int id, final List<ItemStack> goods) {
+        return of(level).deliver(level, colony, id, goods);
+    }
+
     /** The carter has walked the caravan out: it may leave on the clock's next look. */
     public static void markReady(final long tripId) {
         READY.add(tripId);
@@ -623,11 +745,16 @@ public final class Caravans extends SavedData {
                         + " and turned back with the goods");
             }
             Warfare.LOGGER.info("[caravan] {}'s caravan to {} turned back ({})", t.fromName, t.toName, war ? "at war" : "no colony");
+            if (level != null && !SEND.equals(t.purpose)) {
+                Market.turnedBack(level, t);
+            }
             return;
         }
         final List<ItemStack> goods = t.goods;
         final String what = Plunder.describe(goods);
-        final int where = deliver(level, them, t.to, goods);
+        // a gift goes to the stores; a trade half, an ask or a builder's help is the Market's to place and to write about
+        final boolean gift = SEND.equals(t.purpose);
+        final int where = gift ? deliver(level, them, t.to, goods) : Market.deliver(level, them, t, goods);
         t.goods = new ArrayList<>();
         final boolean arrived = !goods.isEmpty();
         if (arrived) {
@@ -643,7 +770,7 @@ public final class Caravans extends SavedData {
             case 1 -> "com.colonies_at_war.caravan.letter.arrived.post";
             default -> "com.colonies_at_war.caravan.letter.arrived.warehouse";
         };
-        if (arrived) {
+        if (arrived && gift) {
             notify(level, them, t.to, t.from, place, true, t.fromName, what);
             notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.delivered", false, t.toName, what);
         }
@@ -655,7 +782,7 @@ public final class Caravans extends SavedData {
                 + (t.robbed > 0 ? " - robbed on the road of " + t.robbed + " of " + t.setOutWith + " items" : ""));
         touch(them);
         Warfare.LOGGER.info("[caravan] {}'s caravan reached {} with {} ({})", t.fromName, t.toName, what,
-                where == 2 ? "on the porch" : where == 1 ? "into the post" : "into the warehouse");
+                where == 3 ? "to the builder" : where == 2 ? "on the porch" : where == 1 ? "into the post" : "into the warehouse");
     }
 
     private void home(final MinecraftServer server, final Trip t) {
