@@ -169,14 +169,15 @@ def to_docs(only=None):
         if only and key not in only:
             continue
         cell = getattr(mod, "RENDER_CELL", 12)
+        tail = getattr(mod, "RENDER_SUFFIX", "")      # a building whose textured renders own the plain names
         face = turned if getattr(mod, "RENDER_SPIN", False) else (lambda x: x)
         for level in getattr(mod, "RENDER_LEVELS", (1, 5)):
             st = mod.build(level)
-            path = os.path.join(out_dir, f"{key}-level{level}.png")
+            path = os.path.join(out_dir, f"{key}-level{level}{tail}.png")
             render(face(st), path, cell=cell)
             made.append(path)
             cut = mod.ROOM_TOP[level] if isinstance(getattr(mod, "ROOM_TOP", None), dict) else mod.ROOM_TOP
-            inside = os.path.join(out_dir, f"{key}-level{level}-cutaway.png")
+            inside = os.path.join(out_dir, f"{key}-level{level}{tail}-cutaway.png")
             render(face(slice_y(st, hi=cut)), inside, cell=cell)
             made.append(inside)
     if only is None or "wallsegment" in (only or ()):

@@ -1,24 +1,29 @@
-"""The Caravan Post - candidate B: a caravanserai-style trading post. Levels 1 to 5.
+"""The Caravan Post - the trading post (design B, picked by the owner, copper caps on the bird towers).
 
-x east, z south, front is SOUTH (+z): the hall's big doors open onto the yard, the road runs out at
-the south edge. y = 0 is the ground course; a citizen stands at y = 1.
+x east, z south. The hall's counter faces SOUTH (+z) into the yard and the road runs out through the
+south edge. y = 0 is the ground course; a citizen stands at y = 1. Box (-12,0,-12)..(12,22,12), hut
+block at (-2,1,-4), the same at every level.
 
-THE PICTURE. A long timber-framed warehouse hall on a stone plinth (the north range) with three
-loading bays, a dark tiled roof and a striped awning over the clerk's counter. On its east end a
-slender DOVECOTE tower, on its west end (from level 4) the taller EAGLE MEWS with a falconer's
-platform. In front a cobbled yard: a carriage house on the west holding the covered wagons, a row of
-market stalls under striped wool awnings and a stable range on the east, a weighing crane, crates,
-barrels, hay. At level 5 the road out passes under a gatehouse arch and the yard is walled.
+THE PICTURE. A timber-framed warehouse hall on a stone plinth (the north range, deepslate roof) with
+a striped awning over the clerk's counter. On its east end the DOVECOTE tower, on its west end (from
+level 4) the taller EAGLE MEWS with a falconer's platform; both carry copper caps and the colony
+windsock. In front a cobbled yard: covered wagons parked on the east side, market stalls under striped
+wool awnings and a stable range on the west, a weighing crane, crates, barrels, hay. The road leaves
+through the south edge, framed by posts and a lantern lintel; at level 5 the yard is walled and the
+road passes under a steep-gabled gatehouse with a balcony.
 
 THE LEVELS.
-  1  waystation: rough hall (cobble + planks + timber roof), one open bay, one covered wagon in its
-     shed, one market stall, hitching rail, signpost, small dovecote with two perches.
-  2  dressed stone, plaster, tiled roof; clerk's awning; hoist crane; second stall; tack room and
-     the first stable stall; eagle perch post.
-  3  left loading bay opens; second wagon bay + wagon; tall dovecote with nest holes; third and
-     fourth stable stalls grow in; well-lit yard.
-  4  eagle mews tower with falconer's platform; third stall; paved yard; more stalls in the stable.
-  5  right bay + handcart; gatehouse arch over the road; walled yard; banners; full stable.
+  1  waystation: hall, one market stall, one covered wagon, hitching rail and trough, a framed gate,
+     a small dovecote loft with one perch, an oak tree where the stable will grow.
+  2  second stall, the first stable stall, hoist crane and gablet, a falconer's stand where the mews
+     will rise (second perch), brick inlay in the yard.
+  3  second wagon, the tall dovecote with nest holes on all four faces and a louvre cupola, a well,
+     second stable stall, gravel yard.
+  4  the eagle mews tower with its falconer's platform and perch arm, third stall, brick-paved yard.
+  5  gatehouse over the road, stone yard wall with fire baskets, handcart bay, full stable.
+
+Racks (minecolonies:blockminecoloniesrack) 2/3/4/6/8; tags loading, stable, road, perch and the
+name tag are listed per level by `python tools/caravanpost.py`, checked by tools/check_post.py.
 """
 from voxel import Structure
 
@@ -33,10 +38,16 @@ PIGEONS = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3}
 EAGLES = {1: 0, 2: 1, 3: 1, 4: 1, 5: 2}
 RACKS = {1: 2, 2: 3, 3: 4, 4: 6, 5: 8}
 
-TOWER_CAP = __import__("os").environ.get("CARAVANPOST_CAPS", "copper")   # the two bird-tower caps; "slate" gives the all-deepslate variant
 HALL = (-6, -11, 6, -5)          # outer walls x0, z0, x1, z1
 ROAD = (0, 1, 12)
 STABLE_CELL = (10, 1, 1)
+
+# tools/isorender.py --docs caravanpost: the flat set. The textured Blender renders own the plain
+# docs/renders/caravanpost-level<N>.png names, so the flat ones carry a suffix.
+RENDER_LEVELS = (1, 5)
+RENDER_CELL = 9
+RENDER_SUFFIX = "-flat"
+ROOM_TOP = {1: 4, 2: 4, 3: 4, 4: 4, 5: 4}      # the cutaway keeps the courses up to the hall's eaves
 
 P = {
     "stone": "minecraft:stone_bricks", "stone2": "minecraft:mossy_stone_bricks", "stone3": "minecraft:cracked_stone_bricks",
@@ -132,7 +143,8 @@ def roof_solid(s, x, y, z, rough):
 
 
 def cap_rough():
-    return "copper" if TOWER_CAP == "copper" else False
+    """The two bird-tower caps are copper (the owner's pick); every other roof is deepslate."""
+    return "copper"
 
 
 def ry_of(c, b0, b1, base):
@@ -628,7 +640,7 @@ def cupola(s, x, y, z):
     s.set(x, y, z, lg("stripped_dark_oak_log", "y"))
     for (dx, dz, f) in ((-1, 0, "west"), (1, 0, "east"), (0, -1, "north"), (0, 1, "south")):
         s.set(x + dx, y, z + dz, trap("dark_oak", f))
-    s.set(x, y + 1, z, sl("minecraft:oxidized_cut_copper_slab" if TOWER_CAP == "copper" else "minecraft:deepslate_tile_slab", "bottom"))
+    s.set(x, y + 1, z, sl("minecraft:oxidized_cut_copper_slab", "bottom"))
 
 
 def dovecote(s, level):
@@ -670,38 +682,28 @@ def dovecote(s, level):
         for z in range(lz0, lz1 + 1):
             if x in (lx0, lx1) or z in (lz0, lz1):
                 s.set(x, r0 + 3, z, lg("dark_oak_log", "x" if z in (lz0, lz1) else "z"))
-    # nest holes: real voids in a staggered checker on the south and east faces, slab ledges below
-    def hole(x, y, z, dx, dz):
-        s.set(x, y, z, None)
-        for yy in range(r0, y + 1):                                  # the dark back of the niche, standing on the floor
-            s.set(x - dx, yy, z - dz, "minecraft:blackstone")
-        s.set(x + dx, y - 1, z + dz, sl("minecraft:stone_brick_slab", "top"))
-        if rnd(x + z, y, 3, 5) == 0:
-            s.set(x + dx, y, z + dz, candle("white", 1, lit=False))
+    # nest holes: dark mouths in a staggered checker on all four faces, so the tower says "pigeons" from
+    # every side. A mouth is a flush blackstone block (a void would show the pale plaster beside it from
+    # any oblique angle); a stone-brick slab ledge sits below it outside, where there is room: on the
+    # south, east and (where the hall's roof leaves a gap) west faces. The north face is the box edge.
+    def mouth(x, y, z, dx, dz, ledge=True):
+        s.set(x, y, z, "minecraft:blackstone")
+        if ledge and s.get(x + dx, y - 1, z + dz) is None:
+            s.set(x + dx, y - 1, z + dz, sl("minecraft:stone_brick_slab", "top"))
+            if rnd(x + z, y, 3, 5) == 0 and s.get(x + dx, y, z + dz) is None:   # a pigeon on the ledge
+                s.set(x + dx, y, z + dz, candle("white", 1, lit=False))
     for i, x in enumerate(range(lx0 + 1, lx1)):
         for r in range(3):
             if (i + r) % 2 == 0:
-                hole(x, r0 + r, lz1, 0, 1)
+                mouth(x, r0 + r, lz1, 0, 1)                 # south
+                if not small:
+                    mouth(x, r0 + r, lz0, 0, -1, ledge=False)   # north
     for i, z in enumerate(range(lz0 + 1, lz1)):
         for r in range(3):
             if (i + r) % 2 == 0:
-                hole(lx1, r0 + r, z, 1, 0)
-    if not small:
-        # the back faces get the same checker of niches. North is the box edge, so a niche there
-        # has a stone-brick sill inside the opening instead of a ledge outside it; west has a ledge
-        # wherever the hall's roof leaves room for one and a flush dark mouth (the perches sit behind it).
-        for i, x in enumerate(range(lx0 + 1, lx1)):
-            for r in range(3):
-                if (i + r) % 2 == 0:
-                    s.set(x, r0 + r, lz0, sl("minecraft:stone_brick_slab", "bottom"))
-                    s.set(x, r0 + r, lz0 + 1, "minecraft:blackstone")
-        for i, z in enumerate(range(lz0 + 1, lz1)):
-            for r in range(3):
-                if (i + r) % 2 == 0:
-                    y = r0 + r
-                    s.set(lx0, y, z, "minecraft:blackstone")      # flush dark mouth: the perches sit just behind this wall
-                    if s.get(lx0 - 1, y - 1, z) is None:
-                        s.set(lx0 - 1, y - 1, z, sl("minecraft:stone_brick_slab", "top"))
+                mouth(lx1, r0 + r, z, 1, 0)                 # east
+                if not small:
+                    mouth(lx0, r0 + r, z, -1, 0)            # west
     top = hip_pyramid(s, lx0, lz0, lx1, lz1, r0 + 4, cap)
     if small:
         fx, fz = 8, -10
@@ -800,7 +802,7 @@ def mews(s, level):
 
 
 def tack_stable(s, level):
-    """The stable range along the east edge: tack room first, then stalls; grows south."""
+    """The stable range along the edge, drawn on the east and mirrored to the west by build(): tack room first, then stalls; grows south."""
     rough = False
     xa, xb = 8, 12
     nst = {1: 0, 2: 1, 3: 2, 4: 3, 5: 4}[level]
@@ -812,8 +814,6 @@ def tack_stable(s, level):
             s.set(9, 2, z, fence("dark_oak")) if z in (0, 3) else None
         s.set(9, 2, 1, None)
         s.set(10, 1, 0, fence("dark_oak"))
-        for z in (0, 1, 2, 3):
-            pass
         # rail
         for z in range(0, 4):
             s.set(9, 3, z, None)
@@ -1048,8 +1048,6 @@ def handcart(s, level):
     for x in (3, 4, 5):
         for z in (-3, -2):
             s.set(x, 2, z, P["spruce"])
-    for xz in ((3, -3), (5, -3)):
-        pass
     for z in (-3, -2):
         s.set(2, 2, z, trap("spruce", "west", "bottom", True)); s.set(6, 2, z, trap("spruce", "east", "bottom", True))
     s.set(3, 1, -3, lg("dark_oak_log", "z")); s.set(5, 1, -3, lg("dark_oak_log", "z"))
@@ -1161,14 +1159,11 @@ def gatehouse(s):
         for y in (6, 7, 8, 9):
             s.set(x, y, z1, lg("dark_oak_log", "y"))
             s.set(x, y, z0, lg("dark_oak_log", "y"))
-    for x in (-2, 2):                                      # balcony posts
-        for y in (6, 7, 8, 9):
-            s.set(x, y, z1, lg("dark_oak_log", "y"))
-    for x in range(-4, 5):                                 # tie beam above the balcony
-        s.set(x, 9, z1, lg("dark_oak_log", "x"))
-    for x in (-3, -1, 0, 1, 3):                            # balcony rail
+    for x in range(-3, 4):                                 # a plaster band above the balcony, between the corner posts
+        s.set(x, 9, z1, P["plaster"])
+    for x in range(-3, 4):                                 # balcony rail across the whole opening
         s.set(x, 6, z1, fence("dark_oak"))
-    for x in (-3, 3):                                      # red-over-white hangings beside the balcony
+    for x in (-3, 3):                                      # red-over-white hangings either side of the balcony
         s.set(x, 7, z1, wool("red")); s.set(x, 8, z1, wool("white"))
     for x in (-1, 1):
         s.set(x, 8, z1, lamp(hanging=True))
@@ -1182,19 +1177,19 @@ def gatehouse(s):
     gable_roof(s, "z", z0 - 1, z1, -5, 5, 10, False)
     gable_end(s, "z", z0, -5, 5, 10, P["plaster"])
     gable_end(s, "z", z1, -5, 5, 10, P["plaster"])
-    for x in range(-4, 5):                                 # the road-side gable face: tie beam, king post, windows
-        s.set(x, 10, z1, lg("dark_oak_log", "x"))
-    for y in (11, 12, 13):
-        s.set(0, y, z1, lg("dark_oak_log", "y"))
-    for x in (-2, 2):
-        s.set(x, 11, z1, pane()); s.set(x, 12, z1, pane())
-        s.set(x - 1 if x < 0 else x + 1, 11, z1, trap("dark_oak", "south"))      # open shutters
-    s.set(-1, 11, z1, st("minecraft:dark_oak_stairs", "east", "bottom"))          # braces to the king post
-    s.set(1, 11, z1, st("minecraft:dark_oak_stairs", "west", "bottom"))
-    for x in (-1, 1):
-        s.set(x, 12, z1, pane())
-    for x in (-3, 3):
-        s.set(x, 11, z1, trap("dark_oak", "south"))
+    for zz, out in ((z1, "south"), (z0, "north")):         # both gable faces: tie beam, king post, braces, shuttered windows
+        for x in range(-4, 5):
+            s.set(x, 10, zz, lg("dark_oak_log", "x"))
+        for y in (11, 12, 13):
+            s.set(0, y, zz, lg("dark_oak_log", "y"))
+        for x in (-2, 2):
+            s.set(x, 11, zz, pane()); s.set(x, 12, zz, pane())
+        for x in (-3, 3):
+            s.set(x, 11, zz, trap("dark_oak", out))                                   # open shutters
+        s.set(-1, 11, zz, st("minecraft:dark_oak_stairs", "east", "bottom"))          # braces to the king post
+        s.set(1, 11, zz, st("minecraft:dark_oak_stairs", "west", "bottom"))
+        for x in (-1, 1):
+            s.set(x, 12, zz, pane())
     # windsock on the ridge, at the front
     for y in range(16, 19):
         s.set(0, y, z1 - 1, fence("dark_oak"))
@@ -1333,11 +1328,6 @@ def autoconnect(s):
         out[(x, y, z)] = name + "[" + ",".join(f"{a}={v}" for a, v in props.items()) + "]"
     for p, b in out.items():
         s.blocks[p] = b
-
-
-def tags_for(level):
-    s = build(level)
-    return s
 
 
 if __name__ == "__main__":
