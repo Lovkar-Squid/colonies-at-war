@@ -579,6 +579,101 @@ mending nothing; everyone home; a caravan arriving at an unloaded Millbrook wait
 until it is loaded; one leaving an unloaded Oakford on paper; the refusals; the llama's tag; the
 packet's rights and rate; the four researches.
 
+## The Market — trades, asks and builder help (0.4.0)
+
+What allies do for each other with their posts. One more SavedData, `Market`
+(`colonies_at_war_market` in the overworld's storage), keeps every trade and ask; the bay and the
+caravans do the carrying. Ids count up from 1 and are shared by trades and asks, so
+`/caravan asks accept 7` means one thing.
+
+**Allies only.** `Market.cannotDeal(level, mine, theirs)` is the gate for all three: caravans on,
+a colony that exists, not itself, the same dimension, allied, and no notice running either way.
+Gifts from the bay keep `Caravans.cannotReach` and are not touched by any of this.
+
+**A trade** is two loads that cross. `offerTrade(a, b, giveKind, give, wantKind, want)` - counts
+1..4096, `give` must fit one of A's caravans and `want` one of B's, at most `tradesPerPair` (3)
+open between the pair. An offer stands `tradeHours` (48). `acceptTrade` puts a line in each bay
+(purpose `trade`, ref the trade's id): A's for `give` to B, B's for `want` to A. The line is
+gathered like any manifest line, but asks no stack room of the gifts. On the bay's tick
+(`Market.bayTick`, called from `CaravanBayModule.onColonyTick`) a trade line that is complete is
+**packed**: its goods are extracted from the post into the trade (`stagedA`/`stagedB`, split into
+stacks of at most 64) and the line is torn up. When both halves are packed, the Market's
+one-second clock sends each half as soon as its post may dispatch (`Caravans.dispatch`, purpose
+`trade`, no escort, no button). From then on neither side can call it off. Before that either side
+may (`cancelTrade`), and `tradeHours` after the accept the slow pass lets it run out; packed goods
+go back to their own post, then its porch (`Caravans.store`), and both sides get a letter. A pair
+at war with both halves packed has both halves sent home. A half that lands - in the warehouse,
+post or porch, as any caravan - sets a bit of `landed`; at 3 the trade is `done`.
+
+**An ask** is one-sided. `ask(a, b, kind, count)`, at most `asksOpen` (5) asks and calls for help
+open per asking colony. If B takes it on (`acceptAsk`), B's bay gets an `ask` line to A, and the
+bay tick sends it by itself, with no escort, as soon as it is all in the post and a carter is free -
+so an ally who accepted and logged off still delivers. It runs out `askHours` (48) after asking if
+nobody takes it on, and again `askHours` after it was taken on if it has not left.
+
+**Builder help** is an ask a builder made. `BuilderRequests.open(colony)` lists, for every
+`AbstractBuildingStructureBuilder` of the colony, its open requests whose requestable is a
+MineColonies `Stack` (others are not offered), with the item, the count, the builder's position,
+the token's id and the builder's name. `postHelp` makes an ask with `to = 0` that every ally not
+under notice sees, and writes each a letter; posting the same token twice is refused. The first
+ally to accept takes it (the others are refused with "taken by Millbrook" and their Deals page says
+so); a helper who gives up opens it to the others again. On arrival `BuilderRequests.fill` finds the
+request again by token among the builder's open requests. **Still open:** the goods go into the
+builder's hut (`InventoryUtils.addItemStackToProvider`, as much as fits) and the request is
+overruled with what went in (`IRequestManager.overruleRequest`, what a player's "fulfil" does);
+the builder takes them from his own hut. `marketgate` shows the request `COMPLETED` and 20 planks
+in the hut, so this is the path that ships; the plan's warehouse fallback was not built. **Gone**
+(filled, cancelled, hut unloaded or gone): everything goes to the warehouse, post or porch, and the
+letter says where. A call still open whose request has gone is withdrawn by the slow pass, with a
+letter.
+
+**Calling off.** Every 600 ticks the slow pass looks at every dealing not yet on the road: a pair
+no longer allied, or under notice, has everything between it called off, with the goods sent home
+and letters both ways; trips already on the road finish. Run-out clocks are read here too.
+Finished dealings are forgotten a day after they closed. A colony that is gone ends its dealings.
+
+**The Allies tab** (`AlliesModule`, nothing kept): every colony in the dimension, the 64 nearest,
+each as four lines - name; state word, standing and distance; what is pending (a notice and when
+it ends and who gave it, an offer either way with its hours, a betrayal remembered either way,
+otherwise why an alliance cannot be offered); and the road both ways with the open dealings. Up to
+two buttons a row: Offer (greyed when `Terms.cannotOfferAlliance` says no, the reason then on the
+third line), Accept and Refuse, Withdraw, Leave, Stay. Then a page of the last ten letters, newest
+first, unread ones marked for the player looking, and Mark read. The module looks once a second
+whether its colony's letters, trips or market changed, and sends the window again if so.
+
+**The Market tab** (`MarketModule`): three pages. *Builders* - every waiting stack request, with the
+builder's name and Ask allies, or "asked - taken by Millbrook" once posted. *Deals* - every trade,
+ask and call for help the colony is in, the ones waiting for its answer first, each with its state
+in words and Accept, Refuse, Cancel or Give up. *Propose* - pick an ally, choose Trade or Ask,
+pick items from the shelf or by search (Give and Want buttons on each), set counts, and Propose;
+the line beside it says why it would be refused before you press.
+
+**Commands.** `/caravan trade offer <colony> <give> <count> <want> <count>`, `/caravan trade
+accept|cancel <id>`, `/caravan ask <colony> <item> <count>`, `/caravan asks [accept|cancel <id>]`,
+`/caravan help list|post <n>|accept <id>|cancel <id>`, and for the Allies tab `/caravan ally
+offer|accept|refuse|leave|stay <colony>` and `/caravan letters`. All of them go through
+`CaravanActionMessage.actFor`, the code the buttons reach; the packet adds the hut check, the rank
+check (owner or officer to act, the right to open huts for Mark read) and the rate limit.
+
+**Saved.** `next`; `trades` (`id, a, b, giveKind, give, wantKind, want, state, until, stagedA,
+stagedB, packedA, packedB, landed, closed, aName, bName`); `asks` (`id, from, to, kind, item,
+count, builder, token, state, by, until, closed, fromName, toName, byName, who`). Every key is
+optional; a world without the file reads as no dealings.
+
+Proven in `marketgate`: Oakford (a level-3 post with two carters, a builder with a builder, a
+warehouse), Millbrook (a level-2 post with one carter, a warehouse) and Farrow (no post), allied
+to Oakford, and Ashgrove, nobody's ally. 32 iron for 32 bread offered and accepted by command, each
+half packed when complete with no caravan until both are, then two caravans, nothing left held,
+no calling off, both arriving and the trade done; a trade called off and one run out with the
+packed iron back in the post, and an offer run out; Ashgrove refused both ways with the reason; an
+ask taken on and delivered by itself; a builder's request for 20 planks listed, posted by
+Oakford's officer with `/caravan help post 1`, refused a second time, taken by Millbrook, refused
+to Farrow and shown to it as taken, and delivered into the builder's hut with the request
+completed; a call whose request was cancelled on the road ending in the warehouse with the letter
+saying so; the fourth trade, the sixth ask, too many items and too big a load refused; saved and
+read back with 70 packed iron in two stacks; the packet's rights; a notice, then a betrayal, each
+calling off the open trade and ask with the iron back home.
+
 ## Captains — one man at the head of every raid (0.3.0)
 
 `campaign/Captains`. Every `IColonyRaidEvent` with men in the world gets one captain: the warband,
