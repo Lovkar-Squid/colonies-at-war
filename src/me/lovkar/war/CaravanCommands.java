@@ -2,20 +2,32 @@ package me.lovkar.war;
 
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
+import com.minecolonies.api.colony.ICitizenData;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import me.lovkar.war.campaign.Caravans;
+import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.BuildingCaravanPost;
+import me.lovkar.war.colony.CaravanBayModule;
 import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Rights;
 import me.lovkar.war.colony.Standing;
+import me.lovkar.war.network.CaravanActionMessage;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * {@code /caravan} - what a colony's owner and officers do with their neighbours, without being
@@ -26,6 +38,10 @@ import java.util.List;
  * an officer of "their colony": the one they stand in, or else the only one in this dimension they
  * manage. An operator may act for the colony they stand in. Every War Table button has its twin
  * here or under {@code /war}, so everything the window does can be done, and tested, by typing.</p>
+ *
+ * <p>The Caravan Post's bay is here too: {@code status}, {@code load}, {@code unload},
+ * {@code clear}, {@code send} and {@code trips}. The four that change something go through
+ * {@link CaravanActionMessage#act}, the very code the bay's buttons reach.</p>
  */
 public final class CaravanCommands {
     private CaravanCommands() {
@@ -51,7 +67,39 @@ public final class CaravanCommands {
                                 .then(Commands.argument("colony", IntegerArgumentType.integer())
                                         .executes(ctx -> ally(ctx.getSource(), "stay", IntegerArgumentType.getInteger(ctx, "colony")))))
                         .then(Commands.literal("list").executes(ctx -> list(ctx.getSource()))))
-                .then(Commands.literal("letters").executes(ctx -> letters(ctx.getSource()))));
+                .then(Commands.literal("letters").executes(ctx -> letters(ctx.getSource())))
+                .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
+                .then(Commands.literal("trips").executes(ctx -> trips(ctx.getSource())))
+                .then(Commands.literal("load")
+                        .then(Commands.argument("colony", IntegerArgumentType.integer())
+                                .then(Commands.argument("item", ItemArgument.item(event.getBuildContext()))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 4096))
+                                                .executes(ctx -> bay(ctx, CaravanActionMessage.LOAD))))))
+                .then(Commands.literal("unload")
+                        .then(Commands.argument("colony", IntegerArgumentType.integer())
+                                .then(Commands.argument("item", ItemArgument.item(event.getBuildContext()))
+                                        .executes(ctx -> bay(ctx, CaravanActionMessage.UNLOAD))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 4096))
+                                                .executes(ctx -> bay(ctx, CaravanActionMessage.UNLOAD))))))
+                .then(Commands.literal("clear")
+                        .then(Commands.argument("colony", IntegerArgumentType.integer())
+                                .executes(ctx -> bay(ctx, CaravanActionMessage.CLEAR))))
+                .then(Commands.literal("send")
+                        .then(sendTail(Commands.argument("colony", IntegerArgumentType.integer())
+                                .executes(ctx -> send(ctx, -1, Caravans.BY_CARAVAN))
+                                .then(sendTail(Commands.argument("guards", IntegerArgumentType.integer(0, 64))
+                                        .executes(ctx -> send(ctx, IntegerArgumentType.getInteger(ctx, "guards"), Caravans.BY_CARAVAN))))))));
+    }
+
+    /** {@code caravan} or {@code bird} after the colony or the guards: how it goes. */
+    private static RequiredArgumentBuilder<CommandSourceStack, Integer> sendTail(
+            final RequiredArgumentBuilder<CommandSourceStack, Integer> node) {
+        final boolean afterGuards = "guards".equals(node.getName());
+        return node
+                .then(Commands.literal("caravan").executes(ctx -> send(ctx,
+                        afterGuards ? IntegerArgumentType.getInteger(ctx, "guards") : -1, Caravans.BY_CARAVAN)))
+                .then(Commands.literal("bird").executes(ctx -> send(ctx,
+                        afterGuards ? IntegerArgumentType.getInteger(ctx, "guards") : -1, Caravans.BY_BIRD)));
     }
 
     /** The player who typed it, or null (the console, a command block) with the reason sent. */
@@ -213,6 +261,177 @@ public final class CaravanCommands {
             Letters.markRead(src.getServer(), colony.getID(), player.getUUID());
         }
         return shown;
+    }
+
+    // ------------------------------------------------------------------ the Caravan Post
+
+    /** The player's colony and its Caravan Post, if they may act for it; null with the reason sent. */
+    private static BuildingCaravanPost postToAct(final CommandSourceStack src, final ServerPlayer player) {
+        final IColony mine = Rights.myColony(player);
+        if (mine == null) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.stand_in_colony"));
+            return null;
+        }
+        if (!Rights.canAct(player, mine)) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.no_right", mine.getName()));
+            return null;
+        }
+        final BuildingCaravanPost post = BuildingCaravanPost.of(mine);
+        if (post == null) {
+            src.sendFailure(Terms.text(Terms.reason("com.colonies_at_war.caravan.no.post")));
+        }
+        return post;
+    }
+
+    /** {@code /caravan load|unload <colony> <item> [count]} and {@code /caravan clear <colony>}. */
+    private static int bay(final CommandContext<CommandSourceStack> ctx, final String verb) {
+        final CommandSourceStack src = ctx.getSource();
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final BuildingCaravanPost post = postToAct(src, player);
+        if (post == null) {
+            return 0;
+        }
+        final int colony = IntegerArgumentType.getInteger(ctx, "colony");
+        String item = "";
+        int count = 0;
+        if (!CaravanActionMessage.CLEAR.equals(verb)) {
+            item = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "item").getItem()).toString();
+            try {
+                count = IntegerArgumentType.getInteger(ctx, "count");
+            } catch (final IllegalArgumentException none) {
+                count = 0;              // unload without a count: the whole line
+            }
+        }
+        return answer(src, CaravanActionMessage.act(player, post.getPosition(), verb, colony, item, count));
+    }
+
+    /** {@code /caravan send <colony> [guards] [caravan|bird]}: no guards given = as many as the post takes. */
+    private static int send(final CommandContext<CommandSourceStack> ctx, final int guards, final String how) {
+        final CommandSourceStack src = ctx.getSource();
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final BuildingCaravanPost post = postToAct(src, player);
+        if (post == null) {
+            return 0;
+        }
+        final int colony = IntegerArgumentType.getInteger(ctx, "colony");
+        final int escort = guards < 0 ? BuildingCaravanPost.escortMax(post.getBuildingLevel()) : guards;
+        return answer(src, CaravanActionMessage.act(player, post.getPosition(), CaravanActionMessage.SEND, colony, how, escort));
+    }
+
+    private static int answer(final CommandSourceStack src, final CaravanActionMessage.Answer answer) {
+        if (answer.ok()) {
+            src.sendSuccess(answer::text, false);
+            return 1;
+        }
+        src.sendFailure(answer.text());
+        return 0;
+    }
+
+    /** The colony the player may look at, or null with the reason sent. */
+    private static IColony colonyToView(final CommandSourceStack src, final ServerPlayer player) {
+        final IColony mine = Rights.viewColony(player);
+        if (mine == null) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.stand_in_colony"));
+            return null;
+        }
+        if (!Rights.canView(player, mine)) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.no_view", mine.getName()));
+            return null;
+        }
+        return mine;
+    }
+
+    /** {@code /caravan status}: the post, its carters, and what is loading for whom - the Bay tab in words. */
+    private static int status(final CommandSourceStack src) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToView(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        final ServerLevel level = (ServerLevel) mine.getWorld();
+        final BuildingCaravanPost post = BuildingCaravanPost.of(mine);
+        final CaravanBayModule bay = CaravanBayModule.of(post);
+        if (post == null || bay == null) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.post.none", mine.getName()));
+            return 0;
+        }
+        final List<ICitizenData> carters = Caravans.carters(post);
+        final int free = Caravans.freeCarters(level, mine, post).size();
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.post.head", mine.getName(), post.getBuildingLevel(),
+                BuildingCaravanPost.stacks(post), BuildingCaravanPost.escortMax(post.getBuildingLevel()), free, carters.size()), false);
+        final Map<Integer, Integer> wanted = new LinkedHashMap<>();
+        for (final CaravanBayModule.Line line : bay.lines()) {
+            wanted.merge(line.to, CaravanBayModule.stacksOf(line.kind, line.count), Integer::sum);
+        }
+        if (wanted.isEmpty()) {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.post.empty"), false);
+        }
+        for (final Map.Entry<Integer, Integer> e : wanted.entrySet()) {
+            final int to = e.getKey();
+            final String why = Caravans.cannotReach(level, mine, to);
+            final Component line = Component.translatable("com.colonies_at_war.caravan.post.dest", name(level, to), to,
+                    bay.loadedStacks(to), e.getValue(), Math.max(1, Math.round(tripTicksTo(post, level, to) / 1200f)));
+            src.sendSuccess(() -> why == null ? line : line.copy().append(" - ").append(Terms.text(why)), false);
+        }
+        final int porch = Plunder.count(Caravans.porch(level, mine.getID()));
+        if (porch > 0) {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.post.porch", porch), false);
+        }
+        return 1;
+    }
+
+    private static int tripTicksTo(final BuildingCaravanPost post, final ServerLevel level, final int to) {
+        final IColony them = Standing.colony(level, to);
+        return them == null ? 0 : Caravans.tripTicks(post, them);
+    }
+
+    /** {@code /caravan trips}: every caravan out from the colony or on its way to it - the Bay tab's list in words. */
+    private static int trips(final CommandSourceStack src) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToView(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        final ServerLevel level = (ServerLevel) mine.getWorld();
+        final long now = src.getServer().overworld().getGameTime();
+        final List<Caravans.Trip> trips = Caravans.involving(level, mine.getID());
+        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.trips.head", mine.getName(), trips.size()), false);
+        if (trips.isEmpty()) {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.trips.none"), false);
+        }
+        for (final Caravans.Trip t : trips) {
+            final boolean mineOut = t.from == mine.getID();
+            final long left = Math.max(0, Caravans.OUT.equals(t.phase) ? t.arrive - now : t.home - now);
+            final int minutes = (int) Math.max(1, (left + 1199) / 1200);
+            final Component line;
+            if (Caravans.LEAVING.equals(t.phase)) {
+                line = Component.translatable(mineOut ? "com.colonies_at_war.caravan.trips.leaving" : "com.colonies_at_war.caravan.trips.incoming_leaving",
+                        mineOut ? t.toName : t.fromName, t.id);
+            } else if (Caravans.OUT.equals(t.phase)) {
+                line = Component.translatable(mineOut ? "com.colonies_at_war.caravan.trips.out" : "com.colonies_at_war.caravan.trips.incoming",
+                        mineOut ? t.toName : t.fromName, t.id, minutes, t.guards.length, Plunder.count(t.goods));
+            } else {
+                line = Component.translatable(mineOut ? "com.colonies_at_war.caravan.trips.back" : "com.colonies_at_war.caravan.trips.arrived",
+                        mineOut ? t.toName : t.fromName, t.id, minutes);
+            }
+            final Component shown = t.robbed > 0
+                    ? line.copy().append(Component.translatable("com.colonies_at_war.caravan.trips.robbed", t.robbed, t.setOutWith))
+                    : line;
+            src.sendSuccess(() -> shown, false);
+        }
+        return trips.size();
     }
 
     private static String name(final ServerLevel level, final int id) {

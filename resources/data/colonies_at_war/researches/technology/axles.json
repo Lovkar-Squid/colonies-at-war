@@ -1,0 +1,31 @@
+{
+  "branch": "minecolonies:technology",
+  "parentResearch": "colonies_at_war:technology/roadcraft",
+  "researchLevel": 2,
+  "sortOrder": 1,
+  "subtitle": "com.colonies_at_war.research.technology.axles.subtitle",
+  "requirements": [
+    {
+      "type": "minecolonies:single-building",
+      "building": "colonies_at_war:caravanpost",
+      "level": 2
+    }
+  ],
+  "costs": [
+    {
+      "count": 16,
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "count": 8,
+      "item": "minecraft:oak_log"
+    }
+  ],
+  "effects": [
+    {
+      "id": "colonies_at_war:effects/axles",
+      "level": 1
+    }
+  ],
+  "icon": "minecraft:minecart"
+}
