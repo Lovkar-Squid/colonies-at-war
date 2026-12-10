@@ -84,11 +84,12 @@ def wagon_hoods(s):
 
 
 def has_tongue(s, cx, z0, z1):
-    """A spruce-slab pole on the ground at one end of the hood (under the end hoop or one cell out)
-    and a yoke of three stripped spruce logs across its tip, every piece inside the box."""
+    """A spruce-slab pole on the ground at one end of the hood (under the hood's last cell, under
+    the end hoop or one cell out) and a yoke of three stripped spruce logs across its tip, every
+    piece inside the box."""
     (bx0, _, bz0), (bx1, _, bz1) = cp.BOX
     for hoop, d in ((z0 - 1, -1), (z1 + 1, 1)):
-        for k in (0, 1):
+        for k in (-1, 0, 1):
             pole = (cx, 1, hoop + k * d)
             yoke = [(x, 1, hoop + (k + 1) * d) for x in (cx - 1, cx, cx + 1)]
             inside = all(bx0 <= x <= bx1 and bz0 <= z <= bz1 for x, _, z in [pole] + yoke)
