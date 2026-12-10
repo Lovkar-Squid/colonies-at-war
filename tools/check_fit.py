@@ -17,6 +17,13 @@ So this lays the text out the way BlockUI and Minecraft do it, and fails when a 
 The sentences come from en_us.json, filled in with the widest values a player is likely to see:
 two-digit counts, the longest of the test colonies' names, the wider of the two birds.
 
+It also fails when any pane of any layout reaches past the paper the window is drawn on. The paper is
+MineColonies' builder_paper.png, drawn stretched to the window's size; its painted part (the opaque
+run down the middle column and across the middle row, less the dark edge line) is measured from the
+texture, so a button laid out at y 242 of a 244-high window - on the shadow under the page, where it
+once sat - is found without opening a client. Views and list rows are containers and are not counted;
+a list's own box is.
+
 Run from the repo root or tools/:  python tools/check_fit.py
 """
 import glob
@@ -41,7 +48,9 @@ LIBS = os.environ.get("WAR_LIBS", str(ROOT / "libs"))
 P = "com.colonies_at_war."
 PLACE = "Millbrook"                                  # the longest name among the test colonies
 BIRDS = [LANG[P + "bird.pigeon"], LANG[P + "bird.eagle"]]
+CARTER = "Gwendolyn Whitfield"                    # a long name for a carter
 SPAN = "45 seconds"                                  # Caravans.span: a bird's time in words
+GOODS = "1024 item(s) - Cooked Chicken, Bread, Apple, Baked Potato, ..."  # Plunder.describe: a load in words
 
 
 def font():
@@ -94,8 +103,9 @@ def lines(text, limit):
 
 
 def fill(key, *args):
-    """A lang line with its %s / %1$s filled in, as Component.translatable does it."""
-    text = LANG[key]
+    """A lang line with its %s / %1$s filled in, as Component.translatable does it. A "key" that is
+    not in the lang file is a literal line, such as a name."""
+    text = LANG[P + key] if P + key in LANG else key
     seq = iter(args)
 
     def one(m):
@@ -123,9 +133,80 @@ def wrapped_in_code(window):
     return {bound[var] for var in re.findall(r"(\w+)\.setTextWrap\(true\)", text) if var in bound}
 
 
+PAPER = "assets/minecolonies/textures/gui/builderhut/builder_paper.png"
+
+
+def paper_box():
+    """The painted part of the paper in texture pixels: (x0, y0, x1, y1), x1 and y1 exclusive, and the texture size."""
+    from PIL import Image
+    for jar in sorted(glob.glob(os.path.join(LIBS, "*.jar"))):
+        with zipfile.ZipFile(jar) as z:
+            if PAPER not in z.namelist():
+                continue
+            img = Image.open(io.BytesIO(z.read(PAPER))).convert("RGBA")
+            px = img.load()
+            w, h = img.size
+            col = [y for y in range(h) if px[w // 2, y][3] == 255]
+            row = [x for x in range(w) if px[x, h // 2][3] == 255]
+            # one pixel in: the outermost opaque pixel is the page's dark edge line
+            return (row[0] + 1, col[0] + 1, row[-1], col[-1]), (w, h)
+    return None, None
+
+
+def leaves(el, ox, oy):
+    """(tag, id, x0, y0, x1, y1) of every pane that is not a container, in window pixels."""
+    for c in el:
+        if c.tag in ("view", "box", "image") or "size" not in c.attrib:
+            if c.tag == "view" and "pos" in c.attrib and "size" in c.attrib:
+                x, y = (int(v) for v in c.attrib["pos"].split())
+                yield from leaves(c, ox + x, oy + y)
+            continue
+        w, h = (int(v) for v in c.attrib["size"].split())
+        x, y = (int(v) for v in c.attrib.get("pos", "0 0").split())
+        yield c.tag, c.attrib.get("id", "?"), ox + x, oy + y, ox + x + w, oy + y + h
+
+
+def past_the_paper():
+    """Panes that reach beyond the painted paper of their window; returns how many and prints them."""
+    box, tex = paper_box()
+    if box is None:
+        print(f"  FAIL  no client jar with builder_paper.png in {LIBS} - set WAR_LIBS")
+        return 1
+    bad = 0
+    seen = 0
+    for path in sorted(GUI.glob("*.xml")):
+        root = ET.parse(path).getroot()
+        image = next((i for i in root.findall("image") if i.attrib.get("source", "").endswith("builder_paper.png")), None)
+        if image is None:
+            continue
+        w, h = (int(v) for v in image.attrib["size"].split())
+        sx, sy = w / tex[0], h / tex[1]
+        x0, y0, x1, y1 = box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy
+        for tag, ident, ax, ay, bx, by in leaves(root, 0, 0):
+            seen += 1
+            if ax < x0 or ay < y0 or bx > x1 or by > y1:
+                bad += 1
+                print(f"  FAIL  {path.name} {tag} '{ident}' ({ax},{ay})-({bx},{by}) reaches past the paper "
+                      f"({x0:.1f},{y0:.1f})-({x1:.1f},{y1:.1f})")
+    print(f"  {seen} pane(s) in the windows' layouts checked against the paper; {bad} reach past it")
+    return bad
+
+
 # layout, window class, and for each pane the lines it can be given (key without the prefix, args)
 WINDOWS = [
     ("caravanbay.xml", "CaravanBayWindow.java", {
+        "status": [("gui.caravan.status", 5, 20, 10), ("gui.caravan.unbuilt",)],
+        "dest": [("gui.caravan.dest_ally", PLACE), ("gui.caravan.no_places",)],
+        "destinfo": [("gui.caravan.dest_info", 3000, 15), ("gui.caravan.dest_closed",)],
+        "loadinfo": [("gui.caravan.nothing", 20), ("gui.caravan.loaded", 20, 20, PLACE)],
+        "have": [("gui.caravan.here",), ("gui.caravan.coming", 128, 128)] + [
+            (k, 99, 128, 128) for k in ("gui.caravan.line_trade", "gui.caravan.line_help", "gui.caravan.line_ask")],
+        "porch": [("gui.caravan.porch", 128)],
+        "how": [("gui.caravan.trip.load", "10 guards", 128), ("gui.caravan.trip.load_robbed", "10 guards", 128, 64, 128),
+                ("gui.caravan.bird.load", 128), ("gui.caravan.bird.load_robbed", 128, 64, 128)],
+        "who": [(CARTER,)],
+        "doing": [("caravan.status." + k, PLACE) for k in ("waiting", "loading", "walking", "escort", "road", "home")]
+                 + [("caravan.status." + k,) for k in ("axles", "harness", "pins")],
         "escort": [("gui.caravan.escort", 10, 10, 12)],
         "birdinfo": [("gui.caravan.bird_ready", b, 12, 3, 2) for b in BIRDS] + [
             ("bird.no.too_much", 128, 3, 16, 2), ("bird.no.too_much", 1024, 16, 16, 2),
@@ -139,8 +220,53 @@ WINDOWS = [
                 ("caravan.no.dimension", PLACE), ("gui.caravan.no_places",)],
         "where": [(k, b, PLACE, 45) for b in BIRDS for k in ("gui.caravan.bird.out", "gui.caravan.bird.back",
                                                                "gui.caravan.bird.incoming")]
-                 + [(k, b, PLACE) for b in BIRDS for k in ("gui.caravan.bird.leaving", "gui.caravan.bird.arrived")],
-        "how": [("gui.caravan.bird.load", 128), ("gui.caravan.bird.load_robbed", 128, 64, 128)],
+                 + [(k, b, PLACE) for b in BIRDS for k in ("gui.caravan.bird.leaving", "gui.caravan.bird.arrived")]
+                 + [(k, PLACE, 45) for k in ("gui.caravan.trip.out", "gui.caravan.trip.back", "gui.caravan.trip.incoming")]
+                 + [(k, PLACE) for k in ("gui.caravan.trip.leaving", "gui.caravan.trip.incoming_leaving",
+                                         "gui.caravan.trip.arrived")],
+    }),
+    ("allies.xml", "AlliesWindow.java", {
+        "status": [("gui.allies.status", 9, 63), ("gui.allies.status_offers", 9, 9)],
+        "state": [("gui.allies.state", LANG[P + "gui.allies.word." + w], -100, 4000)
+                  for w in ("allied", "war", "truce", "tense", "warm", "peace")],
+        "detail": [("gui.allies.notice_mine", 48), ("gui.allies.notice_theirs", 48), ("gui.allies.offer_mine", 48),
+                   ("gui.allies.offer_theirs", 48), ("gui.allies.peace_mine",), ("gui.allies.peace_theirs",),
+                   ("gui.allies.betrayed_you", 168), ("gui.allies.untrusted", 168), ("gui.allies.allied_terms",),
+                   ("gui.allies.may_offer",), ("ally.no.war", PLACE), ("ally.no.vassal", PLACE),
+                   ("ally.no.cooldown", PLACE, 12), ("ally.no.warm", 35, 40)],
+        "road": [(fill("gui.allies.road_out_one", 1, 128, 30) + "; " + fill("gui.allies.road_in_one", 1, 128, 30)
+                  + fill("gui.allies.deals", 3),),
+                 (fill("gui.allies.road_out", 3, 128, 30) + fill("gui.allies.deals", 3),),
+                 (fill("gui.allies.road_in_one", 1, 128, 30) + "; " + fill("gui.allies.road_loading", 2),),
+                 (fill("gui.allies.road_none") + fill("gui.allies.deals", 3),)],
+        "unreadinfo": [("gui.allies.unread", 30), ("gui.allies.all_read",)],
+        # the Letters page reads a keyed word (a deal, "A and B", a bird) translated, as Letters.text does
+        "when": [(fill("gui.allies.new") + " " + fill("gui.allies.from", fill("gui.allies.minutes_ago", 119), PLACE),)],
+        "line": [("market.letter." + k, PLACE, fill("market.deal", "4096 Cooked Chicken", "4096 Enchanted Golden Apple"),
+                  PLACE) for k in ("trade_cancelled", "trade_war", "trade_gone", "trade_no_post", "trade_alliance",
+                                   "trade_offer_expired", "trade_expired")]
+                + [("market.letter.help_sent", "4096 Cooked Chicken", CARTER, fill("market.and", "Millbrook, Ashgrove", "Farrow"))]
+                + [(k, b, PLACE, GOODS, SPAN) for b in BIRDS for k in ("bird.letter.left", "bird.letter.coming")]
+                + [("bird.letter.delivered", PLACE, GOODS, b) for b in BIRDS],
+    }),
+    ("market.xml", "MarketWindow.java", {
+        "status": [("gui.market.no_allies",), ("gui.market.status", 9, 9), ("gui.market.status_waiting", 9, 9, 9)],
+        "buildershint": [("gui.market.builders_hint",)],
+        "givelabel": [("gui.market.you_give",)],
+        "wantlabel": [("gui.market.you_want",)],
+        "pickhint": [("gui.market.pick_hint",), ("gui.market.pick_hint_ask",)],
+        "why": [("gui.market.pick_both",), ("gui.market.pick_want",), ("gui.market.no_allies",),
+                ("gui.market.ready_trade", 4096, "Cooked Chicken", 4096, "Enchanted Golden Apple"),
+                ("gui.market.ready_ask", 4096, "Enchanted Golden Apple", PLACE),
+                ("market.no.notice", PLACE), ("market.no.count", 4096), ("market.no.their_post", PLACE),
+                ("market.no.too_big", "4096 Cooked Chicken", 16),
+                ("market.no.too_big_theirs", "4096 Cooked Chicken", PLACE, 16), ("caravan.no.post",), ("caravan.no.off",)],
+    }),
+    ("convoy.xml", "ConvoyWindow.java", {
+        "status": [("gui.convoy.nothing", 128), ("gui.convoy.ready", 9), ("gui.convoy.loading", 9, 9, 9)],
+        "hint": [("gui.convoy.hint",)],
+        "posthint": [("gui.convoy.post_hint",)],
+        "have": [("gui.convoy.here",), ("gui.convoy.coming", 128, 128)],
     }),
     ("loft.xml", "LoftWindow.java", {
         "status": [("gui.loft.status", 5), ("gui.loft.unbuilt",), ("gui.loft.off",)],
@@ -174,7 +300,7 @@ def main():
             room = (int(h / scale) + 1) // 9 if wrap else 1
             for key, *args in said:
                 count += 1
-                text = fill(P + key, *args)
+                text = fill(key, *args)
                 laid = lines(text, limit)
                 if len(laid) > room:
                     bad += 1
@@ -182,6 +308,7 @@ def main():
                           f"{room} line(s) of {limit} px) cannot hold {key}: {len(laid)} line(s), "
                           f"{width(text)} px\n        \"{text}\"\n        shows: \"{' / '.join(laid[:room])}\"")
     print(f"  {count} line(s) laid out in {sum(len(t) for _, _, t in WINDOWS)} pane(s); {bad} do not fit")
+    bad += past_the_paper()
     return 1 if bad else 0
 
 

@@ -105,6 +105,9 @@ public final class PostPrintGate {
                 continue;
             }
             check(tag + " parses", bp != null && bp.getSizeX() > 0, bp == null ? "null" : bp.getSizeX() + "x" + bp.getSizeY() + "x" + bp.getSizeZ());
+            if (bp == null) {
+                continue;
+            }
             final int[] size = {bp.getSizeX(), bp.getSizeY(), bp.getSizeZ()};
             sizes.add(size);
             check(tag + " fits 25x24x25", size[0] <= MAX[0] && size[1] <= MAX[1] && size[2] <= MAX[2],

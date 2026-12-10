@@ -45,9 +45,40 @@ public class Letters extends SavedData {
     /** One letter: when, from which colony (0: none), what it says, and whether it is important. */
     public record Letter(int colony, long t, int from, String key, List<String> args, boolean important) {
         public Component text() {
-            return Component.translatable(key, args.toArray());
+            return Letters.text(key, args);
         }
     }
+
+    /**
+     * A letter as it reads, from its key and its stored arguments: the one reading for chat, {@code /caravan letters}
+     * and the Allies window's Letters page, which gets the same key and arguments over the wire.
+     */
+    public static Component text(final String key, final List<String> args) {
+        final Object[] words = new Object[args.size()];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = word(args.get(i));
+        }
+        return Component.translatable(key, words);
+    }
+
+    /**
+     * A letter's argument as it reads: a lang key the writer stored (a bird's kind, say) is translated when the
+     * letter is read, any other text stays as it was written - which is also how a letter saved with the plain
+     * word "pigeon" in an earlier build still reads.
+     */
+    public static Object word(final String arg) {
+        final int cut = arg.indexOf(SEP);
+        final String key = cut < 0 ? arg : arg.substring(0, cut);
+        if (!key.startsWith("com.colonies_at_war.") || key.indexOf(' ') >= 0) {
+            return arg;
+        }
+        // a key may bring words of its own, as a Terms.reason does: "Millbrook and Farrow" is the key market.and
+        // with the two names, and reads right in any language
+        return cut < 0 ? Component.translatable(key) : Component.translatable(key, (Object[]) arg.substring(cut + 1).split(SEP, -1));
+    }
+
+    /** What a key and its words are joined by in one argument: the same as {@code Terms.reason}. */
+    private static final String SEP = "\u001f";
 
     private static final class Box {
         private final List<Letter> letters = new ArrayList<>();

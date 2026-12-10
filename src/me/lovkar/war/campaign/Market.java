@@ -231,12 +231,17 @@ public final class Market extends SavedData {
         return String.join(", ", parts);
     }
 
-    /** "Millbrook", "Millbrook and Farrow", "Millbrook, Ashgrove and Farrow": a letter keeps its words as plain text. */
+    /**
+     * "Millbrook", "Millbrook and Farrow", "Millbrook, Ashgrove and Farrow", as a letter argument: the "and" is
+     * the lang key {@code market.and} with the two halves (as {@link Terms#reason} writes it), which
+     * {@code Letters.word} reads when the letter is read, so it translates; one name stays plain text.
+     */
     static String inWords(final List<String> names) {
         if (names.size() <= 1) {
             return names.isEmpty() ? "" : names.get(0);
         }
-        return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
+        return Terms.reason("com.colonies_at_war.market.and", String.join(", ", names.subList(0, names.size() - 1)),
+                names.get(names.size() - 1));
     }
 
     private static String nameOf(final ServerLevel level, final int id) {
@@ -539,7 +544,8 @@ public final class Market extends SavedData {
 
     /**
      * The end of a trade that did not happen: the lines torn up in both bays, whatever was packed
-     * back to its own post (or that post's porch), and a letter to both sides.
+     * back to its own post (or that post's porch; with the post gone, into the warehouse), and a letter
+     * to both sides.
      */
     private void endTrade(final ServerLevel level, final Trade t, final String key, final String why) {
         final MinecraftServer server = level.getServer();
@@ -549,8 +555,8 @@ public final class Market extends SavedData {
         dropLines(b, TRADE, t.id);
         final int backA = Plunder.count(t.stagedA);
         final int backB = Plunder.count(t.stagedB);
-        final boolean porchA = !Caravans.backToPost(levelOf(server, t.a), a, t.a, t.stagedA);
-        final boolean porchB = !Caravans.backToPost(levelOf(server, t.b), b, t.b, t.stagedB);
+        final int whereA = home(levelOf(server, t.a), a, t.a, t.stagedA);
+        final int whereB = home(levelOf(server, t.b), b, t.b, t.stagedB);
         t.stagedA = new ArrayList<>();
         t.stagedB = new ArrayList<>();
         t.packedA = false;
@@ -559,23 +565,44 @@ public final class Market extends SavedData {
         t.closed = now(level);
         setDirty();
         // each side reads the deal its own way round: what it gives, then what it gets
-        tell(level, t.a, t.b, key, false, t.bName, goods(t.giveKind, t.give) + " for " + goods(t.wantKind, t.want), why);
-        tell(level, t.b, t.a, key, false, t.aName, goods(t.wantKind, t.want) + " for " + goods(t.giveKind, t.give), why);
-        returned(level, t.a, t.b, backA, porchA);
-        returned(level, t.b, t.a, backB, porchB);
+        // "32 Iron Ingot for 32 Bread" is the key market.deal with its two halves, as inWords keeps its "and"
+        tell(level, t.a, t.b, key, false, t.bName, Terms.reason("com.colonies_at_war.market.deal", goods(t.giveKind, t.give),
+                goods(t.wantKind, t.want)), why);
+        tell(level, t.b, t.a, key, false, t.aName, Terms.reason("com.colonies_at_war.market.deal", goods(t.wantKind, t.want),
+                goods(t.giveKind, t.give)), why);
+        returned(level, t.a, t.b, backA, whereA);
+        returned(level, t.b, t.a, backB, whereB);
         touch(a);
         touch(b);
         Warfare.LOGGER.info("[market] trade #{} between {} and {} is off ({}): {} item(s) back to {}, {} to {}", t.id, t.aName,
                 t.bName, why, backA, t.aName, backB, t.bName);
     }
 
+    /**
+     * A packed half goes home: back into its own post (or onto its porch), as the plan says - but a colony whose
+     * post is torn down has no post to take it, so it goes the way every return goes, into the warehouse, else
+     * the porch. 0: the warehouse, 1: the post, 2: some of it waits on the porch.
+     */
+    private static int home(final ServerLevel level, final IColony colony, final int id, final List<ItemStack> goods) {
+        if (goods == null || goods.isEmpty()) {
+            return 1;
+        }
+        if (colony != null && postOf(colony) == null) {
+            return Caravans.store(level, colony, id, goods);
+        }
+        return Caravans.backToPost(level, colony, id, goods) ? 1 : 2;
+    }
+
     /** The letter that says where returned goods went, when there were any. */
-    private static void returned(final ServerLevel level, final int colony, final int other, final int items, final boolean porch) {
+    private static void returned(final ServerLevel level, final int colony, final int other, final int items, final int where) {
         if (items <= 0) {
             return;
         }
-        letter(level, colony, other, porch ? "com.colonies_at_war.market.letter.returned_porch"
-                : "com.colonies_at_war.market.letter.returned", items);
+        letter(level, colony, other, switch (where) {
+            case 2 -> "com.colonies_at_war.market.letter.returned_porch";
+            case 1 -> "com.colonies_at_war.market.letter.returned";
+            default -> "com.colonies_at_war.market.letter.returned_warehouse";
+        }, items);
     }
 
     private static void dropLines(final IColony colony, final String purpose, final long ref) {
@@ -987,7 +1014,8 @@ public final class Market extends SavedData {
      * Every 600 ticks: dealings between colonies that are no longer allies (or have given notice) are
      * called off with their goods sent home, and offers, packing and asks that ran out of time expire.
      * A trade with both halves packed is only ended when it never could go: a colony in it is gone, or
-     * neither half has left and a post is torn down. Finished dealings a day old are forgotten.
+     * a half that has not left has lost its post; a half already on the road is left to arrive. Finished
+     * dealings a day old are forgotten.
      */
     public void slowPass(final MinecraftServer server) {
         for (final Trade t : new ArrayList<>(trades)) {
@@ -999,13 +1027,16 @@ public final class Market extends SavedData {
                 final IColony a = Standing.colony(level, t.a);
                 final IColony b = Standing.colony(level, t.b);
                 if (t.bothPacked()) {
-                    // nobody may call it off now - but a half whose colony is gone, or that still waits at a
-                    // post that was torn down while the other half waits too, would be held for ever
+                    // nobody may call it off now - but a half that has not left and never can, because its
+                    // colony is gone or its post torn down, would be held for ever (whether the other half has
+                    // left or not): the trade is off, and every half still here goes home. A half already on
+                    // the road finishes its walk.
                     if (a == null || b == null) {
                         endTrade(level, t, "com.colonies_at_war.market.letter.trade_gone", "gone");
-                    } else if (!t.stagedA.isEmpty() && !t.stagedB.isEmpty() && (postOf(a) == null || postOf(b) == null)) {
-                        endTrade(level, t, "com.colonies_at_war.market.letter.trade_no_post",
-                                postOf(a) == null ? t.aName : t.bName);
+                    } else if (!t.stagedA.isEmpty() && postOf(a) == null) {
+                        endTrade(level, t, "com.colonies_at_war.market.letter.trade_no_post", t.aName);
+                    } else if (!t.stagedB.isEmpty() && postOf(b) == null) {
+                        endTrade(level, t, "com.colonies_at_war.market.letter.trade_no_post", t.bName);
                     }
                     continue;
                 }
@@ -1182,9 +1213,9 @@ public final class Market extends SavedData {
         } else {
             final Ask a = data.ask(t.ref);
             if (a != null && a.active()) {
-                a.state = CANCELLED;
-                a.closed = now(level);
-                data.setDirty();
+                // both sides get a letter, and their windows are told: the asker was only left with "called off"
+                data.endAsk(level, a, CANCELLED, a.help() ? "com.colonies_at_war.market.letter.help_turned_back"
+                        : "com.colonies_at_war.market.letter.ask_turned_back", "turned back");
             }
         }
     }

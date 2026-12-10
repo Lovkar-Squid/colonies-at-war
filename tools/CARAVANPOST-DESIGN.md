@@ -95,7 +95,7 @@ panels, nest holes, one roof family, mews arm, wagons, awnings, walls). The fina
 - **Gatehouse (level 5).** A gallery over the arch, four courses tall, with an open balcony (rail, red and
   white hangings, hanging lanterns) under a steep deepslate gable that faces the road, with tie beam, king
   post and shuttered windows on both gable faces (road side and yard side), and the colony windsock on the
-  ridge. The arch is one 5-wide, 4-tall passage between two stone piers (the "twin" is the pair of piers) with stair
+  ridge. The arch is one 5-wide, 4-tall passage between two stone piers (a single arch; the "twin" of the brief is the pair of piers, not two arches) with stair
   chamfers, a keystone and a raised portcullis; fire baskets by the road, banners on the piers.
 - **Levels.** All five levels carry the same grammar; every level has a framed way out, a loft with a perch
   and a signed gate. Level 1 and 2 are 17 high, level 3 is 22, levels 4 and 5 are 23 (the mews top).

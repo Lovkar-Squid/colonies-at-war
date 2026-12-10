@@ -8,7 +8,6 @@
     "lid": "minecraft:block/dark_oak_planks",
     "logside": "minecraft:block/dark_oak_log",
     "logtop": "minecraft:block/dark_oak_log_top",
-    "iron": "minecraft:block/iron_block",
     "hayside": "minecraft:block/hay_block_side",
     "haytop": "minecraft:block/hay_block_top",
     "rim": "minecraft:block/dark_oak_planks",
@@ -16,7 +15,6 @@
     "board": "minecraft:block/spruce_planks",
     "copper": "minecraft:block/oxidized_cut_copper",
     "pennant": "minecraft:block/red_wool",
-    "pennant2": "minecraft:block/white_wool",
     "particle": "minecraft:block/spruce_planks"
   },
   "elements": [

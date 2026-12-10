@@ -19,6 +19,7 @@ import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.AlliesModuleView;
 import me.lovkar.war.colony.BuilderRequests;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
@@ -148,6 +149,7 @@ public final class MarketGate {
                 saveAndReadBack();
                 rights();
                 endings();
+                lettersPage();
                 finish();
             } else if (tick >= TIMEOUT) {
                 check("the gate finished before the time ran out", false, "tick " + tick);
@@ -430,6 +432,24 @@ public final class MarketGate {
         return reason == null ? "allowed" : Terms.text(reason).getString();
     }
 
+    /**
+     * A letter as the Allies window's Letters page reads it: the client's own record, made from the key and the
+     * arguments the post sends it (AlliesModule writes them as they are stored).
+     */
+    private static String windowReads(final Letters.Letter l) {
+        return new AlliesModuleView.Letter(l.t(), 0, "", l.important(), l.key(), l.args()).text().getString();
+    }
+
+    /** Whether a letter reads the same on the Letters page as in chat, with no lang key or control character left in it. */
+    private static boolean readsClean(final Letters.Letter l) {
+        final String window = windowReads(l);
+        return window.equals(l.text().getString()) && !window.contains("com.colonies_at_war.") && window.indexOf('\u001f') < 0;
+    }
+
+    private static String printable(final String text) {
+        return text.replace('\u001f', '|');
+    }
+
     // ------------------------------------------------------------------ 1: a whole trade
 
     private void trade() {
@@ -652,6 +672,25 @@ public final class MarketGate {
                         && !has(ashgrove, "com.colonies_at_war.market.letter.help_posted")
                         && reads.equals("asked Millbrook and Farrow - 48 h left"),
                 "list " + shown + ", post " + posted + ", " + (a == null ? "no call" : "#" + a.id + " " + a.state) + ", \"" + reads + "\"");
+        String sentArg = null;
+        String sentText = "";
+        String sentWindow = "";
+        boolean sentClean = false;
+        for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
+            if (l.key().equals("com.colonies_at_war.market.letter.help_sent") && l.args().size() == 3) {
+                sentArg = l.args().get(2);
+                sentText = l.text().getString();
+                sentWindow = windowReads(l);
+                sentClean = readsClean(l);
+            }
+        }
+        check("6. Oakford's letter keeps the list of allies as the lang key market.and with the two names, not an English \"and\","
+                        + " and reads \"Millbrook and Farrow\"",
+                sentArg != null && sentArg.startsWith("com.colonies_at_war.market.and") && !sentArg.contains(" and ")
+                        && sentText.contains("Millbrook and Farrow may take it on"),
+                "arg " + (sentArg == null ? "none" : sentArg.replace('\u001f', '|')) + ", reads \"" + sentText + "\"");
+        check("6. the Allies window's Letters page reads that letter as chat does: \"Millbrook and Farrow\", no lang key",
+                sentClean && sentWindow.contains("Millbrook and Farrow may take it on"), "window \"" + printable(sentWindow) + "\"");
         if (a == null) {
             return;
         }
@@ -770,22 +809,103 @@ public final class MarketGate {
         bay(millbrook, millPost);
         final boolean both = t != null && t.bothPacked();
         final int porchBefore = count(Caravans.porch(level, mill), Items.BREAD);
+        final int breadBefore = count(millStore, Items.BREAD);
         millPost.setBuildingLevel(0);
         try {
             market().slowPass(server);
         } finally {
             millPost.setBuildingLevel(2);
         }
+        final int breadHome = count(millStore, Items.BREAD) - breadBefore;
+        final int breadPorch = count(Caravans.porch(level, mill), Items.BREAD) - porchBefore;
         check("2. both halves packed, then Millbrook's post is gone before either left: the trade is off, the iron back in Oakford's"
-                        + " post, the bread on Millbrook's porch, both told",
+                        + " post, the bread in Millbrook's warehouse (its post is gone), both told",
                 made.reason() == null && both && Market.CANCELLED.equals(t.state) && t.stagedA.isEmpty() && t.stagedB.isEmpty()
-                        && count(oakPost, Items.IRON_INGOT) == 8 && count(Caravans.porch(level, mill), Items.BREAD) - porchBefore == 8
+                        && count(oakPost, Items.IRON_INGOT) == 8 && breadHome == 8 && breadPorch == 0
+                        && has(oakford, "com.colonies_at_war.market.letter.returned")
+                        && has(millbrook, "com.colonies_at_war.market.letter.returned_warehouse")
                         && has(oakford, "com.colonies_at_war.market.letter.trade_no_post")
                         && has(millbrook, "com.colonies_at_war.market.letter.trade_no_post"),
                 why(made.reason()) + ", both packed " + both + ", " + (t == null ? "none" : t.state) + ", post iron "
-                        + count(oakPost, Items.IRON_INGOT) + ", Millbrook's porch bread " + porchBefore + " -> "
-                        + count(Caravans.porch(level, mill), Items.BREAD));
+                        + count(oakPost, Items.IRON_INGOT) + ", Millbrook's bread: warehouse +" + breadHome + ", porch +" + breadPorch);
         takeOut(oakPost, Items.IRON_INGOT);
+        takeOut(millStore, Items.BREAD);
+        halfOnTheRoad();
+    }
+
+    /**
+     * 2. Both halves packed, Oakford's has set out, then Millbrook's post is torn down before its half left: the
+     * trade is off and the half still here goes home, while the half on the road is not touched and arrives.
+     */
+    private void halfOnTheRoad() {
+        final int mill = millbrook.getID();
+        final Market.Done made = Market.offerTrade(level, oakford, mill, new ItemStack(Items.IRON_INGOT), 8, new ItemStack(Items.BREAD), 8);
+        Market.acceptTrade(level, millbrook, made.id());
+        final Market.Trade t = market().trade(made.id());
+        put(oakPost, Items.IRON_INGOT, 8);
+        put(millPost, Items.BREAD, 8);
+        bay(oakford, oakPost);
+        bay(millbrook, millPost);
+        final boolean both = t != null && t.bothPacked();
+        final int porchBefore = count(Caravans.porch(level, mill), Items.BREAD);
+        final int breadBefore = count(millStore, Items.BREAD);
+        final int ironBefore = count(millStore, Items.IRON_INGOT);
+        long lastLetter = Long.MIN_VALUE;
+        for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
+            lastLetter = Math.max(lastLetter, l.t());
+        }
+        millPost.setBuildingLevel(0);
+        final List<Caravans.Trip> trips;
+        final boolean onlyOakfordWent;
+        final boolean stuck;
+        try {
+            market().tick(server);
+            trips = tripsFor(Market.TRADE, made.id());
+            onlyOakfordWent = t != null && t.stagedA.isEmpty() && !t.stagedB.isEmpty() && trips.size() == 1;
+            market().slowPass(server);
+            stuck = t != null && Market.ACCEPTED.equals(t.state);
+        } finally {
+            millPost.setBuildingLevel(2);
+        }
+        final boolean off = t != null && Market.CANCELLED.equals(t.state) && t.stagedA.isEmpty() && t.stagedB.isEmpty();
+        final boolean stillGoing = trips.size() == 1 && Caravans.involving(level, oakford.getID()).contains(trips.get(0));
+        String dealArg = "";
+        String dealText = "";
+        String dealWindow = "";
+        boolean dealClean = false;
+        // only the letters this test wrote (a box's letters are a tick apart at least): the trade before it ended the
+        // same way, with the same goods
+        for (final Letters.Letter l : Letters.all(server, oakford.getID())) {
+            if (l.t() > lastLetter && l.key().equals("com.colonies_at_war.market.letter.trade_no_post") && l.args().size() >= 2) {
+                dealArg = l.args().get(1);
+                dealText = l.text().getString();
+                dealWindow = windowReads(l);
+                dealClean = readsClean(l);
+            }
+        }
+        final boolean dealKeyed = dealArg.startsWith("com.colonies_at_war.market.deal") && !dealArg.contains(" for ")
+                && dealText.contains("your 8 Iron Ingot for 8 Bread");
+        final int breadHome = count(millStore, Items.BREAD) - breadBefore;
+        final int breadPorch = count(Caravans.porch(level, mill), Items.BREAD) - porchBefore;
+        check("2. one half on the road, then the other post is torn down before its half left: the trade is off, the bread back"
+                        + " in Millbrook's warehouse exactly once (not on the porch), the half on the road untouched, both told",
+                made.reason() == null && both && onlyOakfordWent && !stuck && off && stillGoing
+                        && breadHome == 8 && breadPorch == 0 && dealKeyed
+                        && has(millbrook, "com.colonies_at_war.market.letter.trade_no_post"),
+                why(made.reason()) + ", both packed " + both + ", only Oakford's half went " + onlyOakfordWent + ", still held "
+                        + stuck + ", " + (t == null ? "none" : t.state) + ", Millbrook's bread: warehouse +" + breadHome
+                        + ", porch +" + breadPorch + ", letter \"" + dealText + "\"");
+        check("2. the Allies window's Letters page reads the trade-end letter as chat does: \"your 8 Iron Ingot for 8 Bread\","
+                        + " no lang key", dealClean && dealWindow.contains("your 8 Iron Ingot for 8 Bread"),
+                "window \"" + printable(dealWindow) + "\"");
+        takeOut(millStore, Items.BREAD);
+        for (final Caravans.Trip one : trips) {
+            land(one);
+        }
+        check("2. the half that was on the road still arrives: 8 iron in Millbrook's warehouse, and the trade stays off, not done",
+                count(millStore, Items.IRON_INGOT) - ironBefore == 8 && t != null && Market.CANCELLED.equals(t.state),
+                "iron " + ironBefore + " -> " + count(millStore, Items.IRON_INGOT) + ", " + (t == null ? "none" : t.state));
+        everyoneHome();
     }
 
     // ------------------------------------------------------------------ 8: limits
@@ -949,5 +1069,29 @@ public final class MarketGate {
                 why(stay) + ", packed " + packed + ", broken " + broken + ", trade " + (u == null ? "none" : u.state) + ", ask "
                         + (b == null ? "none" : b.state) + ", iron " + count(oakPost, Items.IRON_INGOT) + ", Millbrook thinks "
                         + Standing.between(millbrook, oak));
+    }
+
+    // ------------------------------------------------------------------ 12: the Letters page
+
+    /** Every letter the run left in the four boxes, read the way the Allies window reads it. */
+    private void lettersPage() {
+        int letters = 0;
+        int keyed = 0;
+        String bad = null;
+        for (final IColony c : new IColony[] {oakford, millbrook, ashgrove, farrow}) {
+            for (final Letters.Letter l : Letters.all(server, c.getID())) {
+                letters++;
+                if (l.args().stream().anyMatch(arg -> arg.startsWith("com.colonies_at_war."))) {
+                    keyed++;
+                }
+                if (bad == null && !readsClean(l)) {
+                    bad = c.getName() + " " + l.key() + ": window \"" + printable(windowReads(l)) + "\", chat \""
+                            + l.text().getString() + "\"";
+                }
+            }
+        }
+        check("12. every letter left in the four boxes reads on the Allies window's Letters page as it does in chat, with no lang"
+                        + " key or control character in it", letters > 0 && keyed > 0 && bad == null,
+                letters + " letter(s), " + keyed + " with a keyed word" + (bad == null ? "" : ", first wrong: " + bad));
     }
 }

@@ -19,6 +19,7 @@ import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
+import me.lovkar.war.colony.AlliesModuleView;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
 import me.lovkar.war.colony.Letters;
@@ -343,8 +344,56 @@ public final class BirdGate {
         return false;
     }
 
+    /** The last argument of the newest letter with this key. */
+    private String lastArg(final IColony colony, final String key) {
+        String found = null;
+        for (final Letters.Letter l : Letters.all(server, colony.getID())) {
+            if (l.key().equals(key) && !l.args().isEmpty()) {
+                found = l.args().get(l.args().size() - 1);
+            }
+        }
+        return found;
+    }
+
+    /** The first argument of the newest letter with this key. */
+    private String firstArg(final IColony colony, final String key) {
+        String found = null;
+        for (final Letters.Letter l : Letters.all(server, colony.getID())) {
+            if (l.key().equals(key) && !l.args().isEmpty()) {
+                found = l.args().get(0);
+            }
+        }
+        return found;
+    }
+
     private static String why(final String reason) {
         return reason == null ? "allowed" : Terms.text(reason).getString();
+    }
+
+    /** The newest letter with this key, or null. */
+    private Letters.Letter newest(final IColony colony, final String key) {
+        Letters.Letter found = null;
+        for (final Letters.Letter l : Letters.all(server, colony.getID())) {
+            if (l.key().equals(key)) {
+                found = l;
+            }
+        }
+        return found;
+    }
+
+    /**
+     * A letter as the Allies window's Letters page reads it: the client's own record, made from the key and the
+     * arguments the post sends it (AlliesModule writes them as they are stored); "" for no letter.
+     */
+    private static String windowReads(final Letters.Letter l) {
+        return l == null ? "" : new AlliesModuleView.Letter(l.t(), 0, "", l.important(), l.key(), l.args()).text().getString();
+    }
+
+    /** Whether a letter reads the same on the Letters page as in chat, with no lang key or control character left in it. */
+    private static boolean readsClean(final Letters.Letter l) {
+        final String window = windowReads(l);
+        return l != null && window.equals(l.text().getString()) && !window.contains("com.colonies_at_war.")
+                && window.indexOf('\u001f') < 0;
     }
 
     private static boolean starts(final String reason, final String key) {
@@ -713,6 +762,27 @@ public final class BirdGate {
                         && d != null && toPost < 70,
                 "bread +" + (count(millStore, Items.BREAD) - breadBefore) + ", phase " + t.phase + ", landing "
                         + (d == null ? "none" : String.format("%.0f blocks off", toPost)));
+        final String kindArg = lastArg(oakford, "com.colonies_at_war.bird.letter.delivered");
+        final String leftArg = firstArg(oakford, "com.colonies_at_war.bird.letter.left");
+        final String comingArg = firstArg(millbrook, "com.colonies_at_war.bird.letter.coming");
+        check("5. a bird letter keeps the bird's lang key, not the English word: it reads as a translatable word, and a letter saved"
+                        + " with the plain word in an earlier build still reads as that word",
+                "com.colonies_at_war.bird.pigeon".equals(kindArg) && "com.colonies_at_war.bird.pigeon".equals(leftArg)
+                        && "com.colonies_at_war.bird.pigeon".equals(comingArg)
+                        && Letters.word(kindArg) instanceof net.minecraft.network.chat.Component c
+                        && c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                        && "com.colonies_at_war.bird.pigeon".equals(tc.getKey())
+                        && "pigeon".equals(Letters.word("pigeon")) && "Millbrook".equals(Letters.word("Millbrook")),
+                "delivered " + kindArg + ", left " + leftArg + ", coming " + comingArg);
+        final Letters.Letter delivered = newest(oakford, "com.colonies_at_war.bird.letter.delivered");
+        final Letters.Letter left = newest(oakford, "com.colonies_at_war.bird.letter.left");
+        final Letters.Letter coming = newest(millbrook, "com.colonies_at_war.bird.letter.coming");
+        check("5. the Allies window's Letters page reads those letters as chat does: the word pigeon, not its lang key",
+                readsClean(delivered) && readsClean(left) && readsClean(coming)
+                        && windowReads(delivered).startsWith("Our pigeon reached ")
+                        && windowReads(left).startsWith("Our pigeon took off for ")
+                        && windowReads(coming).contains(" by pigeon; "),
+                "\"" + windowReads(delivered) + "\" / \"" + windowReads(left) + "\" / \"" + windowReads(coming) + "\"");
         watched = t.id;
         samples.clear();
         poses.clear();

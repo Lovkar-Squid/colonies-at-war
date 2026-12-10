@@ -340,8 +340,8 @@ of the huts permission every verb needs.
 **Letters (`colony/Letters`, SavedData `colonies_at_war_letters`).** Every offer, answer, notice,
 end and betrayal writes a letter to each colony it concerns:
 `boxes: {<colonyId>: {letters: [{t, from, key, args: [string], important}], read: {<uuid>: long}}}`.
-A letter is a lang key and text arguments; 0.3.0's English peace messages go in under
-`letters.said`. A box keeps `lettersKept` letters and drops any older than 14 × 24 hours; letters in
+A letter is a lang key and text arguments, any of which that is itself a lang key (a bird's kind) is
+translated when the letter is read; 0.3.0's English peace messages go in under `letters.said`. A box keeps `lettersKept` letters and drops any older than 14 × 24 hours; letters in
 one box are a tick apart at least, and a player's read mark is the time of the newest letter they
 have read. `PlayerLoggedInEvent` shows a manager the unread letters of every colony they manage,
 at most 8, then "and N more - /caravan letters"; nothing is marked read until `/caravan letters`.
@@ -498,7 +498,7 @@ is not held. When the caravan takes the road the clock takes the guards out of t
 carter; a guard still in it is handed back at `START_WORKING`.
 
 **The clock.** Every second `Caravans.tick(server, now)`; every 30 seconds the slow pass.
-- `leaving` → `out` when the carter marked it ready, or after 1200 ticks, or at once when the
+- `leaving` → `out` when the carter marked it ready, or after 3000 ticks (`LEAVE_TIMEOUT`: his own patience adds up to about 2300), or at once when the
   carter's entity is not loaded at all (an owner offline still sends). `leave` sets `departed`,
   `arrive = departed + travel`, `home = arrive + travel`, takes the carter and the guards out of the
   world the Nether Worker's way (`startTravellingTo(post, 2 × travel + 2400)`, entity discarded),
@@ -587,7 +587,7 @@ guards, no beast, and phase `out` at once: there is nothing to wait for. Its id 
 (`>= FIRST_ID`), so every bridge method that works by id works on it, and a bird robbed on the road
 loses up to half of what it set out with by the same rule as a caravan.
 
-**The loft.** Nothing is saved: a post keeps `pigeons(level)` = 0, 1, 1, 2, 2, 3 by level and
+**The loft.** Nothing is saved: a post keeps `pigeons(level)` = 1, 1, 2, 2, 3 for levels 1 to 5 and
 `eagles(level, falconry)` (one from `eagleLevel`, 4; two at level 5; one from level 2 with the
 Falconry research), both zero when `birds` is off, and what is at home is that less the trips of
 that kind still out or coming back. A bird that is away is unavailable until `home`; the count
@@ -617,8 +617,10 @@ Letters at both ends say bird, not caravan, and the strings the Market shares ar
 `colonies_at_war:pigeon` or `:eagle` - never in anyone's inventory or the creative tab - whose model
 is cubes on vanilla concrete textures. It has two poses, wings up (the plain model) and wings down
 (custom model data 1), which the flight swaps so the wings beat - every three or four ticks for a
-pigeon, four or five for an eagle, which also glides a moment every fifth beat on the way out; it hops
-off the perch, climbs along the bearing of the colony it is bound for on a rising arc with a drift to
+pigeon, four or five for an eagle (a tick slower over the last sixth of the climb), which also glides
+for 14 ticks on every fifth beat on the way out, and both slow to a flutter as they come in. A pigeon
+flies 100 ticks and an eagle 130, longer than the plan's 60 so that the arc can be seen. It hops off
+the perch, climbs along the bearing of the colony it is bound for on a rising arc with a drift to
 either side, and is gone; if the receiving post is loaded the same flight comes in the other way with
 the wings slowing, flares and settles on the perch, and likewise when the bird comes home. It is
 moved every tick with the display's teleport interpolation, so the client needs nothing of ours. The
@@ -695,7 +697,10 @@ no longer allied, or under notice, has everything between it called off, with th
 and letters both ways; trips already on the road finish. Run-out clocks are read here too.
 Finished dealings are forgotten a day after they closed. A colony that is gone ends its dealings.
 A trade with both halves packed is ended only when it never could go: a colony in it is gone, or
-neither half has left and one side's post is gone (`trade_no_post`); both halves then go home. A
+a half that has not left has lost its post (`trade_no_post`, whether the other half is still here
+or already on the road); every half still here then goes home - a half whose post is gone into its
+warehouse, else onto its porch - and the half on the road arrives as
+any caravan does, the trade staying called off. A
 trade half that turns back (the other side gone, or at war) calls the trade off the same way, so
 it is never counted done.
 
@@ -746,7 +751,8 @@ Oakford's officer with `/caravan help post 1`, refused a second time, taken by M
 to Farrow and shown to it as taken, and delivered into the builder's hut with the request
 completed; a call whose request was cancelled on the road ending in the warehouse with the letter
 saying so; a call for a builder whose hut is full ending in the warehouse with the request still
-open; a trade with both halves packed whose post goes before either left, both halves home; the
+open; a trade with both halves packed whose post goes before either left, both halves home, and one whose
+post goes after the other half set out, only the half still here going home; the
 fourth trade, the sixth ask, too many items and too big a load refused; saved and
 read back with 70 packed iron in two stacks; the packet's rights; a notice, then a betrayal, each
 calling off the open trade and ask with the iron back home.
