@@ -35,10 +35,13 @@ public final class WarTable {
      * @param ours   whether that offer is ours (waiting for their answer) rather than theirs
      * @param convoy why a convoy cannot go, or "" when it can
      * @param bond   "their vassal for N days" / "our lord for N days" / ""
+     * @param mayAlly    whether we may offer them an alliance now
+     * @param notice     hours left on a notice to leave our alliance, or 0 when none runs
+     * @param noticeOurs whether that notice is ours (we may take it back) rather than theirs
      */
     public record Target(String kind, int id, BlockPos pos, String name, int distance, String direction, int strength,
                          int standing, boolean atWar, String reason, String state, String offer, boolean ours, String convoy,
-                         String bond) {
+                         String bond, boolean mayAlly, int notice, boolean noticeOurs) {
     }
 
     private record Cached(long at, List<Places.Place> places) {
@@ -83,11 +86,14 @@ public final class WarTable {
             final Standing.Offer offer = Standing.offerBetween(mine, colony.getID());
             final boolean ours = offer != null && offer.from() == mine.getID();
             final String convoy = Campaigns.cannotConvoy(level, mine, colony.getID());
+            final long notice = Standing.noticeUntil(mine, colony.getID());
             out.add(new Target("colony", colony.getID(), colony.getCenter(), colony.getName(),
                     (int) Math.sqrt(colony.getCenter().distSqr(home)), Expeditions.direction(home, colony.getCenter()),
                     Battle.defence(colony), Standing.between(mine, colony.getID()), Standing.atWar(mine, colony.getID()),
                     brief(no), state(mine, colony.getID()), offer == null ? "" : offer.describe(ours), ours,
-                    convoy == null ? "" : brief(convoy), bond(level, mine, colony)));
+                    convoy == null ? "" : brief(convoy), bond(level, mine, colony), Standing.mayAlly(mine, colony.getID()),
+                    notice > 0 ? (int) Math.min(Integer.MAX_VALUE, Terms.hoursLeft(level, notice)) : 0,
+                    notice > 0 && Standing.noticeBy(mine, colony.getID()) == mine.getID()));
         }
         for (final Object kingdom : Kingdoms.all(level)) {
             final BlockPos centre = Kingdoms.centre(kingdom);
@@ -96,7 +102,7 @@ public final class WarTable {
             out.add(new Target("kingdom", 0, centre, Kingdoms.name(kingdom) + " (kingdom)",
                     (int) Math.sqrt(centre.distSqr(home)), Expeditions.direction(home, centre), Kingdoms.defence(kingdom),
                     Kingdoms.standing(kingdom), false, brief(no), "", "", false, convoy == null ? "" : brief(convoy),
-                    owes(owed, Campaigns.Reprisal.KINGDOM, centre, now)));
+                    owes(owed, Campaigns.Reprisal.KINGDOM, centre, now), false, 0, false));
         }
         final List<Places.Place> places = new ArrayList<>(places(level, mine));
         // a place's middle is read from its structure start, which can load a chunk: only when a place owes us
@@ -113,7 +119,7 @@ public final class WarTable {
             final String no = Campaigns.cannotMarchOnPlace(level, mine, place);
             out.add(new Target(place.kind(), 0, place.pos(), place.name(), (int) Math.sqrt(place.pos().distSqr(home)),
                     Expeditions.direction(home, place.pos()), Places.defence(level, place), 0, false, brief(no), "", "", false,
-                    "no road for a convoy", placesOwe ? owes(owed, place.kind(), Places.anchor(level, place), now) : ""));
+                    "no road for a convoy", placesOwe ? owes(owed, place.kind(), Places.anchor(level, place), now) : "", false, 0, false));
         }
         out.sort((a, b) -> Integer.compare(a.distance(), b.distance()));
         return out;

@@ -16,10 +16,13 @@ import java.util.List;
 /** The client's copy of the war table. */
 public class WarTableModuleView extends AbstractBuildingModuleView {
 
-    /** Somewhere a warband could march, as the server described it. */
+    /**
+     * Somewhere a warband could march, as the server described it. {@code notice} is the hours
+     * left on a notice to leave our alliance (0: none), {@code noticeOurs} whether we gave it.
+     */
     public record Target(String kind, int id, BlockPos pos, String name, int distance, String direction, int strength,
                          int standing, boolean atWar, String reason, String state, String offer, boolean ours, String convoy,
-                         String bond) {
+                         String bond, boolean mayAlly, int notice, boolean noticeOurs) {
         public boolean canMarch() {
             return reason.isEmpty();
         }
@@ -30,6 +33,10 @@ public class WarTableModuleView extends AbstractBuildingModuleView {
 
         public boolean hasOffer() {
             return !offer.isEmpty();
+        }
+
+        public boolean allied() {
+            return "allied".equals(state);
         }
     }
 
@@ -65,7 +72,7 @@ public class WarTableModuleView extends AbstractBuildingModuleView {
         for (int i = 0; i < count; i++) {
             targets.add(new Target(buf.readUtf(), buf.readVarInt(), buf.readBlockPos(), buf.readUtf(), buf.readVarInt(),
                     buf.readUtf(), buf.readVarInt(), buf.readInt(), buf.readBoolean(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
-                    buf.readBoolean(), buf.readUtf(), buf.readUtf()));
+                    buf.readBoolean(), buf.readUtf(), buf.readUtf(), buf.readBoolean(), buf.readVarInt(), buf.readBoolean()));
         }
         log.clear();
         final int lines = buf.readVarInt();
