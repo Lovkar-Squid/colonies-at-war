@@ -88,8 +88,13 @@ public final class Caravans extends SavedData {
     public static final String KIND_PIGEON = "pigeon";
     public static final String KIND_EAGLE = "eagle";
 
-    /** At most this long between the order to send and the caravan being on the road. */
-    public static final int LEAVE_TIMEOUT = 1200;
+    /**
+     * At most this long between the order to send and the caravan being on the road. The carter's
+     * own patience (packing, the road, the muster, the walk out and the last wait for the escort)
+     * adds up to about 2,300 ticks, so the clock outwaits him: a slow walk is never cut off in sight
+     * of the players, and a carter who is asleep, sheltering or gone still lets the caravan go.
+     */
+    public static final int LEAVE_TIMEOUT = 3000;
     /** A caravan mends standing with the same colony at most once in this many hours. */
     private static final int STANDING_HOURS = 24;
     /** The same message to the same colony's managers about the same pair, at most once in this long. */

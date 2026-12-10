@@ -33,7 +33,7 @@ import org.jetbrains.annotations.NotNull;
  * {@code caravanWalkOut} or the edge of the loaded world. When the escort is beside him again he
  * tells the clock the caravan is ready, and the clock takes them out of the world. He never takes
  * the road himself: if he is too slow, or nobody is near enough for his end to be loaded at all,
- * the clock sends the caravan on paper after a minute, and that is the same trip.</p>
+ * the clock sends the caravan on paper after two and a half minutes, and that is the same trip.</p>
  */
 public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, BuildingCaravanPost> {
 

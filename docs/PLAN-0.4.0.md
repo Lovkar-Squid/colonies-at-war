@@ -262,7 +262,8 @@ terms or convoys work.
     - Then the trip leaves: `Caravans.leave(trip)`. The carter goes out of the world through
       `ITravellingManager.startTravellingTo(carter, post, 2 × ticks + 2400)`, the Nether Worker
       pattern, and the llama is discarded.
-  - **Timeouts.** If DEPART is not done in 1200 ticks, or the carter's entity is not loaded at all,
+  - **Timeouts.** If DEPART is not done in 3000 ticks (1200 at first; raised after the C5 rig runs,
+    because the carter's own patience adds up to about 2,300 ticks), or the carter's entity is not loaded at all,
     the trip leaves "on paper" at once. The owner is offline, so this still works.
   - Otherwise he WANDERs near the post. Status lines: "greasing the axles", "on the road to
     Millbrook". If `Standing.onCampaign`/travelling, he stays IDLE, like the Explorer.

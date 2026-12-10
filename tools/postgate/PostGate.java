@@ -85,10 +85,10 @@ public final class PostGate {
     private static final int SETUP = 40;
     private static final int HIRE = 70;
     private static final int SEND = 200;
-    /** The clock sends a caravan on paper after 1200 ticks; a little more for its next look. */
-    private static final int LEAVING_WAIT = 1400;
+    /** The clock sends a caravan on paper after Caravans.LEAVE_TIMEOUT ticks; a little more for its next look. */
+    private static final int LEAVING_WAIT = 3200;
     private static final int UNLOAD_WAIT = 900;
-    private static final int TIMEOUT = 6000;
+    private static final int TIMEOUT = 7200;
     private static final int IRON = 128;
     private static final int BREAD = 32;
     private static final int TOTAL = IRON + BREAD;
