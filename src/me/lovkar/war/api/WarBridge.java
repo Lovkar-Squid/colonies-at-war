@@ -148,14 +148,19 @@ public final class WarBridge {
     private static final long KIND_CONVOY = 0;
     /** A caravan from a Caravan Post. */
     private static final long KIND_CARAVAN = 1;
+    /** A pigeon from a Caravan Post's loft. */
+    private static final long KIND_PIGEON = 2;
+    /** An eagle from a Caravan Post's loft. */
+    private static final long KIND_EAGLE = 3;
 
     /**
      * Everything travelling on the road out within {@code range} blocks of {@code at}, in this
-     * level: War Room convoys, caravans, and - from a later 0.4.0 step - messenger birds.
+     * level: War Room convoys, caravans and the Caravan Posts' messenger birds.
      *
      * <p>{@link #convoysNear}'s row with a ninth field: {@code {id, fromColony, toColony,
      * escortSize, stacksCarried, x, y, z, kind}}, where kind is 0 for a War Room convoy, 1 a
-     * caravan, 2 a pigeon and 3 an eagle. Empty when there are none, or on any error.</p>
+     * caravan, 2 a pigeon and 3 an eagle. A bird has no escort (always 0) and carries the stacks
+     * it was given. {@link #convoysNear} never lists birds. Empty when there are none, or on any error.</p>
      */
     public static List<long[]> travellersNear(final ServerLevel level, final BlockPos at, final int range) {
         final List<long[]> out = new ArrayList<>();
@@ -179,14 +184,19 @@ public final class WarBridge {
             for (final Caravans.Trip c : Caravans.onTheRoad(level)) {
                 final BlockPos here = c.whereNow(now);
                 if (near(here, at, most)) {
-                    out.add(new long[] {c.id, c.from, c.to, c.guards.length, c.goods.size(),
-                            here.getX(), here.getY(), here.getZ(), KIND_CARAVAN});
+                    out.add(new long[] {c.id, c.from, c.to, c.isBird() ? 0 : c.guards.length, c.goods.size(),
+                            here.getX(), here.getY(), here.getZ(), rowKind(c)});
                 }
             }
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[bridge] travellersNear (caravans): {}", t.toString());
         }
         return out;
+    }
+
+    /** The ninth field of a trip's row: 1 a caravan, 2 a pigeon, 3 an eagle. */
+    private static long rowKind(final Caravans.Trip c) {
+        return Caravans.KIND_PIGEON.equals(c.kind) ? KIND_PIGEON : Caravans.KIND_EAGLE.equals(c.kind) ? KIND_EAGLE : KIND_CARAVAN;
     }
 
     private static boolean near(final BlockPos here, final BlockPos at, final long most) {
@@ -196,9 +206,9 @@ public final class WarBridge {
     }
 
     /**
-     * What this id is while it is on the road out in this level: {@code "convoy"}, {@code "caravan"}
-     * (and, from a later 0.4.0 step, {@code "pigeon"} or {@code "eagle"}); {@code ""} for an id
-     * nobody knows, or one that has arrived or is on its way home.
+     * What this id is while it is on the road out in this level: {@code "convoy"}, {@code "caravan"},
+     * {@code "pigeon"} or {@code "eagle"}; {@code ""} for an id nobody knows, or one that has
+     * arrived or is on its way home.
      */
     public static String travellerKind(final ServerLevel level, final long id) {
         if (level == null) {
@@ -209,7 +219,7 @@ public final class WarBridge {
             if (id >= Caravans.FIRST_ID) {
                 for (final Caravans.Trip c : Caravans.onTheRoad(level)) {
                     if (c.id == id) {
-                        return Caravans.KIND_CARAVAN;
+                        return c.isBird() ? c.kind : Caravans.KIND_CARAVAN;
                     }
                 }
                 return "";
@@ -271,7 +281,7 @@ public final class WarBridge {
         try {
             if (id >= Caravans.FIRST_ID) {
                 final Caravans.Trip c = caravanOut(level, id);
-                return c != null ? c.guards.length : -1;
+                return c != null ? (c.isBird() ? 0 : c.guards.length) : -1;
             }
             final Campaigns.Campaign c = Campaigns.byId(level, id);
             return c != null && c.onConvoy() ? c.guards.length : -1;

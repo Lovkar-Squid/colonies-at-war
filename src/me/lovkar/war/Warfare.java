@@ -152,6 +152,14 @@ public class Warfare {
     public static final DeferredItem<Item> WALL_PLANNER = ITEMS.register("wall_planner",
             () -> new me.lovkar.war.item.WallPlannerItem(new Item.Properties()));
 
+    /**
+     * The two messenger birds. They are tokens for the loft's birds, never in anyone's inventory or the
+     * creative tab: a flying bird is an item display that shows one of these (wings up, or wings down by
+     * custom model data) with a model of cubes, so that no client code is needed to draw it.
+     */
+    public static final DeferredItem<Item> PIGEON = ITEMS.register("pigeon", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> EAGLE = ITEMS.register("eagle", () -> new Item(new Item.Properties().stacksTo(1)));
+
     // ------------------------------------------------------------------ the buildings
 
     public static final DeferredBlock<BlockHutWallTower> BLOCK_HUT_WALL_TOWER =
@@ -229,6 +237,7 @@ public class Warfare {
                             .addBuildingModuleProducer(CaravanModules.BAY)
                             .addBuildingModuleProducer(CaravanModules.ALLIES)
                             .addBuildingModuleProducer(CaravanModules.MARKET)
+                            .addBuildingModuleProducer(CaravanModules.LOFT)
                             .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
                             .createBuildingEntry());
 
@@ -301,6 +310,10 @@ public class Warfare {
                 me.lovkar.war.campaign.Market::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.CaravanBeast::onJoin);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.BirdFlight::onServerTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.BirdFlight::onJoin);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> me.lovkar.war.campaign.Caravans.forget());
         LOGGER.info("Colonies at War loaded - walls, wall towers, the War Room and the warband");

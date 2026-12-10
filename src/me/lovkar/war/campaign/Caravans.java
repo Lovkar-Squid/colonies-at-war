@@ -79,7 +79,14 @@ public final class Caravans extends SavedData {
     /** The purpose of a load sent by hand: a gift. */
     public static final String SEND = "send";
     public static final String BY_CARAVAN = "caravan";
+    /** Send by whichever bird fits: a pigeon if one does, else an eagle. */
     public static final String BY_BIRD = "bird";
+    /** Send by a pigeon or by an eagle and by no other bird. */
+    public static final String BY_PIGEON = "pigeon";
+    public static final String BY_EAGLE = "eagle";
+    /** The kind of a trip a bird makes; a caravan's is {@link #KIND_CARAVAN}. */
+    public static final String KIND_PIGEON = "pigeon";
+    public static final String KIND_EAGLE = "eagle";
 
     /** At most this long between the order to send and the caravan being on the road. */
     public static final int LEAVE_TIMEOUT = 1200;
@@ -88,10 +95,14 @@ public final class Caravans extends SavedData {
     /** The same message to the same colony's managers about the same pair, at most once in this long. */
     private static final long QUIET = 1200L;
     private static final int EVERY = 20;
+    /** A bird that lands later than this after its time has been away (a restart): it is not shown. */
+    private static final long LANDING_WINDOW = 200L;
     private static final int SLOW = 600;
 
     /** Set only by the rig probe: the roads research of every colony, instead of reading it. */
     public static Double roadsForTests = null;
+    /** Set only by the rig probe: whether every colony has the Falconry research, instead of reading it. */
+    public static Boolean falconryForTests = null;
 
     public static final SavedData.Factory<Caravans> FACTORY = new SavedData.Factory<>(Caravans::new, Caravans::read);
 
@@ -144,8 +155,13 @@ public final class Caravans extends SavedData {
             return OUT.equals(phase) && now < arrive;
         }
 
+        /** A pigeon's or an eagle's trip: no carter, no escort, no beast. */
+        public boolean isBird() {
+            return KIND_PIGEON.equals(kind) || KIND_EAGLE.equals(kind);
+        }
+
         public boolean involves(final int colony, final int citizen) {
-            if (from != colony) {
+            if (from != colony || isBird()) {
                 return false;
             }
             if (carter == citizen) {
@@ -210,7 +226,7 @@ public final class Caravans extends SavedData {
         }
     }
 
-    private static IColony colony(final ServerLevel level, final int id) {
+    static IColony colony(final ServerLevel level, final int id) {
         if (level == null || id == 0) {
             return null;
         }
@@ -347,8 +363,9 @@ public final class Caravans extends SavedData {
      * Send what is loaded for colony {@code to}: up to the post's load, with up to {@code guards}
      * of the War Room's fit guards (at most the post's escort). The carter then loads and walks it
      * out; the clock does the rest. The reason it cannot go comes back instead, in this order:
-     * the destination ({@link #cannotReach}), birds (not kept yet), no post, no carter, no carter
-     * free, nothing on the manifest, nothing arrived.
+     * the destination ({@link #cannotReach}), no post, no carter, no carter free, nothing on the
+     * manifest, nothing arrived. With {@code how} a bird ({@link #BY_BIRD}, {@link #BY_PIGEON},
+     * {@link #BY_EAGLE}) there is no carter and no escort: see {@link #sendBird}.
      */
     public static Sent send(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
                             final int guards, final String how) {
@@ -356,8 +373,8 @@ public final class Caravans extends SavedData {
         if (no != null) {
             return new Sent(null, no);
         }
-        if (BY_BIRD.equals(how)) {
-            return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.bird"));
+        if (BY_BIRD.equals(how) || BY_PIGEON.equals(how) || BY_EAGLE.equals(how)) {
+            return sendBird(level, mine, post, to, how);
         }
         if (post == null || post.getBuildingLevel() <= 0) {
             return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.post"));
@@ -659,6 +676,313 @@ public final class Caravans extends SavedData {
         return Math.max(1, Math.round(ticks / 1200f));
     }
 
+    // ------------------------------------------------------------------ birds
+
+    /** Whether this research is known to the colony: the loft keeps an eagle from post level 2 with it. */
+    public static boolean falconry(final IColony colony) {
+        if (falconryForTests != null) {
+            return falconryForTests;
+        }
+        return WarResearch.strength(colony, WarResearch.FALCONRY) > 0.0;
+    }
+
+    /** How many birds of this kind ({@link #KIND_PIGEON} or {@link #KIND_EAGLE}) the post's loft keeps. */
+    public static int kept(final BuildingCaravanPost post, final String kind) {
+        if (post == null || post.getBuildingLevel() <= 0 || !WarConfig.birds()) {
+            return 0;
+        }
+        return KIND_EAGLE.equals(kind) ? BuildingCaravanPost.eagles(post.getBuildingLevel(), falconry(post.getColony()))
+                : BuildingCaravanPost.pigeons(post.getBuildingLevel());
+    }
+
+    /** Birds of this kind out on a trip, from this colony, in this level's dimension: still in the air, or coming home. */
+    public static int birdsAway(final ServerLevel level, final int colony, final String kind) {
+        int away = 0;
+        final String dim = dimOf(level);
+        for (final Trip t : of(level).trips) {
+            if (t.isBird() && t.kind.equals(kind) && t.from == colony && dim.equals(t.dim)) {
+                away++;
+            }
+        }
+        return away;
+    }
+
+    /** Birds of this kind in the post's loft right now. */
+    public static int birdsAtHome(final ServerLevel level, final BuildingCaravanPost post, final String kind) {
+        if (post == null) {
+            return 0;
+        }
+        return Math.max(0, kept(post, kind) - birdsAway(level, post.getColony().getID(), kind));
+    }
+
+    /** Pigeons and eagles in the post's loft right now. */
+    public static int birdsAtHome(final ServerLevel level, final BuildingCaravanPost post) {
+        return birdsAtHome(level, post, KIND_PIGEON) + birdsAtHome(level, post, KIND_EAGLE);
+    }
+
+    /**
+     * One way, in ticks, for a bird: a pigeon takes {@code pigeonSpeed} of the caravan's time over the
+     * same road, an eagle {@code eagleSpeed}, never less than {@code birdMinimumMinutes}.
+     */
+    public static int birdTicks(final String kind, final int caravanTicks) {
+        final double speed = KIND_EAGLE.equals(kind) ? WarConfig.eagleSpeed() : WarConfig.pigeonSpeed();
+        final double minutes = Math.max(WarConfig.birdMinimumMinutes(), caravanTicks / 1200.0 * speed);
+        return (int) Math.round(minutes * 1200);
+    }
+
+    /** One way, in ticks, for a bird of this kind from this post to that colony, with the sender's research. */
+    public static int birdTicks(final String kind, final BuildingCaravanPost post, final IColony them) {
+        return birdTicks(kind, tripTicks(post, them));
+    }
+
+    /** Whether a load of this many stacks and items goes in this bird: a pigeon takes one stack, an eagle a few. */
+    public static boolean fits(final String kind, final int stacks, final int items) {
+        if (KIND_EAGLE.equals(kind)) {
+            return stacks <= WarConfig.eagleStacks();
+        }
+        return stacks <= 1 && items <= WarConfig.pigeonItems();
+    }
+
+    /** The lang key of a bird kind's plain name, lower case, for sentences: "pigeon", "eagle". */
+    public static String kindKey(final String kind) {
+        return KIND_EAGLE.equals(kind) ? "com.colonies_at_war.bird.eagle" : "com.colonies_at_war.bird.pigeon";
+    }
+
+    /** A bird's trip time in words, for letters: "30 seconds", "a minute", "3 minutes". */
+    public static String span(final int ticks) {
+        final int seconds = Math.max(1, Math.round(ticks / 20f));
+        if (seconds < 90) {
+            return Math.max(5, Math.round(seconds / 5f) * 5) + " seconds";
+        }
+        final int minutes = Math.max(2, Math.round(seconds / 60f));
+        return minutes + " minutes";
+    }
+
+    /** The bird that would take it, or why none can: the answer of {@link #planBird} and {@link #birdFor}. */
+    public record BirdPlan(String kind, String reason) {
+    }
+
+    /**
+     * Which bird takes a load of {@code stacks} stacks and {@code items} items from this post, asked for
+     * by {@code how} ({@link #BY_BIRD}: a pigeon if one fits, else an eagle). The reason it cannot is
+     * given in this order: birds off, no post, no such bird kept, the load too big for the birds the
+     * loft keeps, every bird that could take it away (with when the first is back).
+     */
+    public static BirdPlan choose(final ServerLevel level, final BuildingCaravanPost post, final String how, final int stacks,
+                                  final int items) {
+        if (!WarConfig.birds()) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.off"));
+        }
+        if (post == null || post.getBuildingLevel() <= 0) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.caravan.no.post"));
+        }
+        final List<String> kinds = new ArrayList<>();
+        if (!BY_EAGLE.equals(how)) {
+            kinds.add(KIND_PIGEON);
+        }
+        if (!BY_PIGEON.equals(how)) {
+            kinds.add(KIND_EAGLE);
+        }
+        boolean anyKept = false;
+        boolean anyFit = false;
+        final List<String> fitting = new ArrayList<>();
+        for (final String kind : kinds) {
+            if (kept(post, kind) <= 0) {
+                continue;
+            }
+            anyKept = true;
+            if (!fits(kind, stacks, items)) {
+                continue;
+            }
+            anyFit = true;
+            fitting.add(kind);
+            if (birdsAtHome(level, post, kind) > 0) {
+                return new BirdPlan(kind, null);
+            }
+        }
+        if (!anyKept) {
+            return new BirdPlan(null, Terms.reason(BY_EAGLE.equals(how) ? "com.colonies_at_war.bird.no.eagle"
+                    : "com.colonies_at_war.bird.no.birds"));
+        }
+        if (!anyFit) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.too_much", items, stacks, WarConfig.pigeonItems(),
+                    WarConfig.eagleStacks()));
+        }
+        return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.away", span(untilABirdIsBack(level, post, fitting))));
+    }
+
+    /** Ticks until the first of these away birds is back in the loft. */
+    private static int untilABirdIsBack(final ServerLevel level, final BuildingCaravanPost post, final List<String> kinds) {
+        final long now = now(level.getServer());
+        long soonest = Long.MAX_VALUE;
+        final String dim = dimOf(level);
+        for (final Trip t : of(level).trips) {
+            if (t.isBird() && kinds.contains(t.kind) && t.from == post.getColony().getID() && dim.equals(t.dim)) {
+                soonest = Math.min(soonest, t.home);
+            }
+        }
+        return soonest == Long.MAX_VALUE ? 0 : (int) Math.max(1, soonest - now);
+    }
+
+    /**
+     * The gift load for {@code to} by bird: the bird that takes the whole manifest for that colony
+     * (and what it would be told), or the reason none can - the destination first, then
+     * {@link #choose}, then nothing on the manifest or nothing arrived.
+     */
+    public static BirdPlan planBird(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
+                                    final String how) {
+        final String no = cannotReach(level, mine, to);
+        if (no != null) {
+            return new BirdPlan(null, no);
+        }
+        if (!WarConfig.birds()) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.off"));
+        }
+        if (post == null || post.getBuildingLevel() <= 0) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.caravan.no.post"));
+        }
+        final IColony them = Standing.colony(level, to);
+        final CaravanBayModule bay = CaravanBayModule.of(post);
+        if (bay == null || bay.wantedStacks(to) <= 0) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.caravan.no.manifest", them.getName()));
+        }
+        if (bay.loadedStacks(to) <= 0) {
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.caravan.no.loaded", them.getName()));
+        }
+        return choose(level, post, how, bay.wantedStacks(to), bay.wantedItems(to));
+    }
+
+    /**
+     * Send what is loaded for colony {@code to} by a bird of this post's loft: no carter, no escort,
+     * no beast. The whole manifest for that colony has to fit the bird ({@link #fits}); the bird
+     * takes what has reached the post and is on its way at once. A pigeon is tried before an eagle
+     * unless {@code how} asks for one of them.
+     */
+    private static Sent sendBird(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
+                                 final String how) {
+        final BirdPlan plan = planBird(level, mine, post, to, how);
+        if (plan.reason() != null) {
+            return new Sent(null, plan.reason());
+        }
+        final IColony them = Standing.colony(level, to);
+        final CaravanBayModule bay = CaravanBayModule.of(post);
+        List<ItemStack> goods = new ArrayList<>();
+        try {
+            goods = bay.take(to, KIND_EAGLE.equals(plan.kind()) ? WarConfig.eagleStacks() : 1);
+            if (goods.isEmpty()) {
+                return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.loaded", them.getName()));
+            }
+            final Trip t = newBird(level, mine, post, them, plan.kind(), goods, SEND, 0L);
+            Warfare.LOGGER.info("[bird] {} sends a {} to {}: {}, {} ticks each way", t.fromName, t.kind, t.toName,
+                    Plunder.describe(goods), t.travel);
+            return new Sent(t, null);
+        } catch (final Throwable t) {
+            putBack(level, mine, post, goods);
+            Warfare.LOGGER.warn("[bird] {} could not send a bird to {}: {}", mine.getName(), to, t.toString());
+            return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.failed"));
+        }
+    }
+
+    /**
+     * The bird that would carry this one line to colony {@code to} for the Market, or null: the
+     * server lets help go by bird ({@code helpByBird}), the colony is there and not at war with us,
+     * and a bird of the loft that fits it is home. The Market asks before it takes the goods out.
+     */
+    public static String birdFor(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
+                                 final ItemStack kind, final int count) {
+        if (!WarConfig.helpByBird() || !WarConfig.caravans() || mine == null || post == null || kind == null || kind.isEmpty()) {
+            return null;
+        }
+        final IColony them = Standing.colony(level, to);
+        if (them == null || !them.getDimension().equals(mine.getDimension()) || Standing.atWar(mine, to)) {
+            return null;
+        }
+        return choose(level, post, BY_BIRD, CaravanBayModule.stacksOf(kind, count), count).kind();
+    }
+
+    /**
+     * An ask or a builder's help sets out by a bird of the loft, the goods already out of the post.
+     * The bird the Market chose with {@link #birdFor} goes at once; on a refusal the goods are
+     * untouched and the caller keeps them.
+     */
+    public static Sent dispatchBird(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
+                                    final String bird, final List<ItemStack> goods, final String purpose, final long ref) {
+        final IColony them = Standing.colony(level, to);
+        if (them == null || post == null || goods == null || goods.isEmpty()) {
+            return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.loaded", nameOf(level, to)));
+        }
+        final List<ItemStack> load = new ArrayList<>();
+        for (final ItemStack stack : goods) {
+            load.addAll(split(stack));
+        }
+        final BirdPlan plan = choose(level, post, bird, load.size(), Plunder.count(load));
+        if (plan.reason() != null) {
+            return new Sent(null, plan.reason());
+        }
+        final Trip t = newBird(level, mine, post, them, plan.kind(), load, purpose == null ? SEND : purpose, ref);
+        Warfare.LOGGER.info("[bird] {} sends a {} to {} by itself ({} #{}): {}, {} ticks each way", t.fromName, t.kind, t.toName,
+                t.purpose, ref, Plunder.describe(load), t.travel);
+        return new Sent(t, null);
+    }
+
+    /** A bird's trip, made and in the air. */
+    private static Trip newBird(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final IColony them,
+                                final String kind, final List<ItemStack> goods, final String purpose, final long ref) {
+        final Caravans data = of(level);
+        final Trip t = new Trip();
+        t.id = data.next++;
+        t.kind = kind;
+        t.from = mine.getID();
+        t.to = them.getID();
+        t.dim = dimOf(level);
+        t.post = post.getPosition().asLong();
+        final BlockPos dest = destinationOf(them);
+        t.dest = dest.asLong();
+        t.carter = 0;
+        t.guards = new int[0];
+        t.goods = goods;
+        t.setOutWith = Plunder.count(goods);
+        t.purpose = purpose;
+        t.ref = ref;
+        t.sent = now(level.getServer());
+        t.travel = birdTicks(kind, post, them);
+        t.asked = 0;
+        t.fromName = mine.getName();
+        t.toName = them.getName();
+        t.phase = LEAVING;
+        data.trips.add(t);
+        data.setDirty();
+        post.markDirty();
+        launchBird(level.getServer(), t, t.sent);
+        return t;
+    }
+
+    /** The bird leaves the perch: the clock starts, both colonies hear of it, and it is seen to go. */
+    private static void launchBird(final MinecraftServer server, final Trip t, final long now) {
+        final Caravans data = of(server);
+        final ServerLevel level = levelOf(server, t.dim);
+        t.departed = now;
+        t.arrive = now + Math.max(1, t.travel);
+        t.home = t.arrive + Math.max(1, t.travel);
+        t.phase = OUT;
+        data.setDirty();
+        final IColony mine = colony(level, t.from);
+        final String goods = Plunder.describe(t.goods);
+        final String time = span(t.travel);
+        if (level != null) {
+            Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + t.kind + " took off for " + t.toName + " with " + goods);
+            notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.left", false, t.kind, t.toName, goods, time);
+            notify(level, colony(level, t.to), t.to, t.from, "com.colonies_at_war.bird.letter.coming", false, t.kind, t.fromName,
+                    goods, time);
+            try {
+                BirdFlight.takeOff(level, t);
+            } catch (final Throwable e) {
+                Warfare.LOGGER.warn("[bird] the {} of {} could not be shown leaving: {}", t.kind, t.fromName, e.toString());
+            }
+        }
+        touch(mine);
+    }
+
     // ------------------------------------------------------------------ the clock
 
     private static int ticks = 0;
@@ -687,7 +1011,10 @@ public final class Caravans extends SavedData {
             try {
                 switch (t.phase) {
                     case LEAVING -> {
-                        if (READY.contains(t.id) || now - t.sent >= LEAVE_TIMEOUT || !carterHere(server, t)) {
+                        if (t.isBird()) {
+                            launchBird(server, t, now);          // a bird has no one to wait for
+                            changed = true;
+                        } else if (READY.contains(t.id) || now - t.sent >= LEAVE_TIMEOUT || !carterHere(server, t)) {
                             changed |= leave(server, t, now);
                         }
                     }
@@ -737,14 +1064,20 @@ public final class Caravans extends SavedData {
         final IColony them = colony(level, t.to);
         final IColony mine = colony(level, t.from);
         final boolean war = them != null && Standing.atWar(them, t.from);
+        final boolean bird = t.isBird();
         if (level == null || them == null || war) {
-            // nobody there to take it, or an enemy now: the goods come home with the carter
+            // nobody there to take it, or an enemy now: the goods come home with the carter, or the bird
             if (level != null) {
-                notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.turned_back", true, t.toName);
-                Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s caravan found no welcome at " + t.toName
-                        + " and turned back with the goods");
+                if (bird) {
+                    notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.turned_back", true, t.kind, t.toName);
+                } else {
+                    notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.turned_back", true, t.toName);
+                }
+                Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + (bird ? t.kind : "caravan") + " found no welcome at "
+                        + t.toName + " and turned back with the goods");
             }
-            Warfare.LOGGER.info("[caravan] {}'s caravan to {} turned back ({})", t.fromName, t.toName, war ? "at war" : "no colony");
+            Warfare.LOGGER.info("[caravan] {}'s {} to {} turned back ({})", t.fromName, bird ? t.kind : "caravan", t.toName,
+                    war ? "at war" : "no colony");
             if (level != null && !SEND.equals(t.purpose)) {
                 Market.turnedBack(level, t);
             }
@@ -766,22 +1099,39 @@ public final class Caravans extends SavedData {
             }
         }
         final String place = switch (where) {
-            case 2 -> "com.colonies_at_war.caravan.letter.arrived.porch";
-            case 1 -> "com.colonies_at_war.caravan.letter.arrived.post";
-            default -> "com.colonies_at_war.caravan.letter.arrived.warehouse";
+            case 2 -> bird ? "com.colonies_at_war.bird.letter.arrived.porch" : "com.colonies_at_war.caravan.letter.arrived.porch";
+            case 1 -> bird ? "com.colonies_at_war.bird.letter.arrived.post" : "com.colonies_at_war.caravan.letter.arrived.post";
+            default -> bird ? "com.colonies_at_war.bird.letter.arrived.warehouse" : "com.colonies_at_war.caravan.letter.arrived.warehouse";
         };
         if (arrived && gift) {
-            notify(level, them, t.to, t.from, place, true, t.fromName, what);
-            notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.delivered", false, t.toName, what);
+            if (bird) {
+                notify(level, them, t.to, t.from, place, true, t.fromName, what, t.kind);
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.delivered", false, t.toName, what, t.kind);
+            } else {
+                notify(level, them, t.to, t.from, place, true, t.fromName, what);
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.delivered", false, t.toName, what);
+            }
         }
         if (t.robbed > 0) {
-            notify(level, them, t.to, t.from, "com.colonies_at_war.caravan.letter.robbed_in", true, t.fromName, t.robbed, t.setOutWith);
-            notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.robbed_out", true, t.toName, t.robbed, t.setOutWith);
+            if (bird) {
+                notify(level, them, t.to, t.from, "com.colonies_at_war.bird.letter.robbed_in", true, t.fromName, t.robbed, t.setOutWith, t.kind);
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.robbed_out", true, t.toName, t.robbed, t.setOutWith, t.kind);
+            } else {
+                notify(level, them, t.to, t.from, "com.colonies_at_war.caravan.letter.robbed_in", true, t.fromName, t.robbed, t.setOutWith);
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.robbed_out", true, t.toName, t.robbed, t.setOutWith);
+            }
         }
-        Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s caravan reached " + t.toName + " with " + what
+        Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + (bird ? t.kind : "caravan") + " reached " + t.toName + " with " + what
                 + (t.robbed > 0 ? " - robbed on the road of " + t.robbed + " of " + t.setOutWith + " items" : ""));
         touch(them);
-        Warfare.LOGGER.info("[caravan] {}'s caravan reached {} with {} ({})", t.fromName, t.toName, what,
+        if (bird && now - t.arrive < LANDING_WINDOW) {
+            try {
+                BirdFlight.land(level, t, false);
+            } catch (final Throwable e) {
+                Warfare.LOGGER.warn("[bird] the {} could not be shown landing at {}: {}", t.kind, t.toName, e.toString());
+            }
+        }
+        Warfare.LOGGER.info("[caravan] {}'s {} reached {} with {} ({})", t.fromName, bird ? t.kind : "caravan", t.toName, what,
                 where == 3 ? "to the builder" : where == 2 ? "on the porch" : where == 1 ? "into the post" : "into the warehouse");
     }
 
@@ -790,6 +1140,10 @@ public final class Caravans extends SavedData {
         final IColony mine = colony(level, t.from);
         trips.remove(t);
         READY.remove(t.id);
+        if (t.isBird()) {
+            birdHome(server, level, mine, t);
+            return;
+        }
         if (mine == null || level == null) {
             if (!t.goods.isEmpty()) {
                 addToPorch(porchKey(t.from, t.dim), t.goods);
@@ -838,6 +1192,35 @@ public final class Caravans extends SavedData {
         }
         touch(mine);
         Warfare.LOGGER.info("[caravan] {}'s caravan is home from {} - {} of {} back", t.fromName, t.toName, back, t.everyone().length);
+    }
+
+    /** The bird is back in the loft: free to go again, with whatever it could not deliver. */
+    private void birdHome(final MinecraftServer server, final ServerLevel level, final IColony mine, final Trip t) {
+        if (mine == null || level == null) {
+            if (!t.goods.isEmpty()) {
+                addToPorch(porchKey(t.from, t.dim), t.goods);
+            }
+            Warfare.LOGGER.warn("[bird] {}'s {} came home to no colony", t.fromName, t.kind);
+            return;
+        }
+        final List<ItemStack> leftover = t.goods;
+        t.goods = new ArrayList<>();
+        if (!leftover.isEmpty()) {
+            deliver(level, mine, t.from, leftover);
+            notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.home_goods", true, t.kind, t.toName,
+                    Plunder.describe(leftover));
+        } else {
+            tellOnce(level, mine, t.from, t.to, "com.colonies_at_war.bird.msg.home", MessageUtils.MessagePriority.NORMAL, t.kind, t.toName);
+        }
+        if (server.overworld().getGameTime() - t.home < LANDING_WINDOW) {
+            try {
+                BirdFlight.land(level, t, true);
+            } catch (final Throwable e) {
+                Warfare.LOGGER.warn("[bird] the {} could not be shown coming home to {}: {}", t.kind, t.fromName, e.toString());
+            }
+        }
+        touch(mine);
+        Warfare.LOGGER.info("[bird] {}'s {} is home from {}", t.fromName, t.kind, t.toName);
     }
 
     /**
@@ -939,6 +1322,11 @@ public final class Caravans extends SavedData {
             } catch (final Throwable t) {
                 Warfare.LOGGER.debug("[caravan] carter sweep: {}", t.toString());
             }
+            try {
+                BirdFlight.sweep(level);
+            } catch (final Throwable t) {
+                Warfare.LOGGER.debug("[bird] flight sweep: {}", t.toString());
+            }
         }
         if (changed) {
             setDirty();
@@ -1012,7 +1400,7 @@ public final class Caravans extends SavedData {
     public static Trip tripFor(final ServerLevel level, final int colony, final int citizen) {
         final String dim = dimOf(level);
         for (final Trip t : of(level).trips) {
-            if (dim.equals(t.dim) && t.from == colony && t.carter == citizen) {
+            if (dim.equals(t.dim) && !t.isBird() && t.from == colony && t.carter == citizen) {
                 return t;
             }
         }
@@ -1099,8 +1487,8 @@ public final class Caravans extends SavedData {
         }
         if (!taken.isEmpty()) {
             data.setDirty();
-            Warfare.LOGGER.info("[caravan] {}'s caravan to {} robbed on the road of {} ({} of {} items taken so far)",
-                    t.fromName, t.toName, Plunder.describe(taken), t.robbed, t.setOutWith);
+            Warfare.LOGGER.info("[caravan] {}'s {} to {} robbed on the road of {} ({} of {} items taken so far)",
+                    t.fromName, t.isBird() ? t.kind : "caravan", t.toName, Plunder.describe(taken), t.robbed, t.setOutWith);
         }
         return taken;
     }
@@ -1180,6 +1568,7 @@ public final class Caravans extends SavedData {
         READY.clear();
         TOLD.clear();
         CaravanBeast.forget();
+        BirdFlight.forget();
         me.lovkar.war.ai.CaravanEscort.forget();
     }
 
