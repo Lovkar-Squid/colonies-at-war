@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/ldtteam/BlockUI/version/main/src/main/resources/assets/blockui/gui/block_ui.xsd"
+        size="190 244">
+
+    <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
+    <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
+          label="$(com.colonies_at_war.gui.allies.title)"/>
+    <button id="info" size="17 17" pos="162 10"
+            source="minecolonies:textures/gui/red_wax_information.png"
+            tooltip="$(com.minecolonies.core.building.help)"/>
+    <button id="pagecolonies" size="56 15" pos="36 25" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+            disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+            disabledsize="56 15"
+            label="$(com.colonies_at_war.gui.allies.page_colonies)"/>
+    <button id="pageletters" size="56 15" pos="98 25" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+            disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+            disabledsize="56 15"
+            label="$(com.colonies_at_war.gui.allies.page_letters)"/>
+    <text id="status" size="168 9" pos="11 42" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
+
+    <!-- every colony around, nearest first: four short lines and the one or two things to do -->
+    <view id="coloniespage" size="190 190" pos="0 52">
+        <list id="colonies" size="168 186" pos="11 0"
+              emptytext="$(com.colonies_at_war.gui.allies.alone)" emptycolor="black">
+            <box size="100% 46" linewidth="0">
+                <text id="name" size="126 9" pos="2 1" color="black" textscale="0.8" wrap="true"/>
+                <text id="state" size="126 7" pos="2 10" color="black" textscale="0.6" wrap="true"/>
+                <text id="detail" size="126 13" pos="2 17" color="black" textscale="0.6" wrap="true"/>
+                <text id="road" size="164 13" pos="2 31" color="black" textscale="0.6" wrap="true"/>
+                <button id="b1" size="34 14" pos="130 1" color="black" textscale="0.7"
+                        source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                        disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                        disabledsize="34 14"/>
+                <button id="b2" size="34 14" pos="130 16" color="black" textscale="0.7"
+                        source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                        disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                        disabledsize="34 14"/>
+            </box>
+        </list>
+    </view>
+
+    <!-- the colony's last ten letters, newest first -->
+    <view id="letterspage" size="190 190" pos="0 52">
+        <list id="letters" size="168 166" pos="11 0"
+              emptytext="$(com.colonies_at_war.gui.allies.no_letters)" emptycolor="black">
+            <box size="100% 34" linewidth="0">
+                <text id="when" size="164 7" pos="2 1" color="black" textscale="0.55" wrap="true"/>
+                <text id="line" size="164 25" pos="2 8" color="black" textscale="0.6" wrap="true"/>
+            </box>
+        </list>
+        <text id="unreadinfo" size="104 14" pos="11 172" color="black" textscale="0.6" wrap="true"/>
+        <button id="markread" size="56 17" pos="123 170" color="black"
+                source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                disabledsize="56 17"
+                label="$(com.colonies_at_war.gui.allies.mark_read)"/>
+    </view>
+</window>

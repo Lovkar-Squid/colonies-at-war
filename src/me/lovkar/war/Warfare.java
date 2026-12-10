@@ -227,6 +227,8 @@ public class Warfare {
                             .setRegistryName(CARAVAN_POST_ID)
                             .addBuildingModuleProducer(CaravanModules.CARTERS)
                             .addBuildingModuleProducer(CaravanModules.BAY)
+                            .addBuildingModuleProducer(CaravanModules.ALLIES)
+                            .addBuildingModuleProducer(CaravanModules.MARKET)
                             .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
                             .createBuildingEntry());
 
@@ -295,6 +297,8 @@ public class Warfare {
         // caravans: the trip clock, the pack llama that only lives while its caravan is leaving
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.Caravans::onServerTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.Market::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.CaravanBeast::onJoin);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
