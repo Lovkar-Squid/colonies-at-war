@@ -1046,8 +1046,8 @@ public final class PostGate {
                         && stay == null && friendly == null,
                 self + " / " + war + " " + atWar + " / " + leave + " " + notice + " / " + stay + " " + friendly);
         final Caravans.Sent nothing = Caravans.send(level, oakford, post, mill, 0, Caravans.BY_BIRD);
-        check("12. a bird is refused until the loft is built", nothing.trip() == null
-                && nothing.reason().startsWith("com.colonies_at_war.caravan.no.bird"), nothing.reason());
+        check("12. a bird asked for with nothing on the manifest is refused for that, not sent empty", nothing.trip() == null
+                && nothing.reason().startsWith("com.colonies_at_war.caravan.no.manifest"), nothing.reason());
 
         final ServerLevel nether = server.getLevel(Level.NETHER);
         IColony farrow = null;

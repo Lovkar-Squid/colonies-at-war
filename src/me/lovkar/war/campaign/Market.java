@@ -889,14 +889,18 @@ public final class Market extends SavedData {
         if (bay.loaded(line) < line.count) {
             return;
         }
-        if (Caravans.cannotDispatch(level, colony, post, a.from) != null) {
+        // a small load goes by the loft's bird when there is one home that takes it ("helpByBird"); the rest waits for a carter
+        final String bird = Caravans.birdFor(level, colony, post, a.from, line.kind, line.count);
+        if (bird == null && Caravans.cannotDispatch(level, colony, post, a.from) != null) {
             return;                                    // no carter free yet: next tick
         }
         final List<ItemStack> goods = bay.takeLine(line);
         if (goods.isEmpty()) {
             return;
         }
-        final Caravans.Sent sent = Caravans.dispatch(level, colony, post, a.from, goods, a.purpose(), a.id);
+        final Caravans.Sent sent = bird != null
+                ? Caravans.dispatchBird(level, colony, post, a.from, bird, goods, a.purpose(), a.id)
+                : Caravans.dispatch(level, colony, post, a.from, goods, a.purpose(), a.id);
         if (sent.trip() == null) {
             Caravans.backToPost(level, colony, colony.getID(), goods);
             bay.addMarket(a.from, a.item, a.count, a.purpose(), a.id);

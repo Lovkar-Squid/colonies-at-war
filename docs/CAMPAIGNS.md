@@ -472,8 +472,8 @@ stays wanted for the next caravan. Saved as `caravanBay`, each kind with a count
 count beside it; a hut without the tag reads empty.
 
 **Sending.** `Caravans.send(level, mine, post, to, guards, how)` refuses, in order: the gate
-above, a bird (C5), no built post, no carter, no carter free, nothing on the manifest, nothing
-arrived. Then it takes the goods, an escort of up to `min(guards, escort max)` of the War Room's
+above, no built post, no carter, no carter free, nothing on the manifest, nothing
+arrived (with `how` a bird, see Pigeons and eagles below). Then it takes the goods, an escort of up to `min(guards, escort max)` of the War Room's
 fit guards (`Campaigns.escortFor`, the warband's own `fitGuards`), marks the guards on campaign
 and writes a trip in phase `leaving`. Too few fit guards is no refusal: it goes with fewer and the
 letter says so.
@@ -531,7 +531,7 @@ or to its centre when it has none.
 The way home takes as long again.
 
 **Research** (Technology branch, each needing the post): Roadcraft (level 1, roads 0.10),
-Axles (2, +2 stacks), Falconry (2, an eagle from loft level 2, used from C5), Waystations (3,
+Axles (2, +2 stacks), Falconry (2, an eagle from loft level 2), Waystations (3,
 after Axles, roads 0.25 and +4 stacks).
 
 **The bridge.** Caravan ids start at `Caravans.FIRST_ID = 1L << 40`; War Room convoy ids come
@@ -543,8 +543,8 @@ Colonist Thieves 0.2.1 sees caravans without knowing they are new. `convoyCargo`
 `Caravans.rob` is `Campaigns.rob`'s rule: the last loaded first, never past half of `setOutWith`
 over every robbery, and the letters at both ends say so. New: `travellersNear(level, at, range)`,
 the same rows with a ninth field, the kind - 0 a War Room convoy, 1 a caravan, 2 a pigeon, 3 an
-eagle (birds from C5, and only here, never in `convoysNear`) - and `travellerKind(level, id)`:
-`"convoy"`, `"caravan"` (C5: `"pigeon"`, `"eagle"`), or `""` for an id unknown or no longer on
+eagle (birds only here, never in `convoysNear`; a bird's escort is 0) - and `travellerKind(level, id)`:
+`"convoy"`, `"caravan"`, `"pigeon"`, `"eagle"`, or `""` for an id unknown or no longer on
 the road.
 
 **The pack llama** is persistent, invulnerable, untamed (so its chest cannot be opened), named
@@ -561,7 +561,7 @@ goods, setOutWith, robbed, purpose, ref, departed, arrive, home, phase`, and the
 overworld); `standingAt`. Every key is optional: a 0.3.0 world has none and reads as no trips.
 Colony ids are per dimension, so every trip and porch keeps its dimension.
 
-**Commands.** `/caravan status` and `/caravan trips` (anyone who may open the colony's huts),
+**Commands.** `/caravan status`, `/caravan trips` and `/caravan loft` (anyone who may open the colony's huts),
 `/caravan load|unload <colony> <item> <count>`, `/caravan clear <colony>` and
 `/caravan send <colony> [guards] [caravan|bird]` (owner or officer; guards left out = as many as
 the post takes). The four that change something are `CaravanActionMessage.act`, the code the
@@ -578,6 +578,67 @@ read back; delivered less the theft with standing up by two, a second caravan th
 mending nothing; everyone home; a caravan arriving at an unloaded Millbrook waiting on the porch
 until it is loaded; one leaving an unloaded Oakford on paper; the refusals; the llama's tag; the
 packet's rights and rate; the four researches.
+
+## Pigeons and eagles — the loft (0.4.0)
+
+Small loads that should not wait for a carter go by a bird of the post's loft. A bird is a `Trip`
+like a caravan's, with `kind` `pigeon` or `eagle` (the field was saved from the start), carter 0, no
+guards, no beast, and phase `out` at once: there is nothing to wait for. Its id is a caravan id
+(`>= FIRST_ID`), so every bridge method that works by id works on it, and a bird robbed on the road
+loses up to half of what it set out with by the same rule as a caravan.
+
+**The loft.** Nothing is saved: a post keeps `pigeons(level)` = 0, 1, 1, 2, 2, 3 by level and
+`eagles(level, falconry)` (one from `eagleLevel`, 4; two at level 5; one from level 2 with the
+Falconry research), both zero when `birds` is off, and what is at home is that less the trips of
+that kind still out or coming back. A bird that is away is unavailable until `home`; the count
+cannot drift from the trips.
+
+**Time.** One way a bird takes `max(birdMinimumMinutes * 1200, round(caravanTicks * speed))` ticks,
+with `pigeonSpeed` 0.35 or `eagleSpeed` 0.25 of the ticks a caravan would take over the same road
+(research and post level included), and is home after as long again.
+
+**Load.** A pigeon takes one stack of at most `pigeonItems` (16) items; an eagle at most
+`eagleStacks` (2) stacks. `Caravans.choose` says which bird takes it, in this order of refusals:
+birds off, no post, no bird of the kind asked for, too big for every kept bird that was asked for
+(the reason names the limits), every bird that fits is away (the reason says when the first is back).
+A pigeon is tried before an eagle unless the verb says which.
+
+**Sending.** `/caravan send <colony> [guards] bird` (or the bay's By bird button) takes what has
+reached the post for that colony and puts it in the chosen bird: the whole manifest for that colony
+has to fit it, so a big manifest is refused with the limits rather than half sent. There is no carter
+to be free and no escort to find. `Caravans.BY_PIGEON` and `BY_EAGLE` ask for one kind.
+
+**By itself.** With `helpByBird` on (default), the Market sends a complete ask or builder-help line by
+a bird when `Caravans.birdFor` finds one that is home and takes it, and by caravan otherwise.
+Trades always go by caravan: both halves leave together and are meant to be a weighty thing.
+Letters at both ends say bird, not caravan, and the strings the Market shares are worded for either.
+
+**What is seen.** `BirdFlight`: a vanilla `item_display` entity with the stack of the token item
+`colonies_at_war:pigeon` or `:eagle` - never in anyone's inventory or the creative tab - whose model
+is cubes on vanilla concrete textures. It has two poses, wings up (the plain model) and wings down
+(custom model data 1), which the flight swaps so the wings beat - every three or four ticks for a
+pigeon, four or five for an eagle, which also glides a moment every fifth beat on the way out; it hops
+off the perch, climbs along the bearing of the colony it is bound for on a rising arc with a drift to
+either side, and is gone; if the receiving post is loaded the same flight comes in the other way with
+the wings slowing, flares and settles on the perch, and likewise when the bird comes home. It is
+moved every tick with the display's teleport interpolation, so the client needs nothing of ours. The
+trip does not depend on any of it: the clock is the same with nobody near. A display is tagged
+`colonies_at_war:bird` and, as the pack llama's strays are, one that is no flight of this run is
+discarded when its chunk loads and by the slow pass. If a display cannot be made, a puff of cloud and
+a wing sound are all there is. Perches are the blueprint's `perch` tags when it has any, else the top
+of the hut.
+
+**The loft tab** is `LoftModule` (nothing saved) with `LoftModuleView` and `LoftWindow`: the birds
+kept and at home, what each takes, why there is no eagle yet, and every bird of the post that is
+away. The bay's trips list shows birds beside caravans. `/caravan loft` is its twin.
+
+**Config** (`birds` section): `birds`, `pigeonItems`, `eagleStacks`, `pigeonSpeed`, `eagleSpeed`,
+`birdMinimumMinutes`, `eagleLevel`, and `helpByBird` among the caravans.
+
+Proven in `birdgate` (a rig probe): the loft's counts by post level, with and without Falconry; a
+pigeon sent, its display in the air swapping poses and gone at the end of its flight; the load
+limits and every refusal; an ask going by bird and one too big for it by caravan; the bridge's
+rows and kinds for a bird; a bird robbed to at most half; and the bird home and free again.
 
 ## The Market — trades, asks and builder help (0.4.0)
 

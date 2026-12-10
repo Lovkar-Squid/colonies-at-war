@@ -314,6 +314,10 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                     return no(sent.reason());
                 }
                 final Caravans.Trip t = sent.trip();
+                if (t.isBird()) {
+                    return yes(Component.translatable("com.colonies_at_war.bird.done.send", Component.translatable(Caravans.kindKey(t.kind)),
+                            t.toName, Plunder.describe(t.goods), Caravans.span(t.travel)));
+                }
                 final String carter = mine.getCitizenManager().getCivilian(t.carter) == null
                         ? "The carter" : mine.getCitizenManager().getCivilian(t.carter).getName();
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.send", carter, t.toName,

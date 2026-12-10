@@ -26,12 +26,24 @@
 - **On the road.** A minute for every 200 blocks, never less than two, and each level of the post after the first takes a tenth off; the carter and the escort come home after as long again. The post's Road page shows every caravan out from the colony or coming to it, when it is due, its escort, and whether thieves had it.
 - **Arrival.** The goods go into the neighbour's warehouse, or its Caravan Post when the warehouse is full or not loaded, or wait on its porch until there is room: never on the ground. The neighbour thinks a little better of the sender, once a day for each pair. Both colonies get a letter.
 - **Who may receive one.** Any colony in the same dimension that is not at war with you and whose alliance with you is not ending under notice. A server may limit caravans to allies (`caravansToNonAllies`).
-- **Research.** Four new studies in the Technology branch, each needing a Caravan Post: Roadcraft and Waystations take a tenth and then a quarter off every trip, Axles add two and then four stacks to every caravan, and Falconry is for the messenger birds that come later in 0.4.0.
+- **Research.** Four new studies in the Technology branch, each needing a Caravan Post: Roadcraft and Waystations take a tenth and then a quarter off every trip, Axles add two and then four stacks to every caravan, and Falconry brings an eagle to the loft from post level 2.
 - **Commands.** `/caravan status`, `/caravan trips`, `/caravan load|unload <colony> <item> <count>`, `/caravan clear <colony>` and `/caravan send <colony> [guards]`, by the same ranks as the alliance commands. Every button of the bay has its twin.
 - **Thieves.** Colonist Thieves sees caravans on the road the way it sees War Room convoys and may rob one of up to half of what it set out with. `WarBridge` gains `travellersNear` and `travellerKind`, which say what is travelling; its eleven earlier methods are unchanged.
 - **War Room convoys stay as they were**, and are still the only way to send to a kingdom. The convoy tab now mentions the post.
 - Ten new server settings under `caravans`: `caravans` (on), `caravanMinutesPer200` (1.0), `caravanMinimumMinutes` (2.0), `caravanLevelSpeedup` (0.10), `caravanLoadPercent` (100), `caravanEscortPerLevel` (2), `caravanWalkOut` (48), `caravanBeast` (on), `caravanStanding` (2) and `caravansToNonAllies` (on).
 - Worlds from 0.3.0 load as they were, with no caravans.
+
+## Pigeons and eagles
+
+- **The loft.** Every Caravan Post keeps messenger birds: pigeons from level 1 (0, 1, 1, 2, 2 and 3 by level) and an eagle from level 4 (two at level 5), or from level 2 with the Falconry research. A new Loft tab shows which are home and which are away, what each carries and why there is no eagle yet. `/caravan loft` says the same.
+- **By bird.** The bay has a By bird button above Send, with a line beside it that says which bird would take the load and how long it flies, or why none can; `/caravan send <colony> [guards] bird` does the same. A bird needs no carter and no escort: it takes what has reached the post for that colony and is off at once. A pigeon carries one stack of up to 16 items, an eagle two stacks; a bigger load is refused with the limits. A pigeon takes about a third of a caravan's time over the same road, an eagle a quarter, never under half a minute, and is home again after as long. Thieves may still catch one and take up to half.
+- **Small asks go by bird by themselves.** An ask or a builder's help that fits a bird and finds one at home goes by bird, and by caravan when none does. Trades always go by caravan. The letters at both ends say which.
+- **You see them go.** A pigeon or eagle hops off the loft, beats its wings, and climbs away along the bearing of the colony it is bound for; when the colony at the other end is loaded it lands on their loft, wings slowing, and the bird that comes home lands the same way. They are item displays with models made of cubes on vanilla textures, so nothing needs installing on the client.
+- Eight new server settings: `helpByBird` (on) under `caravans`, and a new `birds` section: `birds` (on), `pigeonItems` (16), `eagleStacks` (2), `pigeonSpeed` (0.35), `eagleSpeed` (0.25), `birdMinimumMinutes` (0.5) and `eagleLevel` (4).
+- **Bridge.** `travellersNear` now lists birds (kinds 2 and 3, escort 0) and `travellerKind` answers `"pigeon"` and `"eagle"`; `convoysNear` still never lists them.
+- The asks and help letters are worded so that they read right for a bird as well as a caravan.
+- Worlds from earlier 0.4.0 builds load as they were, with every bird at home.
+- Two static checks guard the words: `tools/check_fit.py` lays out every line of the bay and the loft in the vanilla font and fails when one would lose words in its pane, and `tools/check_lang.py` now fails on an "a" or "an" right before a filled-in word, which would read "a eagle".
 
 ## Allies, trades, asks and builder help
 

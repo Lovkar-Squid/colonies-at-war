@@ -87,21 +87,19 @@ public class BuildingCaravanPost extends AbstractBuilding {
         return Math.max(0, WarConfig.caravanEscortPerLevel()) * level(level);
     }
 
-    /** Pigeons the loft keeps at this level (the loft itself comes later in 0.4.0). */
+    /** Pigeons the loft keeps at this level, before the {@code birds} setting: 1, 1, 2, 2, 3. */
     public static int pigeons(final int level) {
         return PIGEONS[level(level)];
     }
 
-    /** Eagles the loft keeps: one at level 4, two at 5, one from level 2 with Falconry. */
+    /**
+     * Eagles the loft keeps at this level, before the {@code birds} setting: one from {@code eagleLevel}
+     * (4), two at level 5, and one from level 2 with the Falconry research.
+     */
     public static int eagles(final int level, final boolean falconry) {
         final int l = level(level);
-        if (l >= 5) {
-            return 2;
-        }
-        if (l >= 4) {
-            return 1;
-        }
-        return falconry && l >= 2 ? 1 : 0;
+        final int plain = l >= Math.max(1, WarConfig.eagleLevel()) ? (l >= 5 ? 2 : 1) : 0;
+        return falconry && l >= 2 ? Math.max(1, plain) : plain;
     }
 
     /** The first place the blueprint marks with this tag, or the hut block when it marks none. */

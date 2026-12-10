@@ -45,6 +45,7 @@
     "/caravan asks": "the Market tab's Deals page: every trade, ask and call for help, and where each stands",
     "/caravan help list": "the Market tab's Builders page: what the builders wait for, numbered for /caravan help post",
     "/caravan letters": "the letters shown at login",
+    "/caravan loft": "the Loft tab: the birds the post keeps, which are home, what each carries and takes",
     "/caravan status": "the Caravan Post's Bay tab: level, load, escort, carters and what is loading for whom",
     "/caravan trips": "the Bay tab's Road page: every caravan out from the colony or coming to it"
   }
