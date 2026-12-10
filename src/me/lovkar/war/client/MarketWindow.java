@@ -439,6 +439,8 @@ public class MarketWindow extends AbstractModuleWindow<MarketModuleView> {
                 : give.getHoverName().copy().withStyle(ChatFormatting.BLACK));
         text("wantname", want.isEmpty() ? Component.translatable("com.colonies_at_war.gui.market.pick").withStyle(ChatFormatting.DARK_GRAY)
                 : want.getHoverName().copy().withStyle(ChatFormatting.BLACK));
+        text("pickhint", Component.translatable(asking ? "com.colonies_at_war.gui.market.pick_hint_ask"
+                : "com.colonies_at_war.gui.market.pick_hint").withStyle(ChatFormatting.BLACK));
         final ButtonImage propose = findPaneOfTypeByID("propose", ButtonImage.class);
         if (propose != null) {
             propose.setText(Component.translatable(asking ? "com.colonies_at_war.gui.market.ask_button"

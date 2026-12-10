@@ -28,7 +28,7 @@
               emptytext="$(com.colonies_at_war.gui.allies.alone)" emptycolor="black">
             <box size="100% 46" linewidth="0">
                 <text id="name" size="120 9" pos="2 1" color="black" textscale="0.8" wrap="true"/>
-                <text id="state" size="120 7" pos="2 10" color="black" textscale="0.6" wrap="true"/>
+                <text id="state" size="122 7" pos="2 10" color="black" textscale="0.6" wrap="true"/>
                 <text id="detail" size="120 13" pos="2 17" color="black" textscale="0.6" wrap="true"/>
                 <text id="road" size="156 13" pos="2 31" color="black" textscale="0.6" wrap="true"/>
                 <button id="b1" size="34 14" pos="124 1" color="black" textscale="0.7"

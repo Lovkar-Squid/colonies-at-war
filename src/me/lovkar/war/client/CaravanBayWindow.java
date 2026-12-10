@@ -17,7 +17,6 @@ import me.lovkar.war.network.CaravanActionMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -283,10 +282,11 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
                 dest.setText((place.ally()
                         ? Component.translatable("com.colonies_at_war.gui.caravan.dest_ally", place.name())
                         : Component.literal(place.name())).withStyle(ChatFormatting.BLACK));
+                // the reason itself is too long for this line; it is written out beside Send and By bird
                 destInfo.setText(place.open()
                         ? Component.translatable("com.colonies_at_war.gui.caravan.dest_info", place.blocks(), minutes(place.ticks()))
                                 .withStyle(ChatFormatting.DARK_GRAY)
-                        : Terms.text(place.reason()).copy().withStyle(ChatFormatting.DARK_RED));
+                        : Component.translatable("com.colonies_at_war.gui.caravan.dest_closed").withStyle(ChatFormatting.DARK_RED));
             }
         }
         final Text loadInfo = findPaneOfTypeByID("loadinfo", Text.class);
@@ -514,9 +514,12 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
     private void fillCarter(final CaravanBayModuleView.Carter carter, final Pane row) {
         final Text who = row.findPaneOfTypeByID("who", Text.class);
         if (who != null) {
-            final MutableComponent line = Component.literal(carter.name() + " - ")
-                    .append(Component.translatable(carter.key(), carter.arg()));
-            who.setText(line.withStyle(carter.free() ? ChatFormatting.BLACK : ChatFormatting.DARK_BLUE));
+            who.setText(Component.literal(carter.name()).withStyle(ChatFormatting.BLACK));
+        }
+        final Text doing = row.findPaneOfTypeByID("doing", Text.class);
+        if (doing != null) {
+            doing.setText(Component.translatable(carter.key(), carter.arg())
+                    .withStyle(carter.free() ? ChatFormatting.DARK_GREEN : ChatFormatting.DARK_BLUE));
         }
     }
 

@@ -21,7 +21,7 @@
             disabledsize="80 17"
             label="$(com.colonies_at_war.gui.walls.mend)"/>
 
-    <list id="pieces" size="168 178" pos="11 62"
+    <list id="pieces" size="168 170" pos="11 62"
           emptytext="$(com.colonies_at_war.gui.walls.empty)" emptycolor="black">
         <box size="100% 26" linewidth="0">
             <text id="what" size="104 11" pos="3 1" color="black"/>

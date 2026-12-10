@@ -138,8 +138,9 @@ public class AlliesWindow extends AbstractModuleWindow<AlliesModuleView> {
         final int unread = moduleView.unreadCount(me());
         final Text status = findPaneOfTypeByID("status", Text.class);
         if (status != null) {
+            // with no colony around the list says so itself; the line would only say it twice
             status.setText(moduleView.neighbours().isEmpty()
-                    ? Component.translatable("com.colonies_at_war.gui.allies.alone").withStyle(ChatFormatting.DARK_GRAY)
+                    ? Component.empty()
                     : waiting > 0
                     ? Component.translatable("com.colonies_at_war.gui.allies.status_offers", allies, waiting).withStyle(ChatFormatting.DARK_BLUE)
                     : Component.translatable("com.colonies_at_war.gui.allies.status", allies, moduleView.neighbours().size())
