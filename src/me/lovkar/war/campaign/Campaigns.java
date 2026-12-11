@@ -752,7 +752,7 @@ public class Campaigns extends SavedData {
         final CaravanGuardsModule guards = CaravanGuardsModule.of(post);
         final List<ICitizenData> assigned = guards == null ? List.of() : guards.guards();
         if (!assigned.isEmpty()) {
-            return fitOf(assigned, colony.getTravellingManager(), wanted);
+            return fitOf(rested(assigned), colony.getTravellingManager(), wanted);
         }
         return lent(colony, wanted);
     }
@@ -769,7 +769,18 @@ public class Campaigns extends SavedData {
                 free.add(guard);
             }
         }
-        return fitOf(free, colony.getTravellingManager(), wanted);
+        return fitOf(rested(free), colony.getTravellingManager(), wanted);
+    }
+
+    /** These guards without the wounded: a guard hurt in an ambush (or anywhere else) rests and rides with no caravan. */
+    private static List<ICitizenData> rested(final Iterable<ICitizenData> guards) {
+        final List<ICitizenData> out = new ArrayList<>();
+        for (final ICitizenData guard : guards) {
+            if (!CaravanGuardsModule.wounded(guard)) {
+                out.add(guard);
+            }
+        }
+        return out;
     }
 
     /**
@@ -781,7 +792,7 @@ public class Campaigns extends SavedData {
             final CaravanGuardsModule guards = CaravanGuardsModule.of(post);
             final List<ICitizenData> assigned = guards == null ? List.of() : guards.guards();
             if (!assigned.isEmpty()) {
-                return fitOf(assigned, colony.getTravellingManager(), 0).size();
+                return fitOf(rested(assigned), colony.getTravellingManager(), 0).size();
             }
             return lent(colony, 0).size();
         } catch (final Throwable t) {

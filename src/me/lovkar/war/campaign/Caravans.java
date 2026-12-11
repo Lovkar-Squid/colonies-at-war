@@ -150,6 +150,16 @@ public final class Caravans extends SavedData {
         public int asked;
         public String fromName = "";
         public String toName = "";
+        /**
+         * The game time of the bandits' ambush on the way out, decided when it left ({@link Ambush#decide}); 0 for none, and
+         * 0 again once it has happened. A trip saved before 0.4.1 has none.
+         */
+        public long ambushAt;
+        /** What the ambush came to: "" (none yet), {@link Ambush#DRIVEN_OFF} or {@link Ambush#LOST}. */
+        public String ambush = Ambush.NONE;
+        /** The guards (citizen ids) who come home wounded from the ambush, and those who fell in it (with caravanGuardsCanDie). */
+        public int[] hurt = new int[0];
+        public int[] fallen = new int[0];
 
         /** Where a caravan on the road is now: on the straight line from its post to where it goes, by the clock. */
         public BlockPos whereNow(final long now) {
@@ -194,6 +204,16 @@ public final class Caravans extends SavedData {
         }
     }
 
+    /**
+     * A wound, or a death, a guard owes from an ambush and has not yet had: he is home, but his entity is not in the
+     * world to take it. Tried again in the slow pass; given up after {@link #TOLL_KEPT} ticks.
+     */
+    public record Toll(int colony, String dim, int citizen, boolean dead, long since) {
+    }
+
+    /** How long a toll waits for its guard's entity to be there: three days. */
+    public static final long TOLL_KEPT = 3L * 24000L;
+
     /** What {@link #send} did: the trip, or the reason there is none. */
     public record Sent(Trip trip, String reason) {
     }
@@ -204,6 +224,8 @@ public final class Caravans extends SavedData {
     private final Map<String, List<ItemStack>> porch = new LinkedHashMap<>();
     /** When a caravan last mended standing between two colonies, "from->to". */
     private final Map<String, Long> standingAt = new HashMap<>();
+    /** Wounds and deaths from ambushes that wait for the guard's entity: see {@link Toll}. */
+    private final List<Toll> tolls = new ArrayList<>();
 
     /** Transient: trips whose carter has walked them out and that may leave now. */
     private static final Set<Long> READY = ConcurrentHashMap.newKeySet();
@@ -228,7 +250,7 @@ public final class Caravans extends SavedData {
         return level.dimension().location().toString();
     }
 
-    private static ServerLevel levelOf(final MinecraftServer server, final String dim) {
+    static ServerLevel levelOf(final MinecraftServer server, final String dim) {
         try {
             return server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dim)));
         } catch (final Throwable t) {
@@ -683,6 +705,7 @@ public final class Caravans extends SavedData {
         t.home = t.arrive + Math.max(1, t.travel);
         t.phase = OUT;
         READY.remove(t.id);
+        Ambush.decide(t);               // bandits, rarely, on a long road: settled now, played out by the clock
         final IColony mine = colony(level, t.from);
         if (mine != null) {
             final ITravellingManager travel = mine.getTravellingManager();
@@ -1098,6 +1121,10 @@ public final class Caravans extends SavedData {
                         }
                     }
                     case OUT -> {
+                        if (t.ambushAt > 0L && now >= t.ambushAt) {
+                            Ambush.strike(server, t);
+                            changed = true;
+                        }
                         if (now >= t.arrive) {
                             arrive(server, t, now);
                             changed = true;
@@ -1284,6 +1311,7 @@ public final class Caravans extends SavedData {
             Standing.setOnCampaign(one, false);
             back++;
         }
+        owe(server, t);
         final List<ItemStack> leftover = t.goods;
         t.goods = new ArrayList<>();
         if (!leftover.isEmpty()) {
@@ -1413,6 +1441,11 @@ public final class Caravans extends SavedData {
                 Warfare.LOGGER.debug("[caravan] porch {} could not be emptied: {}", key, t.toString());
             }
         }
+        try {
+            changed |= settleTolls(server);
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[caravan] wounds from the road: {}", t.toString());
+        }
         for (final ServerLevel level : server.getAllLevels()) {
             try {
                 CaravanBeast.sweep(level);
@@ -1443,6 +1476,56 @@ public final class Caravans extends SavedData {
         if (changed) {
             setDirty();
         }
+    }
+
+    /**
+     * The guards of an ambush are home: the wounded come back with {@link Ambush#WOUNDED_HEALTH} of their health and
+     * the fallen die, as soon as their entities are there - now, or in the slow pass if they are not yet.
+     */
+    private void owe(final MinecraftServer server, final Trip t) {
+        final ServerLevel level = levelOf(server, t.dim);
+        final IColony mine = colony(level, t.from);
+        if (mine == null) {
+            return;
+        }
+        final long now = now(server);
+        for (final boolean dead : new boolean[]{false, true}) {
+            for (final int id : dead ? t.fallen : t.hurt) {
+                final ICitizenData guard = mine.getCitizenManager().getCivilian(id);
+                if (guard == null) {
+                    continue;
+                }
+                if (!(dead ? Ambush.fall(guard) : Ambush.wound(guard))) {
+                    tolls.add(new Toll(t.from, t.dim, id, dead, now));
+                }
+            }
+        }
+    }
+
+    /** Slow pass: the wounds and deaths whose guards were not in the world at the homecoming, tried again. */
+    private boolean settleTolls(final MinecraftServer server) {
+        boolean changed = false;
+        final long now = now(server);
+        for (final Toll toll : new ArrayList<>(tolls)) {
+            final ServerLevel level = levelOf(server, toll.dim());
+            final IColony mine = colony(level, toll.colony());
+            final ICitizenData guard = mine == null ? null : mine.getCitizenManager().getCivilian(toll.citizen());
+            if (guard == null || now - toll.since() > TOLL_KEPT) {
+                tolls.remove(toll);              // gone, or too long ago to still be a wound
+                changed = true;
+            } else if (Standing.onCampaign(guard) || holds(level, toll.colony(), toll.citizen())) {
+                continue;                        // away again on another trip: his wound waits for his entity
+            } else if (toll.dead() ? Ambush.fall(guard) : Ambush.wound(guard)) {
+                tolls.remove(toll);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /** The wounds and deaths still owed to guards whose entities are not in the world: for the probe. */
+    public static List<Toll> tolls(final MinecraftServer server) {
+        return new ArrayList<>(of(server).tolls);
     }
 
     private boolean drainPorch(final MinecraftServer server, final String key) {
@@ -1575,10 +1658,22 @@ public final class Caravans extends SavedData {
      * from the trip, and the letters at the far end say so.
      */
     public static List<ItemStack> rob(final ServerLevel level, final long id, final int maxStacks) {
-        final List<ItemStack> taken = new ArrayList<>();
-        final Caravans data = of(level);
         final Trip t = byId(level, id);
         if (t == null || maxStacks <= 0 || !t.onTheRoad(now(level.getServer())) || !dimOf(level).equals(t.dim)) {
+            return new ArrayList<>();
+        }
+        return take(level, t, maxStacks);
+    }
+
+    /**
+     * What a robbery takes, once it is known to be on this trip's road ({@link #rob} checks that; the bandits' ambush,
+     * which the clock may play out a moment after the caravan is due, does not need to): the half rule over every
+     * robbery of the trip together.
+     */
+    static List<ItemStack> take(final ServerLevel level, final Trip t, final int maxStacks) {
+        final List<ItemStack> taken = new ArrayList<>();
+        final Caravans data = of(level);
+        if (maxStacks <= 0) {
             return taken;
         }
         if (t.setOutWith <= 0) {
@@ -1718,6 +1813,18 @@ public final class Caravans extends SavedData {
             one.putInt("asked", t.asked);
             one.putString("fromName", t.fromName == null ? "" : t.fromName);
             one.putString("toName", t.toName == null ? "" : t.toName);
+            if (t.ambushAt > 0L) {
+                one.putLong("ambushAt", t.ambushAt);
+            }
+            if (!t.ambush.isEmpty()) {
+                one.putString("ambush", t.ambush);
+            }
+            if (t.hurt.length > 0) {
+                one.putIntArray("hurt", t.hurt);
+            }
+            if (t.fallen.length > 0) {
+                one.putIntArray("fallen", t.fallen);
+            }
             list.add(one);
         }
         tag.put("trips", list);
@@ -1733,6 +1840,19 @@ public final class Caravans extends SavedData {
             standing.putLong(e.getKey(), e.getValue());
         }
         tag.put("standingAt", standing);
+        final ListTag owed = new ListTag();
+        for (final Toll toll : tolls) {
+            final CompoundTag one = new CompoundTag();
+            one.putInt("colony", toll.colony());
+            one.putString("dim", toll.dim());
+            one.putInt("citizen", toll.citizen());
+            one.putBoolean("dead", toll.dead());
+            one.putLong("since", toll.since());
+            owed.add(one);
+        }
+        if (!owed.isEmpty()) {
+            tag.put("tolls", owed);
+        }
         return tag;
     }
 
@@ -1789,6 +1909,11 @@ public final class Caravans extends SavedData {
             t.asked = one.getInt("asked");
             t.fromName = one.getString("fromName");
             t.toName = one.getString("toName");
+            // new in 0.4.1: a trip from an older world has no ambush, none happened and nobody is owed a wound
+            t.ambushAt = one.contains("ambushAt") ? Math.max(0L, one.getLong("ambushAt")) : 0L;
+            t.ambush = one.contains("ambush") ? one.getString("ambush") : Ambush.NONE;
+            t.hurt = one.contains("hurt") ? one.getIntArray("hurt") : new int[0];
+            t.fallen = one.contains("fallen") ? one.getIntArray("fallen") : new int[0];
             if (t.id >= FIRST_ID) {
                 out.trips.add(t);
                 out.next = Math.max(out.next, t.id + 1);
@@ -1804,6 +1929,11 @@ public final class Caravans extends SavedData {
         final CompoundTag standing = tag.getCompound("standingAt");
         for (final String key : standing.getAllKeys()) {
             out.standingAt.put(key, standing.getLong(key));
+        }
+        for (final Tag raw : tag.getList("tolls", Tag.TAG_COMPOUND)) {
+            final CompoundTag one = (CompoundTag) raw;
+            out.tolls.add(new Toll(one.getInt("colony"), one.contains("dim") ? one.getString("dim") : Level.OVERWORLD.location().toString(),
+                    one.getInt("citizen"), one.getBoolean("dead"), one.getLong("since")));
         }
         return out;
     }
