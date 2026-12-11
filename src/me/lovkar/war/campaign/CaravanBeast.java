@@ -5,20 +5,31 @@ import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.entity.animal.horse.Llama;
+import net.minecraft.world.entity.animal.horse.Variant;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,185 +37,352 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The pack llama: the caravan as it looks while it leaves.
+ * The animals of a caravan, as it looks while it leaves: a pack llama from a post of level 1, and from level 2 the animals
+ * that pull its wagon ({@link CaravanWagon}): a donkey at level 2, a horse at 3, a pair of horses at 4 and 5 (the pair of one
+ * coat; at level 5 in red-dyed leather armour, to match the post's awnings).
  *
- * <p>It is for the eye and nothing else. The goods are in the trip, never in the llama; its chest
- * stays shut and empty (an untamed llama's pack cannot be opened), it cannot be hurt, and it is
- * gone the moment the caravan is on the road. A llama is only ever the current one of a trip still
- * leaving: one found with any other caravan's mark - after a restart, a crash, a chunk saved at
- * the wrong moment - is taken away, by the slow pass when it is loaded and when its chunk loads.</p>
+ * <p>They are for the eye and nothing else. The goods are in the trip, never in an animal; a llama's chest stays shut and
+ * empty, nothing can be put on or taken off any of them, they cannot be hurt or ridden or unleashed, and they are gone
+ * the moment the caravan is on the road. An animal is only ever one of the current animals of a trip still leaving: one found
+ * with any other caravan's mark - after a restart, a crash, a chunk saved at the wrong moment - is taken away, by the slow pass
+ * when it is loaded and when its chunk loads.</p>
  */
 public final class CaravanBeast {
     private CaravanBeast() {
     }
 
-    /** The mark in a llama's persistent data: the id of the trip it walks out with. */
+    /** The mark in an animal's persistent data: the id of the trip it walks out with. */
     public static final String TAG = "colonies_at_war:caravan";
     /** Names a pack llama answers to. */
     private static final List<String> NAMES = List.of("Bramble", "Clover", "Juniper", "Thistle", "Hazel");
-    /** Past this many blocks from the carter the llama is brought to heel rather than let the lead snap. */
+    private static final List<String> DONKEY_NAMES = List.of("Pepper", "Nutmeg", "Clementine", "Biscuit");
+    private static final List<String> HORSE_NAMES = List.of("Chestnut", "Barley", "Dapple", "Ember", "Willow", "Rowan");
+    /** Coats that go with a dark oak wagon, one for a whole team. */
+    private static final List<Variant> COATS = List.of(Variant.CHESTNUT, Variant.BROWN, Variant.DARK_BROWN, Variant.BLACK, Variant.GRAY);
+    /** The red of vanilla's red dye, for the level 5 team's armour. */
+    private static final int RED = 0xB02E26;
+    /** Past this many blocks from the carter an animal is brought to heel rather than let the lead snap. */
     private static final double HEEL = 7.0;
+    /** Where an animal stands behind the carter, and how far apart a pair stands. */
+    private static final double BACK = 2.4;
+    private static final double ABREAST = 1.5;
+    /** Closer than this (blocks) to its place behind the carter, an animal is let stand; farther, it is walked there. */
+    private static final double NEAR = 2.0;
 
-    /** Transient: the llama each leaving trip has now. */
-    private static final Map<Long, UUID> LLAMAS = new ConcurrentHashMap<>();
-    /** Transient: the leaving trips that have had their one go at a llama. */
+    /** What pulls a caravan out of a post of this level: the animal and how many. */
+    public enum Team {
+        LLAMA(1), DONKEY(1), HORSE(1), PAIR(2);
+
+        public final int count;
+
+        Team(final int count) {
+            this.count = count;
+        }
+
+        /** Whether this team pulls a wagon. */
+        public boolean wagon() {
+            return this != LLAMA;
+        }
+    }
+
+    /** The team of a post of this level (1..5): llama at level 1 or with {@code caravanWagons} off, else donkey, horse, a pair, a pair. */
+    public static Team teamFor(final int level) {
+        if (!WarConfig.caravanWagons() || level < 2) {
+            return Team.LLAMA;
+        }
+        return level == 2 ? Team.DONKEY : level == 3 ? Team.HORSE : Team.PAIR;
+    }
+
+    /** Transient: the animals each leaving trip has now. */
+    private static final Map<Long, List<UUID>> BEASTS = new ConcurrentHashMap<>();
+    /** Transient: the leaving trips that have had their one go at their animals. */
     private static final Set<Long> TRIED = ConcurrentHashMap.newKeySet();
 
-    /** The trip's llama, if it has one and it is loaded. */
-    public static Llama of(final ServerLevel level, final long trip) {
-        final UUID uuid = LLAMAS.get(trip);
-        if (uuid == null || level == null) {
-            return null;
+    /** The level of the post this carter works for, 1 if he has none. */
+    public static int postLevel(final AbstractEntityCitizen carter) {
+        if (carter != null && carter.getCitizenData() != null
+                && carter.getCitizenData().getWorkBuilding() instanceof BuildingCaravanPost post) {
+            return Math.max(1, Math.min(BuildingCaravanPost.MAX_LEVEL, post.getBuildingLevel()));
         }
-        final Entity e = level.getEntity(uuid);
-        return e instanceof Llama llama && llama.isAlive() ? llama : null;
+        return 1;
+    }
+
+    /** The trip's animals that are loaded and alive, in the order they were made. */
+    public static List<Animal> animals(final ServerLevel level, final long trip) {
+        final List<Animal> out = new ArrayList<>();
+        final List<UUID> ids = BEASTS.get(trip);
+        if (ids == null || level == null) {
+            return out;
+        }
+        for (final UUID uuid : ids) {
+            final Entity e = level.getEntity(uuid);
+            if (e instanceof Animal animal && animal.isAlive()) {
+                out.add(animal);
+            }
+        }
+        return out;
+    }
+
+    /** The trip's first animal, if it has one and it is loaded. */
+    public static Animal of(final ServerLevel level, final long trip) {
+        final List<Animal> all = animals(level, trip);
+        return all.isEmpty() ? null : all.get(0);
     }
 
     /**
-     * The llama for this trip, beside the carter: at the post's {@code stable} if the blueprint has
-     * one near him, else where he stands. Spawned once a trip: a second call returns the one there
-     * is, and a llama that went (killed, unloaded) is not replaced. None on a server with animals
-     * off ({@code spawn-animals=false}), where vanilla would discard it on its first tick.
+     * The animals for this trip, beside the carter: at the post's {@code stable} if the blueprint has one near him, else where
+     * he stands. Made once a trip: a second call returns the ones there are, and animals that went (killed, unloaded) are not
+     * replaced. None on a server with animals off ({@code spawn-animals=false}), where vanilla would discard them on their first tick.
      */
-    public static Llama spawn(final Caravans.Trip trip, final AbstractEntityCitizen carter) {
+    public static List<Animal> spawn(final Caravans.Trip trip, final AbstractEntityCitizen carter) {
         if (!WarConfig.caravanBeast() || trip == null || carter == null || !(carter.level() instanceof ServerLevel level)) {
-            return null;
+            return List.of();
         }
-        final Llama already = of(level, trip.id);
-        if (already != null) {
-            return already;
+        if (BEASTS.containsKey(trip.id)) {
+            return animals(level, trip.id);
         }
         if (!TRIED.add(trip.id)) {
-            return null;
+            return List.of();
         }
         if (!level.getServer().isSpawningAnimals()) {
-            Warfare.LOGGER.debug("[caravan] no pack llama for {}'s caravan: the server has animals off", trip.fromName);
-            return null;
+            Warfare.LOGGER.debug("[caravan] no animals for {}'s caravan: the server has animals off", trip.fromName);
+            return List.of();
         }
-        final Llama llama = EntityType.LLAMA.create(level);
-        if (llama == null) {
-            return null;
-        }
+        final int post = postLevel(carter);
+        final Team team = teamFor(post);
         BlockPos at = carter.blockPosition();
-        final BuildingCaravanPost post = carter.getCitizenData() != null
+        final BuildingCaravanPost building = carter.getCitizenData() != null
                 && carter.getCitizenData().getWorkBuilding() instanceof BuildingCaravanPost p ? p : null;
-        if (post != null) {
-            final BlockPos stable = post.tag("stable");
-            if (!stable.equals(post.getPosition()) && stable.distSqr(carter.blockPosition()) < 24 * 24) {
+        if (building != null) {
+            final BlockPos stable = building.tag("stable");
+            if (!stable.equals(building.getPosition()) && stable.distSqr(carter.blockPosition()) < 24 * 24) {
                 at = stable;
             }
         }
         final int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ());
         final BlockPos ground = at.getY() < y - 1 ? at : new BlockPos(at.getX(), y, at.getZ());
-        llama.moveTo(ground.getX() + 0.5, ground.getY(), ground.getZ() + 0.5, carter.getYRot(), 0f);
-        llama.setVariant(Llama.Variant.byId(level.getRandom().nextInt(4)));
-        llama.setAge(0);
-        llama.setChest(true);
-        llama.setInvulnerable(true);
-        llama.setPersistenceRequired();
-        llama.setBodyArmorItem(new ItemStack(Items.BROWN_CARPET));
-        llama.setCustomName(Component.empty().append(Component.literal(NAMES.get((int) Math.floorMod(trip.id, NAMES.size())))));
-        llama.getPersistentData().putLong(TAG, trip.id);
-        // known before it joins the level, so the join check lets exactly this one in
-        LLAMAS.put(trip.id, llama.getUUID());
-        if (!level.addFreshEntity(llama)) {
-            LLAMAS.remove(trip.id);
-            return null;
+        final Vec3 across = across(carter.getYRot());
+        final Variant coat = COATS.get((int) Math.floorMod(trip.id, COATS.size()));
+        final List<UUID> ids = new ArrayList<>();
+        // known before they join the level, so the join check lets exactly these in
+        BEASTS.put(trip.id, ids);
+        final List<Animal> made = new ArrayList<>();
+        for (int i = 0; i < team.count; i++) {
+            final double side = (i - (team.count - 1) / 2.0) * ABREAST;
+            final Animal animal = make(level, trip, team, post, coat, i);
+            if (animal == null) {
+                continue;
+            }
+            animal.moveTo(ground.getX() + 0.5 + across.x * side, ground.getY(), ground.getZ() + 0.5 + across.z * side, carter.getYRot(), 0f);
+            animal.setAge(0);
+            animal.setInvulnerable(true);
+            animal.setPersistenceRequired();
+            animal.getPersistentData().putLong(TAG, trip.id);
+            ids.add(animal.getUUID());
+            if (!level.addFreshEntity(animal)) {
+                ids.remove(animal.getUUID());
+                continue;
+            }
+            animal.setLeashedTo(carter, true);
+            made.add(animal);
         }
-        llama.setLeashedTo(carter, true);
-        level.playSound(null, ground, SoundEvents.LLAMA_CHEST, SoundSource.NEUTRAL, 1.0f, 1.0f);
-        Warfare.LOGGER.info("[caravan] the pack llama {} walks out with {}'s caravan to {}",
-                llama.getCustomName() == null ? "" : llama.getCustomName().getString(), trip.fromName, trip.toName);
-        return llama;
+        if (made.isEmpty()) {
+            BEASTS.remove(trip.id);
+            return List.of();
+        }
+        level.playSound(null, ground, team == Team.LLAMA ? SoundEvents.LLAMA_CHEST : SoundEvents.HORSE_SADDLE, SoundSource.NEUTRAL, 1.0f, 1.0f);
+        Warfare.LOGGER.info("[caravan] {} {} walk out with {}'s caravan to {}", made.size(), team.name().toLowerCase(java.util.Locale.ROOT),
+                trip.fromName, trip.toName);
+        return made;
     }
 
-    /** Keep the llama at the carter's side: brought to heel before the lead would snap, and leashed again if it came loose. */
-    public static void heel(final Caravans.Trip trip, final AbstractEntityCitizen carter) {
-        if (trip == null || carter == null || !(carter.level() instanceof ServerLevel level)) {
-            return;
-        }
-        final Llama llama = of(level, trip.id);
-        if (llama == null) {
-            return;
-        }
-        if (llama.distanceTo(carter) > HEEL) {
-            llama.teleportTo(carter.getX() - carter.getLookAngle().x * 2.0, carter.getY(), carter.getZ() - carter.getLookAngle().z * 2.0);
-        }
-        if (!llama.isLeashed()) {
-            llama.setLeashedTo(carter, true);
-        }
-    }
-
-    /** The caravan is on the road: the llama goes, in a puff of dust. Its lead never drops as an item. */
-    public static void discard(final MinecraftServer server, final Caravans.Trip trip) {
-        TRIED.remove(trip.id);
-        final UUID uuid = LLAMAS.remove(trip.id);
-        if (uuid == null || server == null) {
-            return;
-        }
-        for (final ServerLevel level : server.getAllLevels()) {
-            final Entity e = level.getEntity(uuid);
-            if (e instanceof Llama llama) {
-                away(level, llama);
-                return;
+    /** One animal of the team, not yet placed. */
+    private static Animal make(final ServerLevel level, final Caravans.Trip trip, final Team team, final int post, final Variant coat,
+                               final int index) {
+        switch (team) {
+            case LLAMA -> {
+                final Llama llama = EntityType.LLAMA.create(level);
+                if (llama == null) {
+                    return null;
+                }
+                llama.setVariant(Llama.Variant.byId(level.getRandom().nextInt(4)));
+                llama.setChest(true);
+                llama.setBodyArmorItem(new ItemStack(Items.BROWN_CARPET));
+                llama.setCustomName(Component.literal(NAMES.get((int) Math.floorMod(trip.id, NAMES.size()))));
+                return llama;
+            }
+            case DONKEY -> {
+                final var donkey = EntityType.DONKEY.create(level);
+                if (donkey == null) {
+                    return null;
+                }
+                donkey.setCustomName(Component.literal(DONKEY_NAMES.get((int) Math.floorMod(trip.id, DONKEY_NAMES.size()))));
+                return donkey;
+            }
+            default -> {
+                final Horse horse = EntityType.HORSE.create(level);
+                if (horse == null) {
+                    return null;
+                }
+                horse.setVariant(coat);
+                if (post >= 5) {
+                    final ItemStack armour = new ItemStack(Items.LEATHER_HORSE_ARMOR);
+                    armour.set(DataComponents.DYED_COLOR, new DyedItemColor(RED, false));
+                    horse.setBodyArmorItem(armour);
+                    horse.setDropChance(EquipmentSlot.BODY, 0f);
+                }
+                horse.setCustomName(Component.literal(HORSE_NAMES.get((int) Math.floorMod(trip.id + index * 3L, HORSE_NAMES.size()))));
+                return horse;
             }
         }
     }
 
-    private static void away(final ServerLevel level, final Llama llama) {
-        if (llama.isLeashed()) {
-            llama.dropLeash(true, false);
+    /** The unit vector across a body facing this yaw. */
+    private static Vec3 across(final float yaw) {
+        final double r = Math.toRadians(yaw);
+        return new Vec3(Math.cos(r), 0.0, Math.sin(r));
+    }
+
+    /** The unit vector ahead of a body facing this yaw (0 is south, as in the game). */
+    private static Vec3 ahead(final float yaw) {
+        final double r = Math.toRadians(yaw);
+        return new Vec3(-Math.sin(r), 0.0, Math.cos(r));
+    }
+
+    /**
+     * Keep the animals at the carter's heel: walked to their places behind him when they lag, brought to heel before a lead would
+     * snap, let stand when they are there, and leashed again if one came loose. Their places are on the side of him they are
+     * on (the line from him to the middle of them, so a carter who turns on the spot is not walked round), a pair side by side.
+     */
+    public static void heel(final Caravans.Trip trip, final AbstractEntityCitizen carter) {
+        if (trip == null || carter == null || !(carter.level() instanceof ServerLevel level)) {
+            return;
         }
-        level.sendParticles(ParticleTypes.POOF, llama.getX(), llama.getY() + 0.8, llama.getZ(), 14, 0.5, 0.5, 0.5, 0.02);
-        llama.discard();
+        final List<Animal> all = animals(level, trip.id);
+        if (all.isEmpty()) {
+            return;
+        }
+        double mx = 0;
+        double mz = 0;
+        for (final Animal animal : all) {
+            mx += animal.getX();
+            mz += animal.getZ();
+        }
+        final double bx = mx / all.size() - carter.getX();
+        final double bz = mz / all.size() - carter.getZ();
+        final double len = Math.sqrt(bx * bx + bz * bz);
+        final Vec3 behind = len < 0.5 ? ahead(carter.getYRot()).scale(-1.0) : new Vec3(bx / len, 0.0, bz / len);
+        final Vec3 across = new Vec3(-behind.z, 0.0, behind.x);
+        for (int i = 0; i < all.size(); i++) {
+            final Animal animal = all.get(i);
+            final double side = (i - (all.size() - 1) / 2.0) * ABREAST;
+            final double x = carter.getX() + behind.x * BACK + across.x * side;
+            final double z = carter.getZ() + behind.z * BACK + across.z * side;
+            if (animal.distanceTo(carter) > HEEL) {
+                final Vec3 back = ahead(carter.getYRot()).scale(-1.0);
+                animal.getNavigation().stop();
+                animal.teleportTo(carter.getX() + back.x * BACK + across(carter.getYRot()).x * side, carter.getY(),
+                        carter.getZ() + back.z * BACK + across(carter.getYRot()).z * side);
+            } else if (animal.distanceToSqr(x, carter.getY(), z) > NEAR * NEAR) {
+                animal.getNavigation().moveTo(x, carter.getY(), z, 1.3);
+            } else {
+                animal.getNavigation().stop();
+            }
+            if (!animal.isLeashed()) {
+                animal.setLeashedTo(carter, true);
+            }
+        }
     }
 
-    /** Whether a llama with this mark is the current llama of a trip that is still leaving. */
-    private static boolean current(final ServerLevel level, final Llama llama) {
-        final long id = llama.getPersistentData().getLong(TAG);
+    /** The caravan is on the road: the animals go, in a puff of dust. Their leads never drop as items. */
+    public static void discard(final MinecraftServer server, final Caravans.Trip trip) {
+        TRIED.remove(trip.id);
+        final List<UUID> ids = BEASTS.remove(trip.id);
+        if (ids == null || server == null) {
+            return;
+        }
+        for (final UUID uuid : ids) {
+            for (final ServerLevel level : server.getAllLevels()) {
+                final Entity e = level.getEntity(uuid);
+                if (e instanceof Animal animal) {
+                    away(level, animal);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void away(final ServerLevel level, final Animal animal) {
+        if (animal.isLeashed()) {
+            animal.dropLeash(true, false);
+        }
+        level.sendParticles(ParticleTypes.POOF, animal.getX(), animal.getY() + 0.8, animal.getZ(), 14, 0.5, 0.5, 0.5, 0.02);
+        animal.discard();
+    }
+
+    /** Whether this animal is one of the current animals of a trip that is still leaving. */
+    private static boolean current(final ServerLevel level, final Animal animal) {
+        final long id = animal.getPersistentData().getLong(TAG);
         final Caravans.Trip trip = Caravans.byId(level, id);
-        return trip != null && Caravans.LEAVING.equals(trip.phase) && llama.getUUID().equals(LLAMAS.get(id));
+        if (trip == null || !Caravans.LEAVING.equals(trip.phase)) {
+            return false;
+        }
+        final List<UUID> ids = BEASTS.get(id);
+        return ids != null && ids.contains(animal.getUUID());
     }
 
-    /** Every marked llama loaded in this level that is no trip's current llama is taken away. */
+    /** Every marked animal loaded in this level that is no trip's current animal is taken away. */
     public static int sweep(final ServerLevel level) {
         TRIED.removeIf(id -> {
             final Caravans.Trip trip = Caravans.byId(level, id);
             return trip == null || !Caravans.LEAVING.equals(trip.phase);
         });
         int gone = 0;
-        for (final Llama llama : level.getEntities(EntityType.LLAMA, e -> e.getPersistentData().contains(TAG))) {
-            if (!current(level, llama)) {
-                away(level, llama);
+        for (final Animal animal : level.getEntities(EntityTypeTest.forClass(Animal.class), e -> e.getPersistentData().contains(TAG))) {
+            if (!current(level, animal)) {
+                away(level, animal);
                 gone++;
             }
         }
         if (gone > 0) {
-            Warfare.LOGGER.info("[caravan] {} pack llama(s) left behind by a caravan taken away", gone);
+            Warfare.LOGGER.info("[caravan] {} caravan animal(s) left behind by a caravan taken away", gone);
         }
         return gone;
     }
 
-    /** A marked llama joining the level that is no trip's current llama never joins it. */
+    /** A marked animal joining the level that is no trip's current animal never joins it. */
     public static void onJoin(final EntityJoinLevelEvent event) {
-        if (!(event.getEntity() instanceof Llama llama) || !(event.getLevel() instanceof ServerLevel level)) {
+        if (!(event.getEntity() instanceof Animal animal) || !(event.getLevel() instanceof ServerLevel level)) {
             return;
         }
-        if (!llama.getPersistentData().contains(TAG)) {
+        if (!animal.getPersistentData().contains(TAG)) {
             return;
         }
         try {
-            if (!current(level, llama)) {
+            if (!current(level, animal)) {
                 event.setCanceled(true);
-                Warfare.LOGGER.info("[caravan] a pack llama from an old caravan was turned away as its chunk loaded");
+                Warfare.LOGGER.info("[caravan] a caravan animal from an old caravan was turned away as its chunk loaded");
             }
         } catch (final Throwable t) {
-            Warfare.LOGGER.debug("[caravan] llama check: {}", t.toString());
+            Warfare.LOGGER.debug("[caravan] animal check: {}", t.toString());
         }
     }
 
+    /** Nobody rides, saddles, arms, feeds or unleashes a caravan animal. */
+    public static void onInteract(final PlayerInteractEvent.EntityInteract event) {
+        if (event.getTarget() instanceof Animal animal && animal.getPersistentData().contains(TAG)) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.FAIL);
+        }
+    }
+
+    /** For the rig: whether this entity wears the mark of a caravan animal. */
+    public static boolean marked(final Entity e) {
+        return e instanceof Animal && e.getPersistentData().contains(TAG);
+    }
+
     static void forget() {
-        LLAMAS.clear();
+        BEASTS.clear();
         TRIED.clear();
     }
 }

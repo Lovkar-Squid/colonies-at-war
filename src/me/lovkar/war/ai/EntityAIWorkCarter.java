@@ -9,6 +9,7 @@ import com.minecolonies.core.entity.ai.workers.AbstractEntityAIBasic;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.campaign.CaravanBeast;
+import me.lovkar.war.campaign.CaravanWagon;
 import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.JobCarter;
@@ -27,7 +28,7 @@ import org.jetbrains.annotations.NotNull;
  *
  * <p>Packing is a minute's honest show at the post's {@code loading} tag: an arm swinging over
  * the bales for three seconds, a lid shut at the end. Walking out is the part people see: the pack
- * llama comes out of the stable on a lead, the escort falls in behind him ({@link CaravanEscort}),
+ * animals (a llama, or a team and a wagon from level 2) come out of the stable on a lead, the escort falls in behind him ({@link CaravanEscort}),
  * and the carter walks it to the post's {@code road}, waits there for the guards to close up, and
  * leads the whole company on along the bearing to where it is going, as far as
  * {@code caravanWalkOut} or the edge of the loaded world. When the escort is beside him again he
@@ -118,7 +119,7 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
 
     /**
      * Back to his trip from wherever the AI had him: a caravan walked out already waits at the end
-     * of the road, the llama at heel, for the clock to take it; one packed goes on walking out;
+     * of the road, the animals at heel, for the clock to take it; one packed goes on walking out;
      * anything else is packed first.
      */
     private IAIState resume(final Caravans.Trip t) {
@@ -204,7 +205,7 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
     }
 
     /**
-     * Out to the road with the llama on its lead, a wait there for the escort to fall in, on along
+     * Out to the road with the animals on their leads and the wagon behind them, a wait there for the escort to fall in, on along
      * the bearing with the guards behind him, and a last wait for them to close up: then the
      * caravan is ready.
      */
@@ -216,6 +217,7 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
         begin(t);
         job.setStatus("com.colonies_at_war.caravan.status.walking", t.toName);
         CaravanBeast.spawn(t, worker);
+        CaravanWagon.ensure(t, worker);
         CaravanBeast.heel(t, worker);
         CaravanEscort.muster(t, worker);
         walking += 5;

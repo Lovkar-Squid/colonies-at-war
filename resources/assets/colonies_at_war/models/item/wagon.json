@@ -1,0 +1,14 @@
+{
+  "credit": "The caravan wagon item: a token for the item displays of CaravanWagon.java, see tools/make_wagons.py",
+  "parent": "colonies_at_war:item/wagon_s0_l2_p0",
+  "overrides": [
+    {"predicate":{"custom_model_data":20},"model":"colonies_at_war:item/wagon_s0_l2_p0"},
+    {"predicate":{"custom_model_data":21},"model":"colonies_at_war:item/wagon_s0_l2_p1"},
+    {"predicate":{"custom_model_data":30},"model":"colonies_at_war:item/wagon_s0_l3_p0"},
+    {"predicate":{"custom_model_data":31},"model":"colonies_at_war:item/wagon_s0_l3_p1"},
+    {"predicate":{"custom_model_data":40},"model":"colonies_at_war:item/wagon_s0_l4_p0"},
+    {"predicate":{"custom_model_data":41},"model":"colonies_at_war:item/wagon_s0_l4_p1"},
+    {"predicate":{"custom_model_data":50},"model":"colonies_at_war:item/wagon_s0_l5_p0"},
+    {"predicate":{"custom_model_data":51},"model":"colonies_at_war:item/wagon_s0_l5_p1"}
+  ]
+}

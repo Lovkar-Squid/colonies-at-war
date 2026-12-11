@@ -159,6 +159,12 @@ public class Warfare {
      */
     public static final DeferredItem<Item> PIGEON = ITEMS.register("pigeon", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> EAGLE = ITEMS.register("eagle", () -> new Item(new Item.Properties().stacksTo(1)));
+    /**
+     * The caravan wagon: a token like the birds, the picture of a wagon item display. Which of the eight models (four
+     * levels, two wheel poses) it shows is its custom model data, see {@link me.lovkar.war.item.WagonItem}.
+     */
+    public static final DeferredItem<Item> WAGON = ITEMS.register("wagon",
+            () -> new me.lovkar.war.item.WagonItem(new Item.Properties()));
 
     // ------------------------------------------------------------------ the buildings
 
@@ -310,6 +316,12 @@ public class Warfare {
                 me.lovkar.war.campaign.Market::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.CaravanBeast::onJoin);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.CaravanBeast::onInteract);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.CaravanWagon::onServerTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.CaravanWagon::onJoin);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.BirdFlight::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
