@@ -265,7 +265,8 @@ cobbled yard, a dovecote tower and, at level 5, a gatehouse over the road out.
 The post hires a **Carter**: one at levels 1 and 2, two at levels 3 and 4, three at level 5. It
 has racks for the goods (2, 3, 4, 6 and 8 by level). A caravan carries **4, 6, 9, 12 or 16 stacks**
 by the post's level. Besides MineColonies' usual tabs, the post's window has **Carters** (to hire
-them), **Caravans** (the Load page and the Road page), **Allies**, **Market**, **Loft** and **Stats**.
+them), **Caravans** (the Load page and the Road page), **Allies**, **Market**, **Loft**, **Stats**,
+**Guards** (see *The Guards tab*) and **Wagon** (see *Supporter looks*).
 
 On the Load page, pick a neighbour with the arrows. The page shows how far it is and how many
 minutes the road takes each way. Then put goods on its manifest from the shelf, a stack a press,
@@ -279,14 +280,15 @@ caravan carries, and the post holds three caravans' worth in all.
 takes what has arrived, up to the caravan's load. What has not arrived stays on the manifest for
 the next trip. When Send is grey, the line beside it says why.
 
-You choose how many of the War Room's guards go with it, up to **two for every level** of the
-post. They are the caravan's escort. If fewer are fit, it goes with fewer, and the page says so.
-(Leave the number out of `/caravan send` and it sends as many as the post allows.) The carter
-packs the goods while the guards come over from the War Room. Then he leads a **pack llama** out to
-the road, the escort falls in behind him, and they walk out. The llama is only for the eye: it
-cannot be opened or hurt, and the goods do not ride in it. When the post has a carter who has
-just been hired or has just come home, the caravan waits up to 30 seconds for him, so you see him
-walk it out. After that, the carter and the escort leave the world and the caravan is on the road.
+You choose how many guards go with it, up to the post's guard slots (see *The Guards tab* below).
+They are the caravan's escort. If fewer are fit, it goes with fewer, and the page says so. (Leave
+the number out of `/caravan send` and it sends as many as the post allows.) The carter packs the
+goods while the guards come over from their posts. Then he leads the caravan out to the road, the
+escort falls in behind him, and they walk out. A level 1 post sends a **pack llama**; from level 2
+it sends a **wagon** (see *The wagon*). Both are only for the eye: they cannot be opened or hurt,
+and the goods do not ride in them. When the post has a carter who has just been hired or has just
+come home, the caravan waits up to 30 seconds for him, so you see him walk it out. After that, the
+carter and the escort leave the world and the caravan is on the road.
 
 **How long it takes.** One way, a trip takes a minute for every 200 blocks, never less than two
 minutes. Each level of the post after the first takes a tenth off. The research *Roadcraft* takes
@@ -308,7 +310,122 @@ it set out with, and never more.
 **Research.** In the Technology branch, each needing a Caravan Post: *Roadcraft* (post level 1)
 and *Waystations* (post level 4, after Axles) make trips shorter. *Axles* (post level 2) add two
 stacks to every caravan, and Waystations make it four. *Falconry* (post level 2) gives the loft an
-eagle early.
+eagle early. Three more look after the road itself, each needing post level 3:
+
+| Research | After | Cost | Effect |
+|---|---|---|---|
+| *Escort Drill* (research level 2) | Roadcraft | 4 shields, 32 arrows | Every guard of a caravan counts a quarter more (x1.25) in an ambush. |
+| *Field Medicine* (research level 3) | Escort Drill | 16 paper, 8 glistering melon slices | A wounded guard of a Caravan Post heals twice as fast while he rests at home. |
+| *Lookouts* (research level 3) | Axles | 2 spyglasses, 16 torches | An ambush is 30 percent less likely (8 percent becomes 5.6). Nothing else about it changes. |
+
+The effects are read from the sending colony's research at the moment they apply. A study finished
+while a caravan is on the road counts from the next roll.
+
+### The wagon
+
+From post level 2 the caravan leaves town as a real **wagon** pulled by animals, not a llama: a
+donkey pulling a two-wheeled cart at level 2, a horse at level 3, and a pair of horses at levels 4
+and 5. Each level's wagon is bigger and better kept than the last (the copper on it ages from bright
+to green with the post's own). The wagon follows the animals, its wheels turn while it moves, and it
+is gone when the caravan is on the road. It is for the eye only: the same speed, load and guards in
+every look. `caravanWagons` off keeps the llama at every level. The wagon needs `caravanBeast` on;
+on a server with animals off the carter draws the wagon himself.
+
+![The Merchant wagon, levels 2 to 5](docs/renders/wagon-sheet.png)
+
+The Merchant wagon is the look everyone has. Supporters have more (see *Supporter looks*).
+
+### The Guards tab
+
+Like MineColonies' mine, the Caravan Post has a **Guards** tab. Assign the colony's guards to the
+post, one by one. Any citizen with a guard job in any guard building of the colony (a guard tower, a
+barracks tower, the War Room, a wall tower) can be assigned. A guard belongs to at most one post:
+assigning him to another moves him. The tab lists the colony's guards with their hut, level and
+state (at home, on a caravan, wounded, away) and Assign or Unassign beside each.
+
+| Post level | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Guard slots | 1 | 2 | 4 | 5 | 8 |
+
+An assigned guard does his own job between trips and rides with every caravan of the post as its
+escort, leaving the world with the carter and coming back with him. Only the fit ones go. If the post
+has **no guard assigned at all**, the War Room lends its fit guards as in 0.4.0, up to the slots.
+Caravans a trade, an ask or a call for help sends take the assigned guards too. If the post is
+lowered below the number assigned, nobody is sent away, but no new guard fits until there is room.
+`caravanGuardSlots` changes the numbers. Commands: `/caravan guards`, `/caravan guards assign
+<citizen> [post]` and `/caravan guards unassign <citizen> [post]`.
+
+![The Guards tab](docs/renders/guards-tab-2026-12-11.png)
+
+### Ambushes and wounds
+
+Bandits may stop a caravan on a long road, even where Colonist Thieves is not installed. Only a trip
+that takes at least `caravanAmbushMinMinutes` (6 minutes one way) can be ambushed, and then one in
+`caravanAmbushChance` percent (8) is. It is decided when the caravan leaves, and the ambush happens
+somewhere between a quarter and three quarters of the way out. Birds and War Room convoys are never
+ambushed. Nothing is drawn in the world: the fight is worked out.
+
+- The bandits are 2 to 5 strong, and one stronger for every full 1000 blocks of the route.
+- Each guard of the escort counts 1, plus a tenth of his combat skill (the mean of his Adaptability
+  and the better of his Strength and Agility), times 1.25 with *Escort Drill*.
+- An escort at least as strong **drives the bandits off**: nothing is lost, and each guard has one
+  chance in five to come home wounded.
+- A weaker escort, or none, **loses goods** the way a robbery does (up to half of what it set out
+  with), and every guard comes home wounded. With `caravanGuardsCanDie` on, such a guard dies one
+  time in four; off (the default), no guard is ever lost to bandits.
+- A wounded guard comes home with about 40 percent of his health and rests until he has healed; the
+  Guards tab shows him as wounded. *Field Medicine* heals him twice as fast.
+- The colony gets a letter about the ambush (driven off or goods lost, who was wounded), and the war
+  log gets a line.
+
+### Supporter looks
+
+Supporters of Lovkar's mods may give their colony's wagons another look. It is **cosmetic only**:
+the same wagon, animals, speed, load and guards in every look. Pick it on the post's **Wagon** tab
+or with `/caravan wagon <look>`.
+
+| Look | Who has it |
+|---|---|
+| Merchant | Everyone |
+| Country | Waker and up |
+| Painted | Waker and up |
+| Mantle | Colossus and up |
+
+A Discord server booster counts as Waker. The colony owner's tier is the one that counts. The server
+checks it when the choice is made and again every time a wagon is made: if the owner is no longer
+listed, the wagons are Merchant wagons again and the choice is kept for when they are.
+
+![The Country wagon](docs/renders/wagon-a-sheet.png)
+![The Painted wagon](docs/renders/wagon-c-sheet.png)
+
+**What the mod reads.** With `supporterLooks` on, the server (never a client) asks
+`supporters.lovkarsquid.com` for its list when it starts and every 10 minutes, off the game thread.
+The list holds a salted hash of each listed player's UUID and a tier, never a name, so it can answer
+"is this UUID listed" and nothing else. Nothing about it is sent to players; the only trace in the
+world is which look the server picked. If the service cannot be reached, nobody is a supporter and
+nothing breaks. With `supporterLooks` off nothing is read and every wagon is a Merchant wagon.
+
+**The Mantle wagon.** Mantle's cloak on wheels, and the one wagon that moves: a near-black and
+deep-teal hood with two pale eyes in the dark under the brim, tentacles under the hem, dark wheels,
+and light only from its eyes, its seams and, from level 4, rows of small code screens along its
+sides (ten a side at level 5, where the eyes also show on a screen now and then). While the caravan
+leaves town:
+
+- the tentacles sway; every 17 to 24 seconds the right front tentacle (levels 4 and 5) reaches out
+  and up, looks round and draws back, with a quiet click;
+- the eyes breathe and blink, one after the other, every 6 to 10 seconds;
+- the wheels turn with the distance rolled and stand when the wagon stands;
+- three particles of the mod's own, drawn on the client: mint motes drifting round the hood (every
+  level), code glyphs rising from the screens (levels 4 and 5) and a thin ring that rises and widens
+  above the hood every 6 to 8 seconds (level 5), with now and then a spark at a screen. At most six
+  a second per wagon, and only players near it see them.
+
+`caravanWagonEffects` sets how much of that happens: `all` (the default), `calm` (it moves, with no
+particles or sounds) or `off` (it stands still as one model).
+
+![The Mantle wagon, levels 2 to 5](docs/renders/wagon-mantle-sheet.png)
+![The Mantle wagon at night](docs/renders/wagon-mantle-night.png)
+![The Mantle wagon, moving](docs/renders/wagon-mantle.gif)
 
 ### Birds
 
@@ -531,9 +648,16 @@ The server config is `colonies_at_war-server.toml` in the world's `serverconfig`
 | `caravanMinimumMinutes` | 2.0 | 0.5 to 30.0 | The shortest a caravan's trip may be, one way, in minutes. |
 | `caravanLevelSpeedup` | 0.10 | 0.0 to 0.18 | How much faster each post level past the first makes a trip. |
 | `caravanLoadPercent` | 100 | 25 to 400 | The post's load per trip, in percent of the table (4, 6, 9, 12, 16 stacks). |
-| `caravanEscortPerLevel` | 2 | 0 to 8 | War Room guards a caravan may take as escort, per post level. |
+| `caravanEscortPerLevel` | 2 | 0 to 8 | **Replaced in 0.4.1 by `caravanGuardSlots`; no longer used.** Kept so a 0.4.0 config still reads. |
+| `caravanGuardSlots` | [1, 2, 4, 5, 8] | five whole numbers, 0 to 16 | Guards a Caravan Post may have assigned, for post levels 1 to 5. With none assigned, the War Room lends up to this many. Anything else reads as the default. |
 | `caravanWalkOut` | 48 | 0 to 128 | Blocks the carter walks the caravan out past the road before it is on its way. |
 | `caravanBeast` | on |  | A pack llama walks out beside the carter (for the eye only). |
+| `caravanWagons` | on |  | From post level 2 the caravan leaves as a wagon pulled by a donkey, a horse or a pair of horses; off keeps the llama at every level. Needs `caravanBeast`. |
+| `supporterLooks` | on |  | Supporters may give their colony's wagons another look (cosmetic only). On reads the supporter list from supporters.lovkarsquid.com; off reads nothing and every wagon is a Merchant wagon. |
+| `caravanWagonEffects` | `all` | all, calm, off | How much a Mantle wagon moves and glows: `all`, `calm` (moves, no particles or sounds) or `off` (stands still). Other wagons are not affected. |
+| `caravanAmbushMinMinutes` | 6.0 | 0.0 to 60.0 | Only a trip of at least this many minutes one way can be ambushed by bandits. 0 turns ambushes off. Never a bird. |
+| `caravanAmbushChance` | 8 | 0 to 100 | Percent of the trips long enough that are ambushed. |
+| `caravanGuardsCanDie` | off |  | A guard of an escort that lost an ambush may die (one in four) instead of coming home wounded. |
 | `caravanStanding` | 2 | 0 to 10 | Standing an arriving caravan earns, at most once a day per pair. |
 | `caravansToNonAllies` | on |  | A caravan may carry a gift to a colony that is not an ally. |
 | `tradeHours` | 48 | 1 to 336 | Hours a trade offer waits for its answer, and again for both halves to be packed. |
