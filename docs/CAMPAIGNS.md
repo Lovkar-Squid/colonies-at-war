@@ -497,7 +497,7 @@ and stay the only way to send to a Waking World kingdom.
 | carters | 1 | 1 | 2 | 2 | 3 |
 | stacks a caravan (`round(table × caravanLoadPercent/100)` + Axles 0/2/4) | 4 | 6 | 9 | 12 | 16 |
 | pigeons / eagles in the loft (`eagleLevel` 4, Falconry from level 2) | 1 / 0 | 1 / 0 | 2 / 0 | 2 / 1 | 3 / 2 |
-| escort, at most (`caravanEscortPerLevel` × level) | 2 | 4 | 6 | 8 | 10 |
+| escort, at most (`caravanGuardSlots` since 0.4.1; in 0.4.0 `caravanEscortPerLevel` × level, 2 to 10) | 1 | 2 | 4 | 5 | 8 |
 
 A colony with more than one Caravan Post uses the highest-level one for destinations, deliveries and
 commands (`BuildingCaravanPost.of`).

@@ -265,7 +265,8 @@ cobbled yard, a dovecote tower and, at level 5, a gatehouse over the road out.
 The post hires a **Carter**: one at levels 1 and 2, two at levels 3 and 4, three at level 5. It
 has racks for the goods (2, 3, 4, 6 and 8 by level). A caravan carries **4, 6, 9, 12 or 16 stacks**
 by the post's level. Besides MineColonies' usual tabs, the post's window has **Carters** (to hire
-them), **Caravans** (the Load page and the Road page), **Allies**, **Market**, **Loft** and **Stats**.
+them), **Caravans** (the Load page and the Road page), **Allies**, **Market**, **Loft**, **Stats**,
+**Guards** (see *The Guards tab*) and **Wagon** (see *Supporter looks*).
 
 On the Load page, pick a neighbour with the arrows. The page shows how far it is and how many
 minutes the road takes each way. Then put goods on its manifest from the shelf, a stack a press,
