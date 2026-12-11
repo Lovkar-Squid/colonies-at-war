@@ -1203,15 +1203,17 @@ public final class Caravans extends SavedData {
 
     /**
      * The procession of the clock's last resort: the carter brought to the post's road, his animals spawned at his heel and the
-     * wagon made behind them there, as his own walk-out would have; each call only does what is not done yet (after the first he
-     * is brought back only if he strays from the post, not every time the animals jostle him).
+     * wagon made behind them there, as his own walk-out would have; each call only does what is not done yet. He is brought to
+     * the road once, on the first call, and only when no animal or wagon of the trip is in the world: a procession already out
+     * is not pulled back.
      */
     private static void formAtRoad(final ServerLevel level, final Trip t, final AbstractEntityCitizen carter, final boolean first) {
         final IColony mine = colony(level, t.from);
         final IBuilding b = mine == null ? null : mine.getServerBuildingManager().getBuilding(BlockPos.of(t.post));
         final BuildingCaravanPost post = b instanceof BuildingCaravanPost p ? p : null;
-        me.lovkar.war.ai.EntityAIWorkCarter.bringToRoad(t, carter, post,
-                first ? me.lovkar.war.ai.EntityAIWorkCarter.HITCH : me.lovkar.war.ai.EntityAIWorkCarter.FORM);
+        if (first && CaravanWagon.displayFor(level, t.id) == null && CaravanBeast.animals(level, t.id).isEmpty()) {
+            me.lovkar.war.ai.EntityAIWorkCarter.bringToRoad(t, carter, post, me.lovkar.war.ai.EntityAIWorkCarter.HITCH);
+        }
         CaravanBeast.spawn(t, carter);
         CaravanBeast.heel(t, carter);
         if (post != null && me.lovkar.war.ai.EntityAIWorkCarter.atPost(carter, post, me.lovkar.war.ai.EntityAIWorkCarter.HITCH)) {
