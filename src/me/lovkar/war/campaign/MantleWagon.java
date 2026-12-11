@@ -45,8 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * is an item display of its own, showing {@code colonies_at_war:wagon_part}, riding on the wagon's display as a passenger, so
  * it goes wherever the wagon goes. Each part's model is drawn round its pivot ({@code tools/make_wagons.py}), so its
  * transformation is the pivot's place ({@link MantleLayout}) and a turn or a scale about it; the server sends a new one every
- * few ticks with an {@code interpolation_duration}, and the client glides between them. The glow, the eyes and the screen eyes
- * are drawn at full brightness through the display's brightness override.</p>
+ * few ticks with an {@code interpolation_duration}, and the client glides between them. The glow, the eyes, the screen eyes and
+ * the reaching tentacle's tip (with its mint cap) are drawn at full brightness through the display's brightness override.</p>
  *
  * <p>What moves: the tentacles sway slowly, out of step; every 17 to 24 seconds the right front tentacle (levels 4 and 5)
  * reaches out and up, longer, holds there a moment looking round, and draws back (with a quiet click); the eyes breathe and
@@ -229,8 +229,9 @@ public final class MantleWagon {
     }
 
     private static boolean bright(final int kind) {
+        // the reaching tentacle's tip too: its mint cap must glow at night, so the reach reads against the dark
         return kind == MantleLayout.GLOW || kind == MantleLayout.EYE_L || kind == MantleLayout.EYE_R
-                || kind == MantleLayout.EYES_SCREEN_L || kind == MantleLayout.EYES_SCREEN_R;
+                || kind == MantleLayout.EYES_SCREEN_L || kind == MantleLayout.EYES_SCREEN_R || kind == MantleLayout.TENT_A_TIP;
     }
 
     private static boolean tentacle(final int kind) {

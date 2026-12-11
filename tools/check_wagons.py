@@ -77,7 +77,16 @@ def mantle(lang, war, wagon_tag, bird_tag):
                 bad.append("the sprite " + sprite + " of " + name + " has no picture")
     if "PARTICLE_TYPES.register(modEventBus)" not in war:
         bad.append("Warfare.java does not register PARTICLE_TYPES on the mod bus")
+    # the reaching tentacle's tip wears a mint glow cap (levels 4 and 5), so the reach reads at night
+    for n in (4, 5):
+        tip = assets / "models/item" / ("wagon_part_s3_l" + str(n) + "_tent_a_tip.json")
+        faces = [f.get("texture") for e in json.loads(tip.read_text(encoding="utf-8")).get("elements", []) for f in e["faces"].values()]
+        if "#glow" not in faces:
+            bad.append(tip.name + ": the reaching tip has no glow cap")
     part = (REPO / "src/me/lovkar/war/campaign/MantleWagon.java").read_text(encoding="utf-8")
+    lit = re.search(r"boolean bright\(final int kind\) \{(.*?)\n    \}", part, re.S)
+    if not lit or "MantleLayout.TENT_A_TIP" not in lit.group(1):
+        bad.append("MantleWagon.bright must light the reaching tip (its glow cap)")
     ptag = re.search(r'String TAG = "([^"]+)"', part).group(1)
     if ptag in (wagon_tag, bird_tag):
         bad.append("the Mantle parts' mark must differ from the wagon's and the birds' marks")

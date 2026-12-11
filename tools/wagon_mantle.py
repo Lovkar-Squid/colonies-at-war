@@ -381,9 +381,10 @@ def wheel(m, R, nseg=16, w=3.0, glint=False, hubtex="dlog", phase=0.0):
 BEND = [0, 0, 0, -22.5, -22.5, 0, 22.5, 45, 45]
 
 
-def tentacle(m, rx, ry, rz, n, sl, w0, w1, sign=1, k0=0, k1=None):
+def tentacle(m, rx, ry, rz, n, sl, w0, w1, sign=1, k0=0, k1=None, lit_tip=False):
     """Segments k0..k1-1 of a tentacle hanging from its root (rx, ry, rz): tapering cubes of skin turned in 22.5-degree
-    steps (slow S-bend, hook at the tip; sign mirrors it). Returns the joint (top centre of segment k1) for a second part."""
+    steps (slow S-bend, hook at the tip; sign mirrors it). Returns the joint (top centre of segment k1) for a second part.
+    lit_tip puts a small mint glow cap round the end of the hook (the reaching tentacle, so it reads against the dark)."""
     k1 = n if k1 is None else k1
     pat = BEND[len(BEND) - n:]
     px, py = rx, ry
@@ -394,6 +395,9 @@ def tentacle(m, rx, ry, rz, n, sl, w0, w1, sign=1, k0=0, k1=None):
         if k0 <= i < k1:
             rot = ("z", th, [px, py, rz]) if th else None
             m.box((px - w / 2, py - sl - 0.15, rz - w / 2), (px + w / 2, py, rz + w / 2), "skin", rot=rot)
+            if lit_tip and i == n - 1:
+                c = w / 2 + 0.1
+                m.box((px - c, py - sl - 0.3, rz - c), (px + c, py - sl + 0.7, rz + c), "glow", rot=rot)
         if i == k1 - 1 or i == k1:
             pass
         r = math.radians(th)
@@ -620,7 +624,7 @@ def tentacles(lv, defs, ry, rz, reach=False):
         if nm == "tent_a" and reach:
             t1, t2 = lv.part("tent_a"), lv.part("tent_a_tip")
             joint = tentacle(t1, x, ry, rz, nn, sl, w0, w1, sg, k0=0, k1=5)
-            tentacle(t2, x, ry, rz, nn, sl, w0, w1, sg, k0=5, k1=nn)
+            tentacle(t2, x, ry, rz, nn, sl, w0, w1, sg, k0=5, k1=nn, lit_tip=True)
             lv.add("tent_a", pivot=[x, ry, rz])
             lv.add("tent_a_tip", file="tent_a_tip", pivot=[round(v, 3) for v in joint], parent="tent_a")
         else:

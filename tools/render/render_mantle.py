@@ -7,7 +7,7 @@ particles as the server sends them and the client draws them (client/MantleParti
 
 The scene is the display's own frame (the drawing's: front at +z, the wagon's display at (8, 8, 8)), so the camera angle is
 the designers' 55 degrees. The motion is the server's, continuous (the client glides between the server's poses); one fixed
-story is told, the same for every picture: a reach from tick 6, the eyes on the right screen from 36 to 58, a blink at 86, a
+story is told, the same for every picture: a reach from tick 6, the eyes on the left screen from 36 to 58, a blink at 86, a
 signal ring at 14, a spark at 60, the wagon rolling at 0.06 blocks a tick.
 """
 import ast
@@ -170,6 +170,37 @@ for _m in bpy.data.materials:
                 _n.inputs["Specular IOR Level"].default_value = 0.0
                 _n.inputs["Emission Strength"].default_value = {"mc_mantle_eye": 0.95, "mc_mantle_glow": 0.7, "mc_mantle_screen": 0.9}[_m.name]
 
+
+def full_bright(h):
+    """A part the server draws at full brightness (MantleWagon.bright): its skin shows its own colour at night, not the
+    world's dark; its own copy of the skin, lit from the texture (the glow, eyes and screens are emissive already)."""
+    lit = {}
+    for o in h.children_recursive:
+        if o.type != "MESH":
+            continue
+        for slot in o.material_slots:
+            m = slot.material
+            if m is None or m.name != "mc_mantle_skin":
+                continue
+            if m.name not in lit:
+                c = m.copy()
+                c.name = m.name + "_lit"
+                nt = c.node_tree
+                b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+                src = next((l.from_socket for l in nt.links if l.to_socket == b.inputs["Base Color"]), None)
+                if src is not None:
+                    nt.links.new(src, b.inputs["Emission Color"])
+                b.inputs["Emission Strength"].default_value = 0.6
+                lit[m.name] = c
+            slot.link = "OBJECT"
+            slot.material = lit[m.name]
+
+
+if mode == "night":
+    for _p in pieces:
+        if _p["kind"] == 5:
+            full_bright(_p["h"])
+
 # the screen's own animation (mantle_screen.png.mcmeta): which frame at tick t
 _meta = json.load(open(os.path.join(ASSETS, "textures", "block", "mantle_screen.png.mcmeta"), encoding="utf-8"))["animation"]
 _seq = [(fr["index"], fr.get("time", _meta.get("frametime", 1))) for fr in _meta["frames"]]
@@ -224,7 +255,7 @@ def pose(t):
             place(h, pv, mathutils.Quaternion(), (s, s * o, s))
         elif k in (11, 12):
             a, b = STORY["screen"]
-            shown = k == 12 and a <= t < b
+            shown = k == 11 and a <= t < b
             g = min(1.0, (t - a) / 2) if shown else 0.0
             s = max(0.001, g)
             place(h, pv, mathutils.Quaternion(), (s, s, s))
@@ -411,7 +442,7 @@ class Sim:
         if level >= 5 and t % 130 == STORY["signal"]:
             self.emit(t, "signal", (8, HOOD[4] + 2, (HOOD[0] + HOOD[1]) / 2), (0, 0.008, 0))
         if SCREENS and t % 150 == STORY["spark"]:
-            sc = SCREENS[1] if len(SCREENS) > 1 else SCREENS[0]
+            sc = SCREENS[0]   # the left wall, the one the night camera sees
             self.emit(t, "spark", (sc[0] + sc[6] + sc[3] * (r.random() * 2 - 1), sc[1] + sc[4] * (r.random() * 2 - 1), sc[2] + sc[7] + sc[5] * (r.random() * 2 - 1)),
                       (sc[6] * 0.03, 0.01, sc[7] * 0.03))
         keep = []

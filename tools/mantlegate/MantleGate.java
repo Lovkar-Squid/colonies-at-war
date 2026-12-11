@@ -529,7 +529,8 @@ public final class MantleGate {
                     o.maxParts + " riding, " + o.parts.size() + " seen, cmds " + o.partCmds + ", not riding in " + o.notRiding + " samples");
             check(n + ": the parts are where the wagon is and face its way", o.farFromWagon == 0 && o.wrongYaw == 0,
                     o.farFromWagon + " far, " + o.wrongYaw + " turned wrong");
-            check(n + ": the glow, the eyes and the screen eyes are at full brightness, the rest lit by the world", o.wrongBright == 0, o.wrongBright);
+            check(n + ": the glow, the eyes, the screen eyes and the reaching tip are at full brightness, the rest lit by the world",
+                    o.wrongBright == 0 && MantleWagon.brightPart(MantleWagon.TIP) && !MantleWagon.brightPart(MantleWagon.REACHING), o.wrongBright);
             check(n + ": the eyes blink, the left one first", o.minEye < 0.5f && o.leftShutAt > 0 && o.rightShutAt > o.leftShutAt,
                     "eye height down to " + o.minEye + ", left at " + o.leftShutAt + ", right at " + o.rightShutAt);
             check(n + ": a tentacle sways (its turn changes over time)", o.sways.size() >= 3, o.sways.size() + " poses");

@@ -21,8 +21,9 @@ until mkdir "$LOCK" 2>/dev/null; do
   sleep 15
 done
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
-# at night the camera stands more to the front, so the reach is seen from the side and the eyes from ahead
-FRONT="ANGLE=35 ZOOM=4.6 SHIFT=0.13,0.06"
+# at night the camera stands ahead of the wagon on the side away from the reach, low: the reaching tentacle is seen in
+# profile against the dark ground, clear of the front wheel, its lit tip curling up; the eyes from ahead
+FRONT="ANGLE=-22 PITCH=14 ZOOM=4.6 SHIFT=0.12,0.06"
 run() {   # run <log name> VAR=value ...
   local log="$WORK/$1.log"; shift
   env "$@" "$BLENDER" -b --factory-startup --python "$HERE/render_mantle.py" > "$log" 2>&1 || { tail -25 "$log"; exit 1; }
