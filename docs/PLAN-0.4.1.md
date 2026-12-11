@@ -81,6 +81,36 @@ The owner's yes (11 Dec): "In ja dodaj vse tri" (Escort Drill after Roadcraft at
 - Probe `tools/researchgate` (or extend `tools/ambushgate`): the three research files load in MineColonies' research tree with the right parents and requirements; with each effect set on a test colony, the ambush chance is 0.7 times, a guard's strength 1.25 times, and a resting wounded guard heals twice as fast as without; without the research nothing changes (W3's numbers stay).
 - Done when: build and check-all green; the probe, `gate.sh ambushgate` and `gate.sh postgate` pass; `tgate.sh caravangate` passes.
 
+### W8 In-game fixes: night walk-outs, the wagon at the post, colony-colour horses
+The in-game test of 11 Dec 2026 (all rig probes green) found that the walk-out, the part players see, often does not happen.
+The owner decided two things: a carter stays awake while his caravan is leaving ("Voznik ostane buden"), and the Mantle
+wagon's horses show the colony's colour ("Naj bojo iste barve kot je barva kolonije").
+- D1 Night: a caravan sent at night walks out at night. From the send until the walk-out ends (the procession has left and the
+  trip is on the road), the carter does not go to bed; it may sleep again only after he is home. No trip may leave "on paper"
+  only because the carter slept. Today the carter sleeps and `Caravans.java:1128` releases the trip at `LEAVE_TIMEOUT` with
+  no wagon, beast or escort in the world (`colony/JobCarter.java`, `EntityAIWorkCarter`).
+- D2 Night falling during a walk-out never turns the procession round toward the carter's bed: the wagon follows the beasts
+  (`CaravanWagon.java:249`) and `depart()` stops when the sleep AI takes over (`EntityAIWorkCarter.java:211-258`).
+- D3 The wagon appears at the post (its loading spot or the post's road tag), never where the carter stood when his walk to
+  the loading spot gave up (`CaravanWagon.ensure`, `EntityAIWorkCarter.java:188-191` and `:218`); seen 110 blocks off.
+- D4 A daytime trip whose carter cannot reach the loading spot still gets its walk-out: find why some trips left at the
+  timeout with no wagon and fix the cause; as the last fallback the procession forms at the post's road tag, it never leaves
+  on paper while the carter is alive and in the colony.
+- D5 Goods loaded for a trip stay in the post until it leaves: the colony's couriers must not carry them away ("Nothing for X
+  has reached the post yet" after a load). Find how they leave (request system, rack pickup) and stop it for loaded goods only.
+- D6 The robbery and ambush letters read "32 of 64 items taken", not "32 items of 64 items taken" (`en_us.json` about 496-497).
+- D7 `Ambush.java:234` and any other log or text number formatting use `Locale.ROOT` (a Slovenian PC printed "0,0").
+- Horses: the beasts that pull a Mantle wagon wear leather horse armour dyed in the colony's team colour (the colony's
+  `ChatFormatting` colour as RGB); their coat stays as today. Built default: the Mantle look only; whether all looks should do
+  it is an owner question. Llamas stay as they are.
+- Probe `tools/nightgate`: at night a sent caravan's carter stays awake, the wagon appears within 8 blocks of the post's
+  loading spot or road tag, the procession walks out and the trip goes on the road with its wagon; night falling mid walk-out
+  keeps it going away from the colony; the carter sleeps again after he is home; loaded goods are still in the post after
+  the couriers have had a few minutes; Mantle horses carry dyed armour of the colony colour. Existing probes stay green.
+Done when: the build and `check-all.sh` are green; `gate.sh nightgate`, `wagongate`, `mantlegate`, `escortgate`, `postgate`,
+`ambushgate` pass; `tgate.sh caravangate` passes. Out of scope: wagon models, new looks, docs beyond one CHANGELOG-0.4.1 line
+per fix.
+
 ## Ground rules (every chunk)
 - NeoForge 1.21.1, Java 21, plain javac via `build-addon.ps1`; no Gradle, no new libraries, no client-side Java beyond module windows (the wagon is server-driven item displays).
 - The one exception (W6, the owner asked for custom particles above the Mantle wagon): a small client-only particle provider for the mod's own particle types, registered only on the client side (a dedicated server never loads that class).
