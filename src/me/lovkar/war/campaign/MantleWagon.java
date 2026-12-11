@@ -132,8 +132,8 @@ public final class MantleWagon {
 
     /** The most particles a wagon sends in a second, all kinds together. */
     static final int PER_SECOND = 6;
-    /** Players this near see them. */
-    static final double SEE = 48.0;
+    /** Players this near see them (the most {@code sendParticles} sends without its long-distance flag is 32 anyway). */
+    static final double SEE = 32.0;
     /**
      * Every kind on its own clock, a little uneven, so the stream is steady and seldom meets the cap: a mote every 6 to 10
      * ticks (levels 2-3, about 2.5 a second) or 7 to 11 (4-5, about 2.2), a glyph every 8 to 12 (4-5, about 2), the signal
