@@ -142,20 +142,57 @@ public final class Plunder {
         return count;
     }
 
-    /** One line for the log: "48 items - iron ingot, bread, oak planks". */
+    /**
+     * One line of English for the war log and the War Room's own texts, which are written in English: "64 Bread",
+     * "64 Bread and 32 Iron Ingot", "64 Bread, 32 Iron Ingot, 8 Oak Planks and 2 more kinds". Letters and chat lines
+     * use {@link #inWords} instead, which translates.
+     */
     public static String describe(final List<ItemStack> goods) {
-        if (goods.isEmpty()) {
-            return "nothing";
-        }
-        int count = 0;
-        final List<String> names = new ArrayList<>();
+        final java.util.Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
         for (final ItemStack stack : goods) {
-            count += stack.getCount();
-            final String name = stack.getHoverName().getString();
-            if (names.size() < 4 && !names.contains(name)) {
-                names.add(name);
+            if (stack != null && !stack.isEmpty()) {
+                kinds.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
             }
         }
-        return count + " item(s) - " + String.join(", ", names) + (goods.size() > 4 ? ", ..." : "");
+        if (kinds.isEmpty()) {
+            return "nothing";
+        }
+        final List<String> parts = new ArrayList<>();
+        for (final java.util.Map.Entry<String, Integer> kind : kinds.entrySet()) {
+            parts.add(kind.getValue() + " " + kind.getKey());
+        }
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        if (parts.size() <= 3) {
+            return String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.get(parts.size() - 1);
+        }
+        final int more = parts.size() - 3;
+        return String.join(", ", parts.subList(0, 3)) + " and " + more + " more " + (more == 1 ? "kind" : "kinds");
+    }
+
+    /**
+     * Goods as a letter or chat argument: "64 Bread" for one kind, then the lang keys {@code goods.two},
+     * {@code goods.three} and {@code goods.more} for a list ("64 Bread and 32 Iron Ingot"), so the joining words
+     * translate when the line is read (see {@code Letters.word}). A kind that appears in several stacks is added up.
+     */
+    public static String inWords(final List<ItemStack> goods) {
+        final java.util.Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
+        for (final ItemStack stack : goods) {
+            if (stack != null && !stack.isEmpty()) {
+                kinds.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
+            }
+        }
+        final List<String> parts = new ArrayList<>();
+        for (final java.util.Map.Entry<String, Integer> kind : kinds.entrySet()) {
+            parts.add(kind.getValue() + " " + kind.getKey());
+        }
+        return switch (parts.size()) {
+            case 0 -> Terms.reason("com.colonies_at_war.goods.nothing");
+            case 1 -> parts.get(0);
+            case 2 -> Terms.reason("com.colonies_at_war.goods.two", parts.get(0), parts.get(1));
+            case 3 -> Terms.reason("com.colonies_at_war.goods.three", parts.get(0), parts.get(1), parts.get(2));
+            default -> Terms.reason("com.colonies_at_war.goods.more", parts.get(0), parts.get(1), parts.get(2));
+        };
     }
 }

@@ -1,5 +1,6 @@
 package me.lovkar.war.network;
 
+import me.lovkar.war.Count;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -297,7 +298,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                     return no(no);
                 }
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.load", count, kind.getHoverName().getString(),
-                        theirName, bay.wantedStacks(colony), BuildingCaravanPost.stacks(postBuilding)));
+                        theirName, bay.wantedStacks(colony), Count.of(Count.Noun.STACK, BuildingCaravanPost.stacks(postBuilding))));
             }
             case UNLOAD -> {
                 final Item item = item(what);
@@ -310,7 +311,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                     return new Answer(false, Component.translatable("com.colonies_at_war.caravan.no.not_on", kind.getHoverName().getString(), theirName));
                 }
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.unload", off, kind.getHoverName().getString(),
-                        theirName, bay.wantedStacks(colony), BuildingCaravanPost.stacks(postBuilding)));
+                        theirName, bay.wantedStacks(colony), Count.of(Count.Noun.STACK, BuildingCaravanPost.stacks(postBuilding))));
             }
             case CLEAR -> {
                 bay.clear(colony);

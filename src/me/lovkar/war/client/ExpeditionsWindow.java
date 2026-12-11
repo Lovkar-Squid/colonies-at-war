@@ -1,5 +1,6 @@
 package me.lovkar.war.client;
 
+import me.lovkar.war.Count;
 import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.controls.ButtonImage;
 import com.ldtteam.blockui.controls.Text;
@@ -130,7 +131,7 @@ public class ExpeditionsWindow extends AbstractModuleWindow<ExpeditionsModuleVie
                 status.setText(Component.literal(moduleView.cannot()).withStyle(ChatFormatting.GOLD));
             } else {
                 status.setText(Component.translatable("com.colonies_at_war.gui.expeditions.ready", moduleView.explorerSkill(),
-                        moduleView.guardsAtHome()).withStyle(ChatFormatting.DARK_GRAY));
+                        Count.of(Count.Noun.GUARD, moduleView.guardsAtHome())).withStyle(ChatFormatting.DARK_GRAY));
             }
         }
     }

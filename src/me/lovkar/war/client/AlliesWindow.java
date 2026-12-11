@@ -1,5 +1,6 @@
 package me.lovkar.war.client;
 
+import me.lovkar.war.Count;
 import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.controls.ButtonImage;
 import com.ldtteam.blockui.controls.Text;
@@ -223,7 +224,7 @@ public class AlliesWindow extends AbstractModuleWindow<AlliesModuleView> {
         boolean any = false;
         if (n.outRoad() > 0) {
             out.append(Component.translatable(n.outRoad() == 1 ? "com.colonies_at_war.gui.allies.road_out_one"
-                    : "com.colonies_at_war.gui.allies.road_out", n.outRoad(), n.outItems(), n.outMinutes()));
+                    : "com.colonies_at_war.gui.allies.road_out", n.outRoad(), Count.of(Count.Noun.ITEM, n.outItems()), n.outMinutes()));
             any = true;
         }
         if (n.inRoad() > 0) {
@@ -231,7 +232,7 @@ public class AlliesWindow extends AbstractModuleWindow<AlliesModuleView> {
                 out.append("; ");
             }
             out.append(Component.translatable(n.inRoad() == 1 ? "com.colonies_at_war.gui.allies.road_in_one"
-                    : "com.colonies_at_war.gui.allies.road_in", n.inRoad(), n.inItems(), n.inMinutes()));
+                    : "com.colonies_at_war.gui.allies.road_in", n.inRoad(), Count.of(Count.Noun.ITEM, n.inItems()), n.inMinutes()));
             any = true;
         }
         final int loading = n.outLoading() + n.inLoading();

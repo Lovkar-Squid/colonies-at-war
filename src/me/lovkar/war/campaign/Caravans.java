@@ -1,5 +1,6 @@
 package me.lovkar.war.campaign;
 
+import me.lovkar.war.Count;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -653,9 +654,9 @@ public final class Caravans extends SavedData {
         CaravanBeast.discard(server, t);
         data.setDirty();
         final int minutes = minutes(t.travel);
-        final String goods = Plunder.describe(t.goods);
+        final String goods = Plunder.inWords(t.goods);
         if (level != null) {
-            Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s caravan set out for " + t.toName + " with " + goods
+            Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s caravan set out for " + t.toName + " with " + Plunder.describe(t.goods)
                     + (t.guards.length == 0 ? ", no escort" : ", " + t.guards.length + (t.guards.length == 1 ? " guard" : " guards")));
             if (t.guards.length == 0) {
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.left_alone", false, t.toName, goods, minutes);
@@ -666,7 +667,7 @@ public final class Caravans extends SavedData {
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.left_one", false, t.toName, goods, minutes);
             } else {
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.left", false, t.toName, goods,
-                        t.guards.length, minutes);
+                        Count.arg(Count.Noun.GUARD, t.guards.length), minutes);
             }
             notify(level, colony(level, t.to), t.to, t.from, "com.colonies_at_war.caravan.letter.coming", false, t.fromName, goods, minutes);
         }
@@ -810,8 +811,9 @@ public final class Caravans extends SavedData {
                     : "com.colonies_at_war.bird.no.birds"));
         }
         if (!anyFit) {
-            return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.too_much", items, stacks, WarConfig.pigeonItems(),
-                    WarConfig.eagleStacks()));
+            return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.too_much", Count.arg(Count.Noun.ITEM, items),
+                    Count.arg(Count.Noun.STACK, stacks), Count.arg(Count.Noun.ITEM, WarConfig.pigeonItems()),
+                    Count.arg(Count.Noun.STACK, WarConfig.eagleStacks())));
         }
         return new BirdPlan(null, Terms.reason("com.colonies_at_war.bird.no.away", span(untilABirdIsBack(level, post, fitting))));
     }
@@ -975,10 +977,11 @@ public final class Caravans extends SavedData {
         // caller that would then put the same goods back in the post
         final IColony mine = colony(level, t.from);
         try {
-            final String goods = Plunder.describe(t.goods);
+            final String goods = Plunder.inWords(t.goods);
             final String time = span(t.travel);
             if (level != null) {
-                Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + t.kind + " took off for " + t.toName + " with " + goods);
+                Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + t.kind + " took off for " + t.toName + " with "
+                        + Plunder.describe(t.goods));
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.left", false, kindKey(t.kind), t.toName, goods, time);
                 notify(level, colony(level, t.to), t.to, t.from, "com.colonies_at_war.bird.letter.coming", false, kindKey(t.kind), t.fromName,
                         goods, time);
@@ -1091,7 +1094,7 @@ public final class Caravans extends SavedData {
             return;
         }
         final List<ItemStack> goods = t.goods;
-        final String what = Plunder.describe(goods);
+        final String what = Plunder.inWords(goods);
         // a gift goes to the stores; a trade half, an ask or a builder's help is the Market's to place and to write about
         final boolean gift = SEND.equals(t.purpose);
         final int where = gift ? deliver(level, them, t.to, goods) : Market.deliver(level, them, t, goods);
@@ -1121,13 +1124,13 @@ public final class Caravans extends SavedData {
         }
         if (t.robbed > 0) {
             if (bird) {
-                notify(level, them, t.to, t.from, "com.colonies_at_war.bird.letter.robbed_in", true, t.fromName, t.robbed, t.setOutWith,
-                        kindKey(t.kind));
-                notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.robbed_out", true, t.toName, t.robbed, t.setOutWith,
-                        kindKey(t.kind));
+                notify(level, them, t.to, t.from, "com.colonies_at_war.bird.letter.robbed_in", true, t.fromName, t.robbed,
+                        Count.arg(Count.Noun.ITEM, t.setOutWith), kindKey(t.kind));
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.robbed_out", true, t.toName, t.robbed,
+                        Count.arg(Count.Noun.ITEM, t.setOutWith), kindKey(t.kind));
             } else {
-                notify(level, them, t.to, t.from, "com.colonies_at_war.caravan.letter.robbed_in", true, t.fromName, t.robbed, t.setOutWith);
-                notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.robbed_out", true, t.toName, t.robbed, t.setOutWith);
+                notify(level, them, t.to, t.from, "com.colonies_at_war.caravan.letter.robbed_in", true, t.fromName, t.robbed, Count.arg(Count.Noun.ITEM, t.setOutWith));
+                notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.robbed_out", true, t.toName, t.robbed, Count.arg(Count.Noun.ITEM, t.setOutWith));
             }
         }
         Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + (bird ? t.kind : "caravan") + " reached " + t.toName + " with " + what
@@ -1195,7 +1198,7 @@ public final class Caravans extends SavedData {
         t.goods = new ArrayList<>();
         if (!leftover.isEmpty()) {
             deliver(level, mine, t.from, leftover);
-            notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.home_goods", true, t.toName, Plunder.describe(leftover));
+            notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.home_goods", true, t.toName, Plunder.inWords(leftover));
         } else {
             tellOnce(level, mine, t.from, t.to, "com.colonies_at_war.caravan.msg.home", MessageUtils.MessagePriority.NORMAL, t.toName);
         }
@@ -1217,7 +1220,7 @@ public final class Caravans extends SavedData {
         if (!leftover.isEmpty()) {
             deliver(level, mine, t.from, leftover);
             notify(level, mine, t.from, t.to, "com.colonies_at_war.bird.letter.home_goods", true, kindKey(t.kind), t.toName,
-                    Plunder.describe(leftover));
+                    Plunder.inWords(leftover));
         } else {
             tellOnce(level, mine, t.from, t.to, "com.colonies_at_war.bird.msg.home", MessageUtils.MessagePriority.NORMAL, kindKey(t.kind), t.toName);
         }
