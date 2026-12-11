@@ -26,11 +26,15 @@ public final class WagonStyles {
     public record Style(int id, String key, int rank) {
     }
 
-    /** B Merchant for everyone; A Country and C Painted from Waker up (the owner may change the tier). */
+    /**
+     * B Merchant for everyone; A Country and C Painted from Waker up; Mantle, the moving wagon of {@link
+     * me.lovkar.war.campaign.MantleWagon}, from Colossus up (the owner may change the tiers).
+     */
     public static final List<Style> TABLE = List.of(
             new Style(0, "merchant", 0),
             new Style(1, "country", 1),
-            new Style(2, "painted", 1));
+            new Style(2, "painted", 1),
+            new Style(3, "mantle", 2));
 
     /** The look everyone has. */
     public static final int MERCHANT = 0;
@@ -45,7 +49,7 @@ public final class WagonStyles {
         return null;
     }
 
-    /** The look's name for a line of chat: "Merchant", "Country", "Painted" (the window uses the lang lines of the same key). */
+    /** The look's name for a line of chat: "Merchant", "Country", "Painted", "Mantle" (the window uses the lang lines of the same key). */
     public static String title(final Style style) {
         return style.key().substring(0, 1).toUpperCase(java.util.Locale.ROOT) + style.key().substring(1);
     }

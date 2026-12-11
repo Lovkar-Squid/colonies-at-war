@@ -1,0 +1,10 @@
+{
+  "credit": "Colonies at War wagon, written by tools/make_wagons.py: wagon_part_s3_l3_eye_r",
+  "textures": {"eye":"colonies_at_war:block/mantle_eye","particle":"minecraft:block/blackstone"},
+  "display": {"fixed":{"rotation":[0,0,0],"translation":[0,0,0],"scale":[1,1,1]},"gui":{"rotation":[28,215,0],"translation":[0,0,0],"scale":[0.4,0.4,0.4]},"ground":{"rotation":[0,0,0],"translation":[0,3,0],"scale":[0.3,0.3,0.3]},"thirdperson_righthand":{"rotation":[0,180,0],"translation":[0,3,1],"scale":[0.3,0.3,0.3]},"firstperson_righthand":{"rotation":[0,160,0],"translation":[0,3,1],"scale":[0.3,0.3,0.3]}},
+  "elements": [
+    {"from":[6.5,7.1,7.6],"to":[9.5,8.9,8.3],"faces":{"north":{"texture":"#eye","uv":[3,7,5,9]},"south":{"texture":"#eye","uv":[3,7,5,9]},"east":{"texture":"#eye","uv":[3,7,5,9]},"west":{"texture":"#eye","uv":[3,7,5,9]},"up":{"texture":"#eye","uv":[3,7,5,9],"rotation":180},"down":{"texture":"#eye","uv":[3,7,5,9],"rotation":180}}},
+    {"from":[7.04,8.9,7.7],"to":[8.96,9.7,8.3],"faces":{"north":{"texture":"#eye","uv":[3,7,5,9]},"south":{"texture":"#eye","uv":[3,7,5,9]},"east":{"texture":"#eye","uv":[3,7,5,9]},"west":{"texture":"#eye","uv":[3,7,5,9]},"up":{"texture":"#eye","uv":[3,7,5,9],"rotation":180},"down":{"texture":"#eye","uv":[3,7,5,9],"rotation":180}}},
+    {"from":[7.04,6.3,7.7],"to":[8.96,7.1,8.3],"faces":{"north":{"texture":"#eye","uv":[3,7,5,9]},"south":{"texture":"#eye","uv":[3,7,5,9]},"east":{"texture":"#eye","uv":[3,7,5,9]},"west":{"texture":"#eye","uv":[3,7,5,9]},"up":{"texture":"#eye","uv":[3,7,5,9],"rotation":180},"down":{"texture":"#eye","uv":[3,7,5,9],"rotation":180}}}
+  ]
+}

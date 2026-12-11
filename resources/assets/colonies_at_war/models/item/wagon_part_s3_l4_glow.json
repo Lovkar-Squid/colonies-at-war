@@ -1,0 +1,20 @@
+{
+  "credit": "Colonies at War wagon, written by tools/make_wagons.py: wagon_part_s3_l4_glow",
+  "textures": {"glow":"colonies_at_war:block/mantle_glow","scr":"colonies_at_war:block/mantle_screen","particle":"minecraft:block/blackstone"},
+  "display": {"fixed":{"rotation":[0,0,0],"translation":[0,0,0],"scale":[1,1,1]},"gui":{"rotation":[28,215,0],"translation":[0,0,0],"scale":[0.4,0.4,0.4]},"ground":{"rotation":[0,0,0],"translation":[0,3,0],"scale":[0.3,0.3,0.3]},"thirdperson_righthand":{"rotation":[0,180,0],"translation":[0,3,1],"scale":[0.3,0.3,0.3]},"firstperson_righthand":{"rotation":[0,160,0],"translation":[0,3,1],"scale":[0.3,0.3,0.3]}},
+  "elements": [
+    {"from":[1.518,25.15,-0.75],"to":[4.582,25.55,-0.6],"faces":{"north":{"texture":"#glow","uv":[11.418,6.45,14.482,6.85]},"south":{"texture":"#glow","uv":[11.418,6.45,14.482,6.85]},"east":{"texture":"#glow","uv":[0.6,6.45,0.75,6.85]},"west":{"texture":"#glow","uv":[0.6,6.45,0.75,6.85]},"up":{"texture":"#glow","uv":[11.418,0.6,14.482,0.75],"rotation":180},"down":{"texture":"#glow","uv":[11.418,0.6,14.482,0.75],"rotation":180}},"rotation":{"origin":[3.05,25.35,-0.675],"axis":"z","angle":45.0}},
+    {"from":[3.789,26.667,-0.75],"to":[6.853,27.067,-0.6],"faces":{"north":{"texture":"#glow","uv":[9.147,4.933,12.211,5.333]},"south":{"texture":"#glow","uv":[9.147,4.933,12.211,5.333]},"east":{"texture":"#glow","uv":[0.6,4.933,0.75,5.333]},"west":{"texture":"#glow","uv":[0.6,4.933,0.75,5.333]},"up":{"texture":"#glow","uv":[9.147,0.6,12.211,0.75],"rotation":180},"down":{"texture":"#glow","uv":[9.147,0.6,12.211,0.75],"rotation":180}},"rotation":{"origin":[5.321,26.867,-0.675],"axis":"z","angle":22.5}},
+    {"from":[6.468,27.2,-0.75],"to":[9.532,27.6,-0.6],"faces":{"north":{"texture":"#glow","uv":[6.468,4.4,9.532,4.8]},"south":{"texture":"#glow","uv":[6.468,4.4,9.532,4.8]},"east":{"texture":"#glow","uv":[0.6,4.4,0.75,4.8]},"west":{"texture":"#glow","uv":[0.6,4.4,0.75,4.8]},"up":{"texture":"#glow","uv":[6.468,0.6,9.532,0.75],"rotation":180},"down":{"texture":"#glow","uv":[6.468,0.6,9.532,0.75],"rotation":180}}},
+    {"from":[9.147,26.667,-0.75],"to":[12.211,27.067,-0.6],"faces":{"north":{"texture":"#glow","uv":[3.789,4.933,6.853,5.333]},"south":{"texture":"#glow","uv":[3.789,4.933,6.853,5.333]},"east":{"texture":"#glow","uv":[0.6,4.933,0.75,5.333]},"west":{"texture":"#glow","uv":[0.6,4.933,0.75,5.333]},"up":{"texture":"#glow","uv":[3.789,0.6,6.853,0.75],"rotation":180},"down":{"texture":"#glow","uv":[3.789,0.6,6.853,0.75],"rotation":180}},"rotation":{"origin":[10.679,26.867,-0.675],"axis":"z","angle":-22.5}},
+    {"from":[11.418,25.15,-0.75],"to":[14.482,25.55,-0.6],"faces":{"north":{"texture":"#glow","uv":[1.518,6.45,4.582,6.85]},"south":{"texture":"#glow","uv":[1.518,6.45,4.582,6.85]},"east":{"texture":"#glow","uv":[0.6,6.45,0.75,6.85]},"west":{"texture":"#glow","uv":[0.6,6.45,0.75,6.85]},"up":{"texture":"#glow","uv":[1.518,0.6,4.582,0.75],"rotation":180},"down":{"texture":"#glow","uv":[1.518,0.6,4.582,0.75],"rotation":180}},"rotation":{"origin":[12.95,25.35,-0.675],"axis":"z","angle":-45.0}},
+    {"from":[15.45,18.2,14.15],"to":[15.55,20.2,16.6],"faces":{"east":{"texture":"#scr","uv":[0,0,16,16]}}},
+    {"from":[15.45,18.2,10.9],"to":[15.55,20.2,13.35],"faces":{"east":{"texture":"#scr","uv":[16,0,0,16]}}},
+    {"from":[15.45,18.2,7.65],"to":[15.55,20.2,10.1],"faces":{"east":{"texture":"#scr","uv":[0,0,16,16]}}},
+    {"from":[15.45,18.2,4.4],"to":[15.55,20.2,6.85],"faces":{"east":{"texture":"#scr","uv":[16,0,0,16]}}},
+    {"from":[0.45,18.2,14.15],"to":[0.55,20.2,16.6],"faces":{"west":{"texture":"#scr","uv":[0,0,16,16]}}},
+    {"from":[0.45,18.2,10.9],"to":[0.55,20.2,13.35],"faces":{"west":{"texture":"#scr","uv":[16,0,0,16]}}},
+    {"from":[0.45,18.2,7.65],"to":[0.55,20.2,10.1],"faces":{"west":{"texture":"#scr","uv":[0,0,16,16]}}},
+    {"from":[0.45,18.2,4.4],"to":[0.55,20.2,6.85],"faces":{"west":{"texture":"#scr","uv":[16,0,0,16]}}}
+  ]
+}

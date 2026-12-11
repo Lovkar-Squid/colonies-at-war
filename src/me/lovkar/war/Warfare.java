@@ -82,6 +82,20 @@ public class Warfare {
             DeferredRegister.create(CommonMinecoloniesAPIImpl.BUILDINGS, MODID);
     public static final DeferredRegister<JobEntry> JOBS =
             DeferredRegister.create(CommonMinecoloniesAPIImpl.JOBS, MODID);
+    public static final DeferredRegister<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPES =
+            DeferredRegister.create(Registries.PARTICLE_TYPE, MODID);
+
+    /**
+     * The Mantle wagon's particles (a supporter look): soft mint motes round its hood, code glyphs rising from its screens,
+     * a signal ring going up from the hood. Sent by the server ({@link me.lovkar.war.campaign.MantleWagon}), drawn by a small
+     * client-only provider registered from the client side alone.
+     */
+    public static final DeferredHolder<net.minecraft.core.particles.ParticleType<?>, me.lovkar.war.particle.MantleParticleType> MANTLE_MOTE =
+            PARTICLE_TYPES.register("mantle_mote", me.lovkar.war.particle.MantleParticleType::new);
+    public static final DeferredHolder<net.minecraft.core.particles.ParticleType<?>, me.lovkar.war.particle.MantleParticleType> MANTLE_GLYPH =
+            PARTICLE_TYPES.register("mantle_glyph", me.lovkar.war.particle.MantleParticleType::new);
+    public static final DeferredHolder<net.minecraft.core.particles.ParticleType<?>, me.lovkar.war.particle.MantleParticleType> MANTLE_SIGNAL =
+            PARTICLE_TYPES.register("mantle_signal", me.lovkar.war.particle.MantleParticleType::new);
 
     /** The Explorer: the one person in the War Room who goes out to look rather than to fight. */
     public static final ResourceLocation EXPLORER_JOB_ID = ResourceLocation.fromNamespaceAndPath(MODID, "explorer");
@@ -165,6 +179,12 @@ public class Warfare {
      */
     public static final DeferredItem<Item> WAGON = ITEMS.register("wagon",
             () -> new me.lovkar.war.item.WagonItem(new Item.Properties()));
+    /**
+     * The moving parts of a Mantle wagon (eyes, tentacles, wheels, the glow): a token like the wagon's, each part an item display
+     * riding on the wagon's. Which part is its custom model data, see {@link me.lovkar.war.campaign.MantleWagon}.
+     */
+    public static final DeferredItem<Item> WAGON_PART = ITEMS.register("wagon_part",
+            () -> new Item(new Item.Properties().stacksTo(1)));
 
     // ------------------------------------------------------------------ the buildings
 
@@ -258,6 +278,7 @@ public class Warfare {
         BLOCK_ENTITIES.register(modEventBus);
         JOBS.register(modEventBus);
         BUILDINGS.register(modEventBus);
+        PARTICLE_TYPES.register(modEventBus);
         // the warband as a MineColonies colony event - under their namespace, see WarEvents
         me.lovkar.war.campaign.WarEvents.register(modEventBus);
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, WarConfig.SPEC);
@@ -324,6 +345,9 @@ public class Warfare {
                 me.lovkar.war.campaign.CaravanWagon::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.CaravanWagon::onJoin);
+        // the Mantle wagon's moving parts are displays of their own, marked and turned away like the wagon's
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.campaign.MantleWagon::onJoin);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.campaign.BirdFlight::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(

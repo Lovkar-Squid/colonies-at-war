@@ -16,8 +16,10 @@ import net.minecraft.world.item.component.CustomModelData;
  * <p>The custom model data is</p>
  * <pre>    cmd = style * 100 + level * 10 + pose</pre>
  * <p>style 0 is B "Merchant", the look everyone gets; 1 is A "Country" and 2 is C "Painted" (looks for supporters,
- * {@link me.lovkar.war.supporters.WagonStyles}) and 3 is reserved for one more; level is the Caravan Post's level, 2 to 5; pose is 0 or 1, the two positions of the
- * wheels (22.5 degrees apart), swapped while the wagon rolls so the wheels seem to turn.</p>
+ * {@link me.lovkar.war.supporters.WagonStyles}) and so is 3, "Mantle"; level is the Caravan Post's level, 2 to 5; pose is 0 or 1, the two
+ * positions of the wheels (22.5 degrees apart), swapped while the wagon rolls so the wheels seem to turn. The Mantle wagon has a
+ * third pose, 2: its body alone, worn while its moving parts ride on it as displays of their own
+ * ({@link me.lovkar.war.campaign.MantleWagon}); its poses 0 and 1 are the whole wagon standing still.</p>
  */
 public class WagonItem extends Item {
     public WagonItem(final Properties properties) {

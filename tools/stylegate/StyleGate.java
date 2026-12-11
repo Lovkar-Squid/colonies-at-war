@@ -289,10 +289,10 @@ public final class StyleGate {
         check("and the post still wears B, its choice unchanged", module.chosen() == 0 && CaravanLookModule.styleOf(post) == 0, module.chosen());
         final CaravanActionMessage.Answer b0 = ask(0);
         check("B is always allowed", b0.ok() && module.chosen() == 0, b0.text().getString());
-        check("a look that does not exist is refused", !ask(7).ok() && !ask(3).ok() && !ask(-1).ok() && module.chosen() == 0, module.chosen());
+        check("a look that does not exist is refused", !ask(7).ok() && !ask(4).ok() && !ask(-1).ok() && module.chosen() == 0, module.chosen());
         check("the tier table: B for everyone, A and C from Waker (rank 1), nothing for a number it has no row for",
                 WagonStyles.unlocked(ownerId, 0) && !WagonStyles.unlocked(ownerId, 1) && !WagonStyles.unlocked(ownerId, 2)
-                        && !WagonStyles.unlocked(ownerId, 3) && WagonStyles.of(1).rank() == 1 && WagonStyles.of(2).rank() == 1,
+                        && !WagonStyles.unlocked(ownerId, 4) && WagonStyles.of(1).rank() == 1 && WagonStyles.of(2).rank() == 1,
                 WagonStyles.TABLE);
 
         // a Waker

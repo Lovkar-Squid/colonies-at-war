@@ -39,6 +39,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * when it stands. With {@code spawn-animals=false} there are no animals and the carter draws the wagon himself; with
  * {@code caravanBeast=false} there is no wagon (nor animals), with {@code caravanWagons=false} a llama and no wagon.</p>
  *
+ * <p>The Mantle wagon (style 3) is the one that moves: its body is this display, its eyes, tentacles, wheels and glow are
+ * displays of their own riding on it, see {@link MantleWagon}.</p>
+ *
  * <p>Like the llama, the wagon is for the eye only and lives only while its caravan is leaving: {@code leave} takes it away
  * in a puff of dust. A wagon display that is not this run's - after a restart, a crash, a chunk saved with the caravan on its way -
  * is taken away by the slow pass when it is loaded and when its chunk loads. Its mark ({@link #TAG}) is its own, not the
@@ -59,13 +62,14 @@ public final class CaravanWagon {
     /** The end of the shafts (or the pole) of every level. */
     static final double TIP_Z = 32.0;
     /**
-     * The foremost part of the wagon itself, by style (B Merchant, A Country, C Painted: the style number of the custom model
-     * data), then by post level (0 and 1 have no wagon). A's lanterns hang in front of its body, so its numbers are larger.
+     * The foremost part of the wagon itself, by style (B Merchant, A Country, C Painted, Mantle: the style number of the custom
+     * model data), then by post level (0 and 1 have no wagon). A's lanterns hang in front of its body, so its numbers are larger.
      */
     static final double[][] FRONT_Z = {
             {0, 0, 19, 22, 24, 25},
             {0, 0, 21.75, 27.25, 28.25, 28.25},
-            {0, 0, 16.75, 17, 15.75, 16}
+            {0, 0, 16.75, 17, 15.75, 16},
+            {0, 0, 19, 17.75, 18, 19.5}
     };
 
     /** The shaft tip, blocks in front of the display. */
@@ -112,6 +116,8 @@ public final class CaravanWagon {
         int since;
         int lost;
         double speed;
+        /** A Mantle wagon whose moving parts ride on it ({@link MantleWagon}): it wears its body and its wheels turn on their own. */
+        boolean rigged;
 
         Haul(final UUID entity, final ResourceKey<Level> dim, final long trip, final int level, final int style, final UUID carter) {
             this.entity = entity;
@@ -169,6 +175,8 @@ public final class CaravanWagon {
         }
         // the look: the post's choice if the colony owner's tier opens it now, else the Merchant wagon (decided here, on the server)
         final int style = CaravanBeast.styleOf(carter);
+        // the Mantle wagon wears its body and gets its moving parts, unless caravanWagonEffects=off (then its still model)
+        final boolean rigged = style == MantleWagon.STYLE && MantleWagon.moves();
         final Haul haul = new Haul(null, level.dimension(), trip.id, post, style, carter.getUUID());
         final Anchor anchor = anchorOf(level, haul, carter);
         if (anchor == null) {
@@ -185,8 +193,9 @@ public final class CaravanWagon {
             data.putString("item_display", "fixed");
             data.putFloat("view_range", 3.0f);
             display.load(data);
-            display.getSlot(0).set(stackOf(style, post, 0));
+            display.getSlot(0).set(stackOf(style, post, rigged ? MantleWagon.BODY : 0));
             final Haul made = new Haul(display.getUUID(), level.dimension(), trip.id, post, style, carter.getUUID());
+            made.rigged = rigged;
             made.yaw = anchor.yaw;
             final Vec3 fwd = ahead(made.yaw);
             made.x = anchor.at.x - fwd.x * (TIP + anchor.behind);
@@ -201,6 +210,10 @@ public final class CaravanWagon {
             if (!level.addFreshEntity(display)) {
                 ACTIVE.remove(display.getUUID());
                 throw new IllegalStateException("the level refused the display");
+            }
+            if (rigged && !MantleWagon.dress(level, display, trip.id, post)) {
+                made.rigged = false;
+                display.getSlot(0).set(stackOf(style, post, 0));
             }
             Warfare.LOGGER.info("[caravan] a level {} wagon is hitched for {}'s caravan", post, trip.fromName);
             return display;
@@ -278,6 +291,7 @@ public final class CaravanWagon {
         final Entity found = level == null ? null : level.getEntity(h.entity);
         if (!(found instanceof Display.ItemDisplay display) || display.isRemoved()) {
             ACTIVE.remove(h.entity);                       // its chunk went away, or something removed it
+            MantleWagon.undress(level, h.entity);
             return;
         }
         final Anchor anchor = anchorOf(level, h, null);
@@ -323,13 +337,16 @@ public final class CaravanWagon {
         } else {
             h.rolled = 0;
         }
-        if (h.rolled >= STEP && h.since >= SWAP_EVERY) {
+        if (!h.rigged && h.rolled >= STEP && h.since >= SWAP_EVERY) {
             h.pose ^= 1;
             h.since = 0;
             h.rolled = Math.min(h.rolled - STEP, STEP);
             display.getSlot(0).set(stackOf(h.style, h.level, h.pose));
         }
         display.moveTo(h.x, h.y + LIFT, h.z, h.yaw, 0f);
+        if (h.rigged) {
+            MantleWagon.step(level, display, h.yaw, h.speed);
+        }
         // harnessed animals that stand turn to face the way the wagon points, so a team never stands crosswise to its wagon
         for (final Animal beast : CaravanBeast.animals(level, h.trip)) {
             final Vec3 v = beast.getDeltaMovement();
@@ -358,6 +375,8 @@ public final class CaravanWagon {
     private static void end(final MinecraftServer server, final Haul h, final boolean puff) {
         ACTIVE.remove(h.entity);
         final ServerLevel level = server.getLevel(h.dim);
+        // a Mantle wagon's parts go first, so none is left standing where it rode
+        MantleWagon.undress(level, h.entity);
         final Entity e = level == null ? null : level.getEntity(h.entity);
         if (e != null) {
             if (puff) {
@@ -405,6 +424,8 @@ public final class CaravanWagon {
         if (gone > 0) {
             Warfare.LOGGER.info("[caravan] {} wagon display(s) left behind by a caravan taken away", gone);
         }
+        // and the Mantle wagons' parts, marked with their own mark, the same way
+        MantleWagon.sweep(level);
         return gone;
     }
 
@@ -425,5 +446,6 @@ public final class CaravanWagon {
     static void forget() {
         ACTIVE.clear();
         TRIED.clear();
+        MantleWagon.forget();
     }
 }

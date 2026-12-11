@@ -4,6 +4,10 @@
 check-all runs every tools/check_*.py; this one is `make_wagons.py --check` (the eight models and the plain item's overrides
 list are compared with the files on disk, every element is inside -16..32, and TIP_Z / FRONT_Z in CaravanWagon.java agree with the
 drawing) plus the lang line of the item and the registration of the item.
+
+The Mantle wagon (style 3) adds: its part item and its three particle types are registered and named, each particle has its
+description and sprites, the parts' mark is a mark of its own, and the client's particle provider is registered from the client
+side alone and named by no class outside the client package (so a dedicated server never loads it).
 """
 import json
 import os
@@ -36,6 +40,7 @@ def main():
     tag = re.search(r'String TAG = "([^"]+)"', wag).group(1)
     if tag == re.search(r'String TAG = "([^"]+)"', bird).group(1):
         bad.append("the wagon's mark must differ from the birds' mark")
+    bad += mantle(lang, war, tag, re.search(r'String TAG = "([^"]+)"', bird).group(1))
     if bad:
         print("check_wagons FAILED:")
         for b in bad:
@@ -43,6 +48,49 @@ def main():
         return 1
     print("check_wagons: ok")
     return 0
+
+
+def code_only(text):
+    """Java without its comments and strings: what the class really names."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', text)
+
+
+def mantle(lang, war, wagon_tag, bird_tag):
+    bad = []
+    assets = REPO / "resources/assets/colonies_at_war"
+    if "item.colonies_at_war.wagon_part" not in lang:
+        bad.append("lang: item.colonies_at_war.wagon_part is missing")
+    if not re.search(r'ITEMS\.register\("wagon_part"', war):
+        bad.append("Warfare.java does not register the item 'wagon_part'")
+    for name in ("mantle_mote", "mantle_glyph", "mantle_signal"):
+        if not re.search(r'PARTICLE_TYPES\.register\("' + name + '"', war):
+            bad.append("Warfare.java does not register the particle type '" + name + "'")
+        desc = assets / "particles" / (name + ".json")
+        if not desc.is_file():
+            bad.append("particles/" + name + ".json is missing")
+            continue
+        for sprite in json.loads(desc.read_text(encoding="utf-8")).get("textures", []):
+            png = assets / "textures/particle" / (sprite.split(":", 1)[1] + ".png")
+            if not png.is_file():
+                bad.append("the sprite " + sprite + " of " + name + " has no picture")
+    if "PARTICLE_TYPES.register(modEventBus)" not in war:
+        bad.append("Warfare.java does not register PARTICLE_TYPES on the mod bus")
+    part = (REPO / "src/me/lovkar/war/campaign/MantleWagon.java").read_text(encoding="utf-8")
+    ptag = re.search(r'String TAG = "([^"]+)"', part).group(1)
+    if ptag in (wagon_tag, bird_tag):
+        bad.append("the Mantle parts' mark must differ from the wagon's and the birds' marks")
+    client = REPO / "src/me/lovkar/war/client/MantleParticles.java"
+    head = client.read_text(encoding="utf-8")
+    if not re.search(r"@EventBusSubscriber\([^)]*value\s*=\s*Dist\.CLIENT", head):
+        bad.append("MantleParticles must be an @EventBusSubscriber with value = Dist.CLIENT")
+    for java in (REPO / "src").rglob("*.java"):
+        if "client" in java.relative_to(REPO / "src").parts:
+            continue
+        if re.search(r"\bMantleParticles\b", code_only(java.read_text(encoding="utf-8"))):
+            bad.append(str(java.relative_to(REPO)) + " names the client-only MantleParticles")
+    return bad
 
 
 if __name__ == "__main__":

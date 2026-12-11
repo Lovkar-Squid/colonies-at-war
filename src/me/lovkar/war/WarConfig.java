@@ -87,6 +87,7 @@ public final class WarConfig {
     private static final ModConfigSpec.BooleanValue CARAVAN_BEAST;
     private static final ModConfigSpec.BooleanValue CARAVAN_WAGONS;
     private static final ModConfigSpec.BooleanValue SUPPORTER_LOOKS;
+    private static final ModConfigSpec.ConfigValue<String> CARAVAN_WAGON_EFFECTS;
     private static final ModConfigSpec.DoubleValue CARAVAN_AMBUSH_MIN_MINUTES;
     private static final ModConfigSpec.IntValue CARAVAN_AMBUSH_CHANCE;
     private static final ModConfigSpec.BooleanValue CARAVAN_GUARDS_CAN_DIE;
@@ -351,11 +352,17 @@ public final class WarConfig {
                         "on a server with animals off the carter draws the wagon himself.")
                 .define("caravanWagons", true);
         SUPPORTER_LOOKS = builder
-                .comment("Whether supporters of Lovkar's mods may give their colony's wagons another look (Country or Painted;",
-                        "cosmetic only). True reads the supporter list from supporters.lovkarsquid.com (a salted hash of each",
+                .comment("Whether supporters of Lovkar's mods may give their colony's wagons another look (Country, Painted or",
+                        "Mantle; cosmetic only). True reads the supporter list from supporters.lovkarsquid.com (a salted hash of each",
                         "listed UUID, never a name), off the game thread, at start and every 10 minutes; nothing about it is sent",
                         "to players. False reads nothing and every wagon is the Merchant wagon.")
                 .define("supporterLooks", true);
+        CARAVAN_WAGON_EFFECTS = builder
+                .comment("How much a Mantle wagon (a supporter look) moves and glows while its caravan leaves town: all (its eyes",
+                        "blink, its tentacles sway and reach, its wheels turn, and a few motes, code glyphs and signal rings of its",
+                        "own rise from it), calm (it moves, without particles or sounds) or off (it stands still as one model).",
+                        "Other wagons are not affected.")
+                .define("caravanWagonEffects", "all", WarConfig::effectsValue);
         CARAVAN_AMBUSH_MIN_MINUTES = builder
                 .comment("Only a caravan whose trip takes at least this many minutes one way can be ambushed by bandits on",
                         "the road. 0 turns ambushes off. Never a bird.")
@@ -1048,6 +1055,30 @@ public final class WarConfig {
         } catch (final Throwable t) {
             return true;
         }
+    }
+
+    /** The three settings of {@code caravanWagonEffects}. */
+    public static final java.util.List<String> WAGON_EFFECTS = java.util.List.of("all", "calm", "off");
+
+    private static boolean effectsValue(final Object value) {
+        // literal names: the spec is built before WAGON_EFFECTS is set
+        return value instanceof String s && ("all".equals(s) || "calm".equals(s) || "off".equals(s));
+    }
+
+    /** Set only by the rig probe: forces {@link #caravanWagonEffects()}; null reads the config. */
+    public static String caravanWagonEffectsForTests = null;
+
+    /** {@code all}, {@code calm} or {@code off}: how much a Mantle wagon moves and glows. Anything else reads as {@code all}. */
+    public static String caravanWagonEffects() {
+        String v = caravanWagonEffectsForTests;
+        if (v == null) {
+            try {
+                v = CARAVAN_WAGON_EFFECTS.get();
+            } catch (final Throwable t) {
+                v = "all";
+            }
+        }
+        return WAGON_EFFECTS.contains(v) ? v : "all";
     }
 
     /** Set only by the rig probe: forces {@link #supporterLooks()}; null reads the config. */
