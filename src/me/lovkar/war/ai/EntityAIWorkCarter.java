@@ -251,12 +251,27 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
         }
         final BlockPos road = post.tag("road");
         final BlockPos from = carter.blockPosition();
-        final BlockPos stand = carter.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, road);
-        final BlockPos to = road.equals(post.getPosition()) || stand.getY() < road.getY() ? road.above() : stand;
+        final BlockPos to = road.equals(post.getPosition()) ? road.above() : standAt(carter.level(), road);
         carter.getNavigation().stop();
         carter.teleportTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5);
         Warfare.LOGGER.info("[caravan] carter {} could not reach {}'s post ({} blocks off): the caravan forms at its road",
                 carter.getCitizenData() == null ? "?" : carter.getCitizenData().getName(), t.fromName, (int) Math.sqrt(from.distSqr(road)));
+    }
+
+    /**
+     * Where a body stands at the road tag: the first spot from one below the tag up to three above it with solid ground under it
+     * and room for two blocks, so a roof over the road (the post's arch) is never the answer; the block above the tag otherwise.
+     */
+    static BlockPos standAt(final net.minecraft.world.level.Level level, final BlockPos road) {
+        for (int dy = -1; dy <= 3; dy++) {
+            final BlockPos p = road.offset(0, dy, 0);
+            if (level.getBlockState(p.below()).isFaceSturdy(level, p.below(), net.minecraft.core.Direction.UP)
+                    && level.getBlockState(p).getCollisionShape(level, p).isEmpty()
+                    && level.getBlockState(p.above()).getCollisionShape(level, p.above()).isEmpty()) {
+                return p;
+            }
+        }
+        return road.above();
     }
 
     /** Packing at the loading tag: three seconds of work, then the lid. */
