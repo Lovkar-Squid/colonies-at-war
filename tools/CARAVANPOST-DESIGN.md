@@ -113,12 +113,9 @@ panels, nest holes, one roof family, mews arm, wagons, awnings, walls). The fina
 Every blueprint is 25 x 23 x 25 (the shared box; levels 1 and 2 simply have air above the roofs), the hut block is at
 (-2, 1, -4) facing south into the yard, the road cell is (0, 1, 12) on the south edge.
 
-## For the changelog (the docs pass moves this paragraph)
+## For players
 
-The Caravan Post is a trading post: a timber-framed hall with a clerk's counter, covered wagons in a cobbled
-yard, market stalls under striped awnings and a stable range, with a copper-capped dovecote tower for the
-pigeons and, from level 4, an eagle mews with a falconer's platform. At level 5 a gatehouse with a balcony
-spans the road out. Five levels upgrade in place on the same footprint.
+The player-facing paragraph on the look is in `docs/CHANGELOG-0.4.0.md`, under "The Caravan Post's look".
 
 ## Checks
 
