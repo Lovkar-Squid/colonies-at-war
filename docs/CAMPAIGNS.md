@@ -556,8 +556,11 @@ is not held. When the caravan takes the road the clock takes the guards out of t
 carter; a guard still in it is handed back at `START_WORKING`.
 
 **The clock.** Every second `Caravans.tick(server, now)`; every 30 seconds the slow pass.
-- `leaving` → `out` when the carter marked it ready, or after 3000 ticks (`LEAVE_TIMEOUT`: his own
-  patience adds up to about 2300), or when he is not there to walk it out. **The carter wait:** when
+- `leaving` → `out` when the carter marked it ready, or when he is not there to walk it out. A carter
+  in the world is kept awake and at work (`CarterAwake`) until his caravan has left, also at night.
+  The last resort, after `LEAVE_LIMIT` = 12000 ticks (ten minutes) from the order: the procession
+  forms at the post's road round him, stands there for `FORM_SHOW` ticks and goes; a trip never
+  leaves on paper while its carter is here. **The carter wait:** when
   the carter is hired and the post's ground is loaded but his entity is not in the world (just
   hired, just home), the trip waits for him for `CARTER_WAIT` = 600 ticks from the order, so the
   walk-out is seen; when none is hired, or the post's ground is not loaded (an owner offline: nobody
