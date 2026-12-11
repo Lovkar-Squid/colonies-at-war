@@ -360,8 +360,8 @@ lowered below the number assigned, nobody is sent away, but no new guard fits un
 ### Ambushes and wounds
 
 Bandits may stop a caravan on a long road, even where Colonist Thieves is not installed. Only a trip
-that takes at least `caravanAmbushMinMinutes` (6 minutes one way) can be ambushed, and then one in
-`caravanAmbushChance` percent (8) is. It is decided when the caravan leaves, and the ambush happens
+that takes at least `caravanAmbushMinMinutes` (6 minutes one way) can be ambushed, and such a trip
+is ambushed with a chance of `caravanAmbushChance` percent (8 by default). It is decided when the caravan leaves, and the ambush happens
 somewhere between a quarter and three quarters of the way out. Birds and War Room convoys are never
 ambushed. Nothing is drawn in the world: the fight is worked out.
 
