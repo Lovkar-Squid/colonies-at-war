@@ -58,8 +58,15 @@ public final class CaravanWagon {
      */
     /** The end of the shafts (or the pole) of every level. */
     static final double TIP_Z = 32.0;
-    /** The foremost part of the wagon itself, by post level (0 and 1 have no wagon). */
-    static final double[] FRONT_Z = {0, 0, 19, 22, 24, 25};
+    /**
+     * The foremost part of the wagon itself, by style (B Merchant, A Country, C Painted: the style number of the custom model
+     * data), then by post level (0 and 1 have no wagon). A's lanterns hang in front of its body, so its numbers are larger.
+     */
+    static final double[][] FRONT_Z = {
+            {0, 0, 19, 22, 24, 25},
+            {0, 0, 21.75, 27.25, 28.25, 28.25},
+            {0, 0, 16.75, 17, 15.75, 16}
+    };
 
     /** The shaft tip, blocks in front of the display. */
     static final double TIP = (TIP_Z - 8.0) / 16.0;
@@ -92,6 +99,8 @@ public final class CaravanWagon {
         final ResourceKey<Level> dim;
         final long trip;
         final int level;
+        /** The look it wears (its style number), fixed when it is made: {@link me.lovkar.war.supporters.WagonStyles}. */
+        final int style;
         final UUID carter;
         /** The wheels' foot under the model's centre, and its yaw. */
         double x;
@@ -104,11 +113,12 @@ public final class CaravanWagon {
         int lost;
         double speed;
 
-        Haul(final UUID entity, final ResourceKey<Level> dim, final long trip, final int level, final UUID carter) {
+        Haul(final UUID entity, final ResourceKey<Level> dim, final long trip, final int level, final int style, final UUID carter) {
             this.entity = entity;
             this.dim = dim;
             this.trip = trip;
             this.level = level;
+            this.style = style;
             this.carter = carter;
         }
     }
@@ -157,7 +167,9 @@ public final class CaravanWagon {
         if (!TRIED.add(trip.id)) {
             return null;
         }
-        final Haul haul = new Haul(null, level.dimension(), trip.id, post, carter.getUUID());
+        // the look: the post's choice if the colony owner's tier opens it now, else the Merchant wagon (decided here, on the server)
+        final int style = CaravanBeast.styleOf(carter);
+        final Haul haul = new Haul(null, level.dimension(), trip.id, post, style, carter.getUUID());
         final Anchor anchor = anchorOf(level, haul, carter);
         if (anchor == null) {
             TRIED.remove(trip.id);
@@ -173,8 +185,8 @@ public final class CaravanWagon {
             data.putString("item_display", "fixed");
             data.putFloat("view_range", 3.0f);
             display.load(data);
-            display.getSlot(0).set(stackOf(0, post, 0));
-            final Haul made = new Haul(display.getUUID(), level.dimension(), trip.id, post, carter.getUUID());
+            display.getSlot(0).set(stackOf(style, post, 0));
+            final Haul made = new Haul(display.getUUID(), level.dimension(), trip.id, post, style, carter.getUUID());
             made.yaw = anchor.yaw;
             final Vec3 fwd = ahead(made.yaw);
             made.x = anchor.at.x - fwd.x * (TIP + anchor.behind);
@@ -215,8 +227,9 @@ public final class CaravanWagon {
      * How far behind the middle of its animals the shaft tip is held: far enough that the front of the wagon stands {@link #GAP}
      * behind the rump, the rest of the shaft reaching in to the harness. For a carter it is where his hands are.
      */
-    static double behind(final int level, final boolean donkey) {
-        final double bare = TIP - (FRONT_Z[Math.max(2, Math.min(5, level))] - 8.0) / 16.0;
+    static double behind(final int style, final int level, final boolean donkey) {
+        final double[] row = FRONT_Z[style >= 0 && style < FRONT_Z.length ? style : 0];
+        final double bare = TIP - (row[Math.max(2, Math.min(5, level))] - 8.0) / 16.0;
         return (donkey ? RUMP_DONKEY : RUMP_HORSE) + GAP - bare;
     }
 
@@ -234,7 +247,7 @@ public final class CaravanWagon {
             }
             final int n = beasts.size();
             final boolean donkey = beasts.get(0).getType() == EntityType.DONKEY;
-            return new Anchor(new Vec3(x / n, y / n, z / n), beasts.get(0).yBodyRot, behind(h.level, donkey));
+            return new Anchor(new Vec3(x / n, y / n, z / n), beasts.get(0).yBodyRot, behind(h.style, h.level, donkey));
         }
         final Entity carter = hands != null ? hands : level.getEntity(h.carter);
         if (carter != null && carter.isAlive()) {
@@ -314,7 +327,7 @@ public final class CaravanWagon {
             h.pose ^= 1;
             h.since = 0;
             h.rolled = Math.min(h.rolled - STEP, STEP);
-            display.getSlot(0).set(stackOf(0, h.level, h.pose));
+            display.getSlot(0).set(stackOf(h.style, h.level, h.pose));
         }
         display.moveTo(h.x, h.y + LIFT, h.z, h.yaw, 0f);
         // harnessed animals that stand turn to face the way the wagon points, so a team never stands crosswise to its wagon

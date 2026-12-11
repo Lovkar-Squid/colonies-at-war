@@ -19,6 +19,8 @@ import sys
 
 # key prefixes that are completed at runtime, and the enum each one is completed from:
 # (prefix, source file, the regex that finds the ids in it)
+STYLE_ROW = re.compile(r'new Style\(\d+, "([a-z_]+)"')
+
 BUILT = [
     ("com.colonist_thieves.kind.", "src/me/lovkar/thieves/target/TargetKind.java"),
     ("com.colonist_thieves.work.", "src/me/lovkar/thieves/target/Work.java"),
@@ -28,6 +30,9 @@ BUILT = [
     ("com.colonies_at_war.planner.mode.", "src/me/lovkar/war/item/WallPlannerItem.java"),
     ("com.colonies_at_war.planner.help.", "src/me/lovkar/war/item/WallPlannerItem.java"),
     ("com.colonies_at_war.decoration.", "src/me/lovkar/war/wall/WallKind.java"),
+    # the wagon looks: one row of the style table each, `new Style(1, "country", 1)`
+    ("com.colonies_at_war.wagon.style.", "src/me/lovkar/war/supporters/WagonStyles.java", STYLE_ROW),
+    ("com.colonies_at_war.wagon.desc.", "src/me/lovkar/war/supporters/WagonStyles.java", STYLE_ROW),
 ]
 
 ENUM_ID = re.compile(r'^\s*[A-Z][A-Z_0-9]*\("([a-z_]+)"', re.M)
@@ -37,11 +42,11 @@ IN_XML = re.compile(r'\$\((com\.[A-Za-z0-9_.]+)\)')
 ARTICLE = re.compile(r'\b[Aa]n? %(?:\d+\$)?s')
 
 
-def ids_in(path):
-    """The string ids of an enum, in the order it declares them."""
+def ids_in(path, pattern=ENUM_ID):
+    """The string ids of an enum (or whatever `pattern` finds), in the order it declares them."""
     if not path.exists():
         return []
-    return ENUM_ID.findall(path.read_text())
+    return pattern.findall(path.read_text())
 
 
 def check(repo):
@@ -67,11 +72,11 @@ def check(repo):
                 want(key, java.name)
         for prefix in JOINED.findall(text):
             known = False
-            for pre, source in BUILT:
+            for pre, source, *how in BUILT:
                 if prefix != pre:
                     continue
                 known = True
-                for one in ids_in(repo / source):
+                for one in ids_in(repo / source, *how):
                     want(prefix + one, java.name)
             if not known:
                 print(f"  ?  {java.name} builds keys from '{prefix}' and this checker does not "

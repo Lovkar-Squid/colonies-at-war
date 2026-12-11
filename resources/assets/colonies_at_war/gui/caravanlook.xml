@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/ldtteam/BlockUI/version/main/src/main/resources/assets/blockui/gui/block_ui.xsd"
+        size="190 244">
+
+    <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
+    <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
+          label="$(com.colonies_at_war.gui.wagon.title)"/>
+    <button id="info" size="17 17" pos="162 8"
+            source="minecolonies:textures/gui/red_wax_information.png"
+            tooltip="$(com.minecolonies.core.building.help)"/>
+    <!-- "Merchant wagons, level 3 post" and what the choice means for this colony -->
+    <text id="status" size="165 9" pos="14 27" color="black" textalign="MIDDLE" textscale="0.8"/>
+    <text id="note" size="165 20" pos="14 37" color="black" textalign="MIDDLE" textscale="0.6"/>
+
+    <!-- one row a look: the wagon at this post's level, its name, who it is for, a line about it and one button;
+         a list row is 8 narrower than the list (the scrollbar), so everything ends by x 158 -->
+    <list id="looks" size="165 176" pos="14 59">
+        <box size="100% 44" linewidth="0">
+            <itemicon id="icon" size="28 28" pos="3 8"/>
+            <text id="name" size="78 8" pos="36 2" color="black" textscale="0.85"/>
+            <text id="who" size="78 7" pos="36 11" color="black" textscale="0.6"/>
+            <text id="what" size="78 22" pos="36 19" color="black" textscale="0.6"/>
+            <button id="act" size="42 14" pos="116 15" color="black" textscale="0.7"
+                    source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                    disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                    disabledsize="42 14"/>
+        </box>
+    </list>
+</window>

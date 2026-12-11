@@ -40,12 +40,14 @@
     "CaravanActionMessage.HELP_ACCEPT": ["/caravan help accept <id>"],
     "CaravanActionMessage.HELP_CANCEL": ["/caravan help cancel <id>"],
     "CaravanActionMessage.GUARD_ASSIGN": ["/caravan guards assign <citizen> [post]"],
-    "CaravanActionMessage.GUARD_UNASSIGN": ["/caravan guards unassign <citizen> [post]"]
+    "CaravanActionMessage.GUARD_UNASSIGN": ["/caravan guards unassign <citizen> [post]"],
+    "CaravanActionMessage.WAGON_STYLE": ["/caravan wagon <look>"]
   },
   "views": {
     "/caravan ally list": "the War Table's colony rows and the Caravan Post's Allies tab (allies, notices, offers)",
     "/caravan asks": "the Market tab's Deals page: every trade, ask and call for help, and where each stands",
     "/caravan guards": "the Guards tab: each post's slots and who is assigned, every guard of the colony with his id, hut and state",
+    "/caravan wagon": "the Wagon tab: each post's wagon look and which looks the owner's tier opens",
     "/caravan help list": "the Market tab's Builders page: what the builders wait for, numbered for /caravan help post",
     "/caravan letters": "the letters shown at login",
     "/caravan loft": "the Loft tab: the birds the post keeps, which are home, what each carries and takes",

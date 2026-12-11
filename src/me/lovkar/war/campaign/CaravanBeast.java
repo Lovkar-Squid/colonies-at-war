@@ -4,6 +4,7 @@ import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.colony.BuildingCaravanPost;
+import me.lovkar.war.colony.CaravanLookModule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
@@ -105,6 +106,18 @@ public final class CaravanBeast {
             return Math.max(1, Math.min(BuildingCaravanPost.MAX_LEVEL, post.getBuildingLevel()));
         }
         return 1;
+    }
+
+    /**
+     * The look this carter's wagon wears: the post's choice ({@link CaravanLookModule}) when the colony owner's supporter tier
+     * opens it, else Merchant (0). Decided on the server, each time a wagon is made.
+     */
+    public static int styleOf(final AbstractEntityCitizen carter) {
+        if (carter != null && carter.getCitizenData() != null
+                && carter.getCitizenData().getWorkBuilding() instanceof BuildingCaravanPost post) {
+            return CaravanLookModule.styleOf(post);
+        }
+        return 0;
     }
 
     /** The trip's animals that are loaded and alive, in the order they were made. */
