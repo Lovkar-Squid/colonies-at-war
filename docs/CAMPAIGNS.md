@@ -323,6 +323,38 @@ ally cannot be declared on, and the War Table never offers it. The private `betr
   and, if a manager is online, a message, the betrayer a letter naming who saw it, and the war log
   one line.
 
+**The reason word.** `Standing.offend` takes a `why`, and a betrayal reads it through
+`Terms.betrayalKind` (trimmed, lower-cased). The words CaW and its partner mods pass are these; any
+other word is `other`, which every letter words as "broke faith" and the war log as "faith was
+broken", never as the raw word.
+
+| word | who passes it | victim reads | everybody else reads | war log |
+|---|---|---|---|---|
+| `convoy`, `caravan` | Colonist Thieves, robbing one | "robbed your convoy / caravan" | "robbed their convoy / caravan" | "a convoy / a caravan was robbed" |
+| `pigeon`, `eagle` | Colonist Thieves, robbing a bird | "took your pigeon / eagle" | "took their pigeon / eagle" | "a pigeon / an eagle was taken" |
+| `bird` | any other mod, for a bird | "took your bird" | "took their bird" | "a bird was taken" |
+| `convoy-caught`, `caravan-caught` | Colonist Thieves, a thief caught with nothing taken | "was caught trying to rob your convoy / caravan" | "was caught trying to rob their convoy / caravan" | "a thief was caught trying to rob a convoy / a caravan" |
+| `pigeon-caught`, `eagle-caught` | the same, for a bird | "was caught trying to take your pigeon / eagle" | "was caught trying to take their pigeon / eagle" | "a thief was caught trying to take a pigeon / an eagle" |
+| `sacked` | `Campaigns` at a sack (10 standing; the pair is at war then, so in practice no betrayal) | "sacked your colony" | "sacked their colony" | "the colony was sacked" |
+| `war declared` | `Standing.declare` with the betray word | "declared war on you" | "declared war on them" | "war was declared" |
+| anything else | | "broke faith with you" | "broke faith with them" | "faith was broken" |
+
+The letter texts are the lang keys `com.colonies_at_war.betrayal.why.<victim|other|self>.<kind>`
+(`war` for `war declared`). The betrayer's own letter reads "you ..." and uses `self` for the
+`-caught` words ("you were caught trying to rob their caravan") and `other` for the rest ("you
+robbed their caravan"). A caught thief still lowers standing, so it is still a betrayal on an
+allied pair; only the wording tells it from a robbery.
+
+**Who sees it, and what they are told.** `Terms.betrayed` writes, in one pass:
+
+| who | told | how |
+|---|---|---|
+| the victim | at once | an IMPORTANT message to its online managers and a letter: "X betrayed you: it robbed your caravan. The alliance is over, and X may not offer you another for 168 hours." |
+| each witness (allied with either side, or in sight) | at once | a letter (and a message if a manager is online): "X betrayed its ally Y: it ..., and you saw it. Your standing with X fell by 15." |
+| the victim's own allies | the same | the same letter in the words "your ally", standing down by twice the cost |
+| the betrayer | at once | a letter, "You betrayed Y: you ... Seen by: A, B." or "Nobody else saw it." |
+| the war log | one line | "X betrayed its ally Y (a caravan was robbed) - seen by A, B" or "- nobody else saw it" |
+
 **Save format.** Each pair also saves `noticeUntil` (long), `noticeBy` (int), `betrayer` (int),
 `betrayedUntil` (long), `refusedBy` (int) and `refusedUntil` (long). A 0.3.0 save has none of them
 and reads them as 0, which means "none": an ALLIED pair from 0.3.0 stays allied with no notice
@@ -423,6 +455,18 @@ each line and its loaded count through `ItemStack.OPTIONAL_STREAM_CODEC` (which
 `check_packets.py` now reads as a field). `WarTableMessage` `LOAD` (item id + signed count) and
 `UNLOAD` change it; `/war load` and `/war unload` are the same two verbs from the chat.
 
+**Convoys and caravans.** The rules above are unchanged in 0.4.0: a convoy is still a campaign of
+kind `convoy` with its own ids (small numbers from `Campaigns.next`), its own save, the War Room's
+manifest and `convoyStacks`, and it is still the only way to send goods to a Waking World
+kingdom. A caravan is a separate thing (see Caravans below) with its own clock and its own ids
+(`>= FIRST_ID`). What they share: the escort (`Campaigns.escortFor`, the same fit guards of the War
+Room, and `Campaigns.sweep` leaves a caravan's guards alone while `Caravans.holds` them), the
+robbery rule (`rob`: the last loaded first, never past half of `setOutWith`), and the bridge
+(`convoysNear` lists both, `convoyCargo`, `convoyEscort` and `robConvoy` work on either id). A pair
+of allies may use both; a notice running does not stop a War Room convoy between them (only the
+post's trades, asks and help). The War Room's convoy tab points players at the post with a
+one-line hint.
+
 Proven in `termsgate`: three towns at conquest depth; two sellswords hired (gold out, the cap and
 an empty purse refused), a war to conquer marched with them (strength counts them, the War Room
 is empty of them), won — Millbrook a vassal, a truce, nobody may declare, the sellswords' stack
@@ -452,7 +496,21 @@ and stay the only way to send to a Waking World kingdom.
 |---|---|---|---|---|---|
 | carters | 1 | 1 | 2 | 2 | 3 |
 | stacks a caravan (`round(table × caravanLoadPercent/100)` + Axles 0/2/4) | 4 | 6 | 9 | 12 | 16 |
+| pigeons / eagles in the loft (`eagleLevel` 4, Falconry from level 2) | 1 / 0 | 1 / 0 | 2 / 0 | 2 / 1 | 3 / 2 |
 | escort, at most (`caravanEscortPerLevel` × level) | 2 | 4 | 6 | 8 | 10 |
+
+A colony with more than one Caravan Post uses the highest-level one for destinations, deliveries and
+commands (`BuildingCaravanPost.of`).
+
+**Loads.** A line is "here" as far as the post's racks hold its kind: the post's goods of one kind
+go to that kind's lines in the order the lines were made. A trip takes what is here, never more
+than the line says, up to the caravan's stacks (a bird's, for a bird); what is not here, or did not
+fit, stays on the manifest for the next trip, and a new `load` of the same kind adds to that line.
+The Load page counts items, not stacks ("32 of 64 items here for Millbrook"); "Ready" means the
+whole manifest is here, otherwise it says "Send takes 32 of 64 items; the rest stays on the
+manifest". The answers to `load` and `send` carry what is on the manifest ("1 Bread added to the
+manifest for Millbrook: 8 Bread in all"). The escort line says "Guards: 4 - only 2 fit, 2 go" or
+"none fit, it goes alone"; a `send` with no guards number takes as many as the post allows.
 
 **Who may receive one.** `Caravans.cannotReach(level, mine, to)` is the one gate, and its reason
 is shown as it is by the window, the commands and the packet: caravans off, no such colony,
@@ -498,8 +556,12 @@ is not held. When the caravan takes the road the clock takes the guards out of t
 carter; a guard still in it is handed back at `START_WORKING`.
 
 **The clock.** Every second `Caravans.tick(server, now)`; every 30 seconds the slow pass.
-- `leaving` → `out` when the carter marked it ready, or after 3000 ticks (`LEAVE_TIMEOUT`: his own patience adds up to about 2300), or at once when the
-  carter's entity is not loaded at all (an owner offline still sends). `leave` sets `departed`,
+- `leaving` → `out` when the carter marked it ready, or after 3000 ticks (`LEAVE_TIMEOUT`: his own
+  patience adds up to about 2300), or when he is not there to walk it out. **The carter wait:** when
+  the carter is hired and the post's ground is loaded but his entity is not in the world (just
+  hired, just home), the trip waits for him for `CARTER_WAIT` = 600 ticks from the order, so the
+  walk-out is seen; when none is hired, or the post's ground is not loaded (an owner offline: nobody
+  can see it), or the 600 ticks have passed, it leaves at once on paper. `leave` sets `departed`,
   `arrive = departed + travel`, `home = arrive + travel`, takes the carter and the guards out of the
   world the Nether Worker's way (`startTravellingTo(post, 2 × travel + 2400)`, entity discarded),
   drops a guard let go from the War Room meanwhile, discards the llama, and writes the letters.
@@ -524,21 +586,28 @@ or to its centre when it has none.
 
 | trip | minutes | ticks |
 |---|---|---|
+| 200 blocks, level 1, no research | 1.0, raised to the minimum 2.0 | 2400 |
 | 800 blocks, level 3, no research | 4.0 × 0.8 = 3.2 | 3840 |
 | 800 blocks, level 5, Waystations | 4.0 × 0.6 × 0.75 = 1.8, raised to 2.0 | 2400 |
 | 3000 blocks, level 3, Roadcraft | 15.0 × 0.8 × 0.9 = 10.8 | 12960 |
 
 The way home takes as long again.
 
-**Research** (Technology branch, each needing the post): Roadcraft (level 1, roads 0.10),
-Axles (2, +2 stacks), Falconry (2, an eagle from loft level 2), Waystations (3,
-after Axles, roads 0.25 and +4 stacks).
+A bird's time is `max(birdMinimumMinutes × 1200, round(caravan ticks × speed))`: over 800 blocks
+from a level 3 post a pigeon takes round(3840 × 0.35) = 1344 ticks and an eagle round(3840 × 0.25) =
+960; over 200 blocks from level 1 (2400 ticks) the eagle's 600 is also the floor (0.5 minutes).
+
+**Research** (Technology branch; the post level is the requirement, the research level its place in
+the tree): Roadcraft (post level 1, roads 0.10), Axles (post 2, +2 stacks), Falconry (post 2, an
+eagle from loft level 2), Waystations (post 4, research level 3 after Axles: roads 0.25 and +4
+stacks). Roads and Axles are effects with a strength per level (`roads` 0.10, 0.25; `axles` 2, 4),
+read by `Caravans.roads` and `Caravans.axles`.
 
 **The bridge.** Caravan ids start at `Caravans.FIRST_ID = 1L << 40`; War Room convoy ids come
 from `Campaigns.next` and never get near it, so each convoy method of `WarBridge` dispatches on
 the id. `convoysNear` lists caravans on the road out (`out` and `now < arrive`) beside convoys, in
 the same eight-field row - x, y, z the straight line from the post to the destination - so
-Colonist Thieves 0.2.1 sees caravans without knowing they are new. `convoyCargo` (copies),
+an older Colonist Thieves sees caravans without knowing they are new. `convoyCargo` (copies),
 `convoyEscort` and `robConvoy` work for either id; a caravan not on the road answers empty and -1.
 `Caravans.rob` is `Campaigns.rob`'s rule: the last loaded first, never past half of `setOutWith`
 over every robbery, and the letters at both ends say so. New: `travellersNear(level, at, range)`,
@@ -546,6 +615,12 @@ the same rows with a ninth field, the kind - 0 a War Room convoy, 1 a caravan, 2
 eagle (birds only here, never in `convoysNear`; a bird's escort is 0) - and `travellerKind(level, id)`:
 `"convoy"`, `"caravan"`, `"pigeon"`, `"eagle"`, or `""` for an id unknown or no longer on
 the road.
+
+**Statistics.** The post records four MineColonies statistics through `StatsUtil.trackStat`, on the
+sending post, named in the lang file under `com.minecolonies.coremod.gui.townhall.stats.<id>` (the
+key shape the Stats tab reads): `caw_caravans_sent` and `caw_birds_sent` when a trip leaves,
+`caw_items_delivered` (items, not stacks) when goods arrive, `caw_caravans_robbed` when a trip
+ends robbed (a bird counts too).
 
 **The pack llama** is persistent, invulnerable, untamed (so its chest cannot be opened), named
 with `Component.empty().append(...)`, and tagged `colonies_at_war:caravan=<trip id>` in its
@@ -827,5 +902,5 @@ attack as the source.
 
 ## Not in this cut
 
-Betrayal of an ally costing standing with every third colony that saw it; a Waystation hut and
-a Carter of its own; joint war between allies.
+Joint war between allies; a Waystation hut (Waystations is a research only); caravans to a
+Waking World kingdom (War Room convoys are still the only way there).

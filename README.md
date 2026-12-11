@@ -1,7 +1,7 @@
 # Colonies at War
 
-Walls your colony can actually build, towers your guards actually walk, and a room where the
-marching is decided.
+Walls your colony can actually build, towers your guards actually walk, a room where the
+marching is decided, and a post where the caravans set out.
 
 ## The wall
 
@@ -138,10 +138,11 @@ sends him, `/war campaigns` shows him out. Config block `expeditions`: `expediti
 Three tabs in the War Room window do what the commands do, so none of this needs the chat. **The
 war table** lists everything a warband could march on — colonies, kingdoms, the nearest camp and
 village — nearest first, with distance, direction, strength and standing, a *March* button lit only
-when the men could actually go and the reason in small print when they could not, and a second
-button for whatever else there is to do with that neighbour: *Peace* while at war, *Accept* or
-*Withdraw* while an offer is on the table, *Ally* when the standing has earned it, *Convoy* the
-rest of the time. Above them a button for how many go, *Recall*, *Ransom*, *Hire* (a sellsword a
+when the men could actually go and the reason in small print when they could not. For a colony you
+are not at war with, that first button is the alliance's instead: *Ally* when one may be offered,
+*Leave* for an ally, *Stay* while your own notice runs. A second button is for whatever else there
+is to do with that neighbour: *Peace* while at war, *Accept* or *Withdraw* while an offer is on the
+table, *Convoy* the rest of the time. Above them a button for how many go, *Recall*, *Ransom*, *Hire* (a sellsword a
 press), the warband out, the men held or the sellswords waiting, and the last lines of the war
 log. **Expeditions** shows
 the Explorer, every kind of country within reach with the biome found and how far, a difficulty
@@ -169,11 +170,43 @@ that was the point. `/war offer <colony> [white|tribute <gold>|pay <gold>|vassal
 <colony>`, `/war refuse <colony>`; `/war peace <colony>` offers a white peace. An offer nobody
 answers lapses.
 
-**Nor is an alliance.** Standing at or above `allyThreshold` (40, the mirror of the war threshold)
-unlocks the offer the way low standing unlocks a declaration; the other side accepts, and then
-neither may declare on the other and convoys between them carry three times the goods. Walking
-out (`/war break`) costs the standing it stood on: the pair is back at nothing. `/war ally
-<colony>`, `/war accept`, `/war break`.
+**Nor is an alliance.** An alliance is something two colonies agree on, not something standing
+earns. Any two colonies that are not at war, are not lord and vassal and are not allied already may
+offer each other one, at any standing; a truce is no bar. One side offers, the other accepts or
+refuses within `allyOfferHours` (48, hours of server time), and accepting lifts standing to at
+least `allyThreshold` (40). Then neither may declare on the other, convoys between them carry three
+times the goods, and the Caravan Post's trades, asks and builder help are open to them (see
+*Caravans*). A colony whose offer was refused waits 12 hours before it offers again. A server that
+wants the old rule, warm standing only, sets `allianceNeedsWarm`.
+`/caravan ally offer|accept|refuse <colony>`, or *Ally* on the War Table; `/war ally <colony>`,
+`/war accept`, `/war refuse` are the operators' twins.
+
+**Leaving takes notice.** *Leave* on the War Table, `/caravan ally leave <colony>` or `/war break
+<colony>` gives 24 hours of notice (`allianceNoticeHours`). Until it runs out the two are still
+allies, for good and for ill. The side that gave notice may take it back with *Stay* or `/caravan
+ally stay <colony>`. When it runs out, the alliance ends by itself, at peace and at standing 0,
+whether anybody is looking or not. The hours are hours of server time: they count only while the
+server runs, so a night with the server off does not use them up.
+
+**Betrayal.** Wronging an ally betrays it: anything that lowers standing between two allies (a
+thief caught robbing an ally's caravan, say) or a war declared on one. The alliance ends at once,
+with no notice, and the pair is tense at standing -40, so the victim may declare war. The victim
+remembers for a week (`betrayalMemoryHours`, 168): until then the betrayer may not offer it another
+alliance, though the victim may still offer one to the betrayer. A betrayal is seen. Every colony
+allied with either side, and every colony within 1500 blocks of either one (`betrayalSightBlocks`),
+is a witness, and thinks less of the betrayer: 15 standing for a witness, 30 for the victim's own
+allies (`betrayalWitnessCost`). The victim hears at once, the witnesses get a letter, and the
+betrayer gets a letter that names who saw it. Declaring war on an ally needs the extra word:
+`/war declare <colony> <goal> betray`. The War Table never offers it.
+
+**Letters.** Every offer, answer, notice, end of an alliance and betrayal writes a letter to each
+colony it concerns, so an owner who was away reads it when they come back. A manager who logs in is
+shown their unread letters (eight at most). `/caravan letters` lists them and marks them read. A
+colony keeps 30 letters (`lettersKept`) and none older than two weeks.
+
+**Ranks.** `/caravan` is open to every player, and checks MineColonies' ranks: to offer, accept,
+refuse, leave or stay, you must be the owner or an officer of the colony. `/caravan ally list`
+shows your allies, any notice and any betrayal remembered.
 
 ### Depth
 
@@ -211,11 +244,134 @@ as you choose and a courier from the warehouse when one is free — with nothing
 opens the bay instead. A convoy takes only the manifest — the knights' swords in the same racks
 stay — at most `convoyStacks` stacks, three times that to an ally. It walks the map like a warband
 and, arriving, puts the goods in the partner's warehouse and earns `convoyStanding` with them —
-the one way standing rises that costs something, takes time, and could be interfered with. At most
-`convoysPerWeek` to the same partner. To a kingdom it is a gift that also pays a debt: a reprisal
+the one way standing rises that costs something, takes time, and could be interfered with. Goods
+for a neighbour can also go by the Caravan Post (see *Caravans* below), with no War Room needed; a
+convoy is still the only way to a kingdom. At most `convoysPerWeek` to the same partner. To a kingdom it is a gift that also pays a debt: a reprisal
 the kingdom owed you and had not yet sent is forgiven. No road while at war. `/war load <item>
 [count]`, `/war unload [item] [count]`, `/war convoy <colony> [guards]`, `/war convoy at <x> <z>
 [guards]`, or the convoy tab and *Convoy* on the table.
+
+## Caravans
+
+A war is not the only reason to send goods to a neighbour. The **Caravan Post** is a hut, in
+MineColonies' huts tab from the start, that sends a colony's goods to other colonies and takes
+theirs in. It has five levels. It looks like a trading post: a timber hall, covered wagons in a
+cobbled yard, a dovecote tower and, at level 5, a gatehouse over the road out.
+
+![The Caravan Post at level 5](docs/renders/caravanpost-level5.png)
+
+### The post and the carter
+
+The post hires a **Carter**: one at levels 1 and 2, two at levels 3 and 4, three at level 5. It
+has racks for the goods (2, 3, 4, 6 and 8 by level). A caravan carries **4, 6, 9, 12 or 16 stacks**
+by the post's level. Besides MineColonies' usual tabs, the post's window has **Carters** (to hire
+them), **Caravans** (the Load page and the Road page), **Allies**, **Market**, **Loft** and **Stats**.
+
+On the Load page, pick a neighbour with the arrows. The page shows how far it is and how many
+minutes the road takes each way. Then put goods on its manifest from the shelf, a stack a press,
+or search for anything. The couriers bring the goods from the warehouse to the post. You may drop
+goods into the post's racks yourself too. One neighbour's lines may not ask for more than one
+caravan carries, and the post holds three caravans' worth in all.
+
+### Trips
+
+**Send** goes as soon as something for that neighbour is in the post and a carter is free. It
+takes what has arrived, up to the caravan's load. What has not arrived stays on the manifest for
+the next trip. When Send is grey, the line beside it says why.
+
+You choose how many of the War Room's guards go with it, up to **two for every level** of the
+post. They are the caravan's escort. If fewer are fit, it goes with fewer, and the page says so.
+(Leave the number out of `/caravan send` and it sends as many as the post allows.) The carter
+packs the goods while the guards come over from the War Room. Then he leads a **pack llama** out to
+the road, the escort falls in behind him, and they walk out. The llama is only for the eye: it
+cannot be opened or hurt, and the goods do not ride in it. When the post has a carter who has
+just been hired or has just come home, the caravan waits up to 30 seconds for him, so you see him
+walk it out. After that, the carter and the escort leave the world and the caravan is on the road.
+
+**How long it takes.** One way, a trip takes a minute for every 200 blocks, never less than two
+minutes. Each level of the post after the first takes a tenth off. The research *Roadcraft* takes
+a tenth off the whole trip, and *Waystations* a quarter in its place. The way home takes as long again.
+
+| Distance | Level 1 | Level 3 | Level 5 |
+|---|---|---|---|
+| 200 blocks | 2 min | 2 min | 2 min |
+| 800 blocks | 4 min | 3.2 min | 2.4 min |
+| 3000 blocks | 15 min | 12 min | 9 min |
+
+These are one way, with no research. With Waystations, 800 blocks from a level 5 post still takes
+the two minutes, because that is the least a trip may take.
+
+While a caravan is out, the Road page shows it: where it goes, when it is due, its escort, and
+whether thieves had it. **Colonist Thieves** can rob a caravan on the road, of up to half of what
+it set out with, and never more.
+
+**Research.** In the Technology branch, each needing a Caravan Post: *Roadcraft* (post level 1)
+and *Waystations* (post level 4, after Axles) make trips shorter. *Axles* (post level 2) add two
+stacks to every caravan, and Waystations make it four. *Falconry* (post level 2) gives the loft an
+eagle early.
+
+### Birds
+
+The post's **loft** keeps messenger birds for small loads that should not wait for a carter. It
+has **pigeons** from level 1 (1, 1, 2, 2 and 3 by level) and an **eagle** from level 4 (two at level
+5), or from level 2 with Falconry. A pigeon carries one stack of up to 16 items. An eagle carries
+two stacks. A bird needs no carter and no escort. It flies as soon as the goods are in the post,
+and it is home again after as long. A pigeon takes about a third of a caravan's time, an eagle a
+quarter, never under half a minute. Use **By bird** on the Load page, or `/caravan send <colony>
+bird`. You see the bird hop off the loft and fly away towards the colony, and land on the other
+loft if that colony is loaded. A bird can be robbed on the road like a caravan can.
+
+![A pigeon](docs/screenshots/2026-12-10-c5-bird-pigeon.png)
+![An eagle](docs/screenshots/2026-12-10-c5-bird-eagle.png)
+
+### Trade, asks and builder help
+
+These are between **allies**, and they stop while either side has given notice.
+
+- **Trade.** Offer an ally so many of one thing for so many of another (Market tab, or
+  `/caravan trade offer <colony> <item> <count> <item> <count>`). When they accept, each post
+  gathers its own half. A half that is complete is **packed**: it leaves the post and the trade
+  holds it. When both halves are packed, both caravans set out and nobody can call it off. Until
+  then either side may cancel, and the packed goods go home. So a trade cannot be cheated, and it
+  cannot be left half done. An offer stands 48 hours, and a trade must be packed within 48 hours of
+  being accepted. At most three trades are open between two colonies.
+- **Ask.** Ask an ally for goods (`/caravan ask <colony> <item> <count>`). If they take it on, their
+  post gathers the goods and sends them by itself when they are all there.
+- **Builder help.** The Market tab's first page lists what your builders are waiting for. Press
+  **Ask allies**, and every ally not under notice hears of it. The first one to take it on sends
+  the goods. When they arrive while the builder still waits, they go straight into his hut.
+- A colony may have five asks and calls for help open. The **Deals** page and `/caravan asks`
+  list every trade, ask and call you are in, with what you can do about each.
+- Small asks and calls go by bird by themselves when a bird is home and the goods fit. Trades
+  always go by caravan.
+
+### What arrives where
+
+The goods go into the receiving colony's **warehouse**. If it is full, or not loaded, they go into
+its **Caravan Post**. If that is not possible either, they wait on the post's **porch** until there
+is room. Goods are never dropped on the ground. When a builder no longer waits for the goods of a
+call, they go to the warehouse, the post or the porch the same way, and the letter says which.
+When goods arrive, the receiver thinks a little better of the sender: 2 standing, once a day for
+each pair. A caravan that finds the other colony at war with it turns back and brings the goods
+home.
+
+Gifts may go to any colony in the same dimension that is not at war with you. A server may allow
+allies only (`caravansToNonAllies`). War Room convoys are still the only way to a kingdom.
+
+### Letters, short numbers and statistics
+
+Both colonies get a **letter** for every caravan, bird, trade, ask and call: when it leaves, when
+it arrives, when it is robbed or turned back. Letters are kept for owners who were away. The
+Allies tab shows the last ten, and `/caravan letters` lists them.
+
+A caravan or a bird has a short number: **c10**, not a 13-digit one. `/caravan trips` and
+`/caravan loft` show it. A War Room convoy keeps its plain number.
+
+The **Stats** tab of the post counts caravans sent, birds sent, items delivered and caravans and
+birds robbed.
+
+Every button of the post has a command twin: `/caravan status`, `trips`, `loft`, `load`, `unload`,
+`clear`, `send`, `ally ...`, `trade ...`, `ask`, `asks`, `help ...` and `letters`.
 
 ## The campaign
 
@@ -298,11 +454,125 @@ beat them, up to half the warband, until a ransom is paid — `/war ransom`, `ra
 of the warehouse, and a colony that holds them gets the gold — or they are let go after
 `ransomDays`. `/war campaigns` lists who is held and what he costs. Config: `captives`.
 
-The `campaigns` block of the server config: `siegeInWorld`, `armyLook` (barbarian, norsemen,
-pirate, amazon), `siegeNights`, `marchMinutesPer200Blocks`, `marchMinimumMinutes`, `plunderRolls`,
-`rationsPerGuard`, `villageGuardWeight`, `truceDays`, `offerDays`, `mercenaryGold`, `mercenariesPerLevel`, `mercenaryDays`,
-`vassalDays`, `tributeStacks`, `allyThreshold`; the `convoys` block: `convoys`, `convoyStacks`,
-`convoyStanding`, `convoysPerWeek`. Design notes in [docs/CAMPAIGNS.md](docs/CAMPAIGNS.md).
+## Config
+
+The server config is `colonies_at_war-server.toml` in the world's `serverconfig` folder. Every key of the mod is here, with its default and what it accepts. Hours are hours of server time (72,000 ticks of the overworld's game time); days are game days.
+
+**The `war` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `warLevel` | `siege` | skirmish, siege, conquest | How far a war may go: `skirmish`, `siege` or `conquest`. |
+| `wallsCanBreak` | on |  | Raiders and warbands may break wall blocks. |
+| `warThreshold` | -40 | -100 to 0 | Standing at or below which declaring war unlocks. |
+| `countStylePackWalls` | on |  | Walls from other style packs count for the wall score. |
+| `extraWallFolders` | (empty) |  | Extra blueprint folder names (comma separated) that mean "wall". |
+| `findTheRaiders` | on |  | What the Find the Raiders research does; off leaves it doing nothing. |
+
+**The `campaigns` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `siegeInWorld` | on |  | A warband that finds somebody watching is fought as a real raid. |
+| `armyLook` | `barbarian` | barbarian, norsemen, pirate, amazon | What a warband looks like: `barbarian`, `norsemen`, `pirate` or `amazon`. |
+| `siegeNights` | 1 | 1 to 3 | Nights a warband stays at the walls before the fight is decided. |
+| `marchMinutesPer200Blocks` | 1.0 | 0.1 to 30.0 | Minutes a warband needs per 200 blocks, each way. |
+| `marchMinimumMinutes` | 3.0 | 0.1 to 60.0 | The shortest march, in minutes. |
+| `plunderRolls` | 3 | 1 to 12 | Rolls of the plunder table for a decisive victory over a poor town. |
+| `rationsPerGuard` | 2 | 0 to 16 | Food taken from the warehouse per guard when a warband musters. |
+| `marchOnKingdoms` | on |  | A warband may march on a Waking World kingdom. |
+| `kingdomStandingCost` | 10 | 0 to 50 | Standing a kingdom loses toward the player for an attack (twice for a sack). |
+| `captives` | on |  | Men who fell in a lost fight are held, up to half the warband. |
+| `ransomGold` | 4 | 0 to 64 | Gold ingots a held man costs to buy back. |
+| `ransomDays` | 3 | 1 to 30 | Days a held man is kept before he is let go. |
+| `campaignExperience` | 20 | 0 to 200 | Experience each guard earns when the warband is home. |
+| `marchOnCamps` | on |  | A warband may march on a raider camp or a village. |
+| `villageGuardWeight` | 12 | 0 to 60 | What one of Guard Villagers' guards adds to a village's defence. |
+| `kingdomsStrikeBack` | on |  | A kingdom that was marched on sends a raid later. |
+| `placesStrikeBack` | on |  | A camp or village that was marched on sends a raid later. |
+| `reprisalDays` | 2 | 1 to 14 | Days until a kingdom's, camp's or village's men arrive (half after a sack). |
+| `truceDays` | 7 | 1 to 60 | Days a truce holds after a peace. |
+| `offerDays` | 2 | 1 to 30 | Days a peace offer stands before it lapses. |
+| `mercenaryGold` | 3 | 0 to 64 | Gold ingots a sellsword costs for one campaign. |
+| `mercenariesPerLevel` | 2 | 0 to 10 | Sellswords a War Room may keep, per War Room level. |
+| `mercenaryDays` | 3 | 1 to 30 | Days sellswords wait for a campaign. |
+| `vassalDays` | 7 | 1 to 60 | Days a conquered town stays a vassal. |
+| `tributeStacks` | 2 | 0 to 12 | Stacks of goods a vassal pays its lord every day. |
+| `allyThreshold` | 40 | 0 to 100 | Standing that accepting an alliance lifts a pair to, at least; with `allianceNeedsWarm`, also the standing that unlocks the offer. |
+
+**The `alliances` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `allianceNeedsWarm` | off |  | Only warm standing unlocks an alliance offer (the 0.3.0 rule). |
+| `allyOfferHours` | 48 | 1 to 336 | Hours an alliance offer stands. |
+| `allyOfferCooldownHours` | 12 | 0 to 168 | Hours before a refused colony may offer the same colony again. |
+| `allianceNoticeHours` | 24 | 0 to 336 | Hours of notice before an alliance one side leaves is over (0 ends it at once). |
+| `betrayalWitnessCost` | 15 | 0 to 100 | Standing a witness loses toward the betrayer (the victim's allies lose twice). |
+| `betrayalSightBlocks` | 1500 | 0 to 30000 | How far a betrayal is seen; 0 makes every colony in the dimension a witness. |
+| `betrayalMemoryHours` | 168 | 0 to 1440 | Hours the victim remembers a betrayal. |
+| `lettersKept` | 30 | 5 to 100 | Letters kept per colony. |
+
+**The `convoys` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `convoys` | on |  | The War Room may send convoys. |
+| `convoyStacks` | 4 | 1 to 24 | Stacks a convoy carries (three times as many to an ally). |
+| `convoyStanding` | 8 | 0 to 40 | Standing a convoy earns on arrival. |
+| `convoysPerWeek` | 2 | 1 to 20 | Convoys a colony may send to the same partner in seven days. |
+
+**The `caravans` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `caravans` | on |  | Caravan Posts may send caravans. Trips already on the road finish. |
+| `caravanMinutesPer200` | 1.0 | 0.1 to 10.0 | Minutes a caravan takes per 200 blocks, one way. |
+| `caravanMinimumMinutes` | 2.0 | 0.5 to 30.0 | The shortest a caravan's trip may be, one way, in minutes. |
+| `caravanLevelSpeedup` | 0.10 | 0.0 to 0.18 | How much faster each post level past the first makes a trip. |
+| `caravanLoadPercent` | 100 | 25 to 400 | The post's load per trip, in percent of the table (4, 6, 9, 12, 16 stacks). |
+| `caravanEscortPerLevel` | 2 | 0 to 8 | War Room guards a caravan may take as escort, per post level. |
+| `caravanWalkOut` | 48 | 0 to 128 | Blocks the carter walks the caravan out past the road before it is on its way. |
+| `caravanBeast` | on |  | A pack llama walks out beside the carter (for the eye only). |
+| `caravanStanding` | 2 | 0 to 10 | Standing an arriving caravan earns, at most once a day per pair. |
+| `caravansToNonAllies` | on |  | A caravan may carry a gift to a colony that is not an ally. |
+| `tradeHours` | 48 | 1 to 336 | Hours a trade offer waits for its answer, and again for both halves to be packed. |
+| `askHours` | 48 | 1 to 336 | Hours an ask or a call for help waits for an ally, and again once taken on. |
+| `tradesPerPair` | 3 | 1 to 10 | Trades open between the same two allies. |
+| `asksOpen` | 5 | 1 to 20 | Asks and calls for help a colony may have open. |
+| `helpByBird` | on |  | An ask or help that is small enough goes by bird when one is home. |
+
+**The `birds` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `birds` | on |  | Caravan Posts keep birds. Birds in the air finish their trip. |
+| `pigeonItems` | 16 | 1 to 64 | Items in the one stack a pigeon carries. |
+| `eagleStacks` | 2 | 1 to 9 | Stacks an eagle carries. |
+| `pigeonSpeed` | 0.35 | 0.05 to 1.0 | Share of a caravan's time a pigeon takes. |
+| `eagleSpeed` | 0.25 | 0.05 to 1.0 | Share of a caravan's time an eagle takes. |
+| `birdMinimumMinutes` | 0.5 | 0.1 to 10.0 | The shortest a bird's trip may be, one way, in minutes. |
+| `eagleLevel` | 4 | 1 to 5 | Post level at which the loft keeps an eagle without Falconry (two at level 5). |
+
+**The `expeditions` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `expeditions` | on |  | The War Room may send expeditions. |
+| `expeditionRange` | 2048 | 256 to 8192 | Blocks round the colony the Explorer looks for a biome. |
+| `exploreMinutesPerLevel` | 2.0 | 0.1 to 60.0 | Minutes spent out there per level of difficulty. |
+| `expeditionRolls` | 2 | 0 to 10 | Base rolls on the biome's loot table. |
+
+**The `captains` block**
+
+| Key | Default | Range | What it does |
+|---|---|---|---|
+| `captains` | on |  | Every raid is led by one named captain. |
+| `captainExtraHealth` | 100 | 0 to 1000 | Extra health of a captain, in percent (100 doubles it). |
+| `captainBossBar` | on |  | A red bar with his name and health for players within 64 blocks. |
+| `captainTrophy` | `banner` | banner, weapon | `banner` or `weapon`: what he leaves when killed. |
+
+Design notes in [docs/CAMPAIGNS.md](docs/CAMPAIGNS.md).
 
 ## Building
 
