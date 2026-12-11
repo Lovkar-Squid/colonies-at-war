@@ -212,7 +212,8 @@ public class Letters extends SavedData {
         if (unread.isEmpty()) {
             return out;
         }
-        out.add(Component.translatable("com.colonies_at_war.letters.login", unread.size()));
+        out.add(Component.translatable(unread.size() == 1 ? "com.colonies_at_war.letters.login.one" : "com.colonies_at_war.letters.login",
+                unread.size()));
         for (int i = 0; i < unread.size() && i < AT_LOGIN; i++) {
             out.add(line(player.getServer(), unread.get(i)));
         }

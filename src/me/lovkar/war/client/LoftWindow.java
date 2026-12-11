@@ -1,5 +1,6 @@
 package me.lovkar.war.client;
 
+import me.lovkar.war.Count;
 import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.controls.ButtonImage;
 import com.ldtteam.blockui.controls.ItemIcon;
@@ -79,7 +80,7 @@ public class LoftWindow extends AbstractModuleWindow<LoftModuleView> {
         final Text pigeonNote = findPaneOfTypeByID("pigeonnote", Text.class);
         if (pigeonNote != null) {
             pigeonNote.setTextWrap(true);
-            pigeonNote.setText(Component.translatable("com.colonies_at_war.gui.loft.pigeon_note", moduleView.pigeonItems())
+            pigeonNote.setText(Component.translatable("com.colonies_at_war.gui.loft.pigeon_note", Count.of(Count.Noun.ITEM, moduleView.pigeonItems()))
                     .withStyle(ChatFormatting.DARK_GRAY));
         }
         final Text eagles = findPaneOfTypeByID("eagles", Text.class);
@@ -115,7 +116,7 @@ public class LoftWindow extends AbstractModuleWindow<LoftModuleView> {
         final Text what = row.findPaneOfTypeByID("what", Text.class);
         if (what != null) {
             what.setText(bird.items() > 0
-                    ? Component.translatable("com.colonies_at_war.gui.loft.away.load", bird.items()).withStyle(ChatFormatting.DARK_GRAY)
+                    ? Component.translatable("com.colonies_at_war.gui.loft.away.load", Count.of(Count.Noun.ITEM, bird.items())).withStyle(ChatFormatting.DARK_GRAY)
                     : Component.translatable("com.colonies_at_war.gui.loft.away.empty").withStyle(ChatFormatting.DARK_GRAY));
         }
     }

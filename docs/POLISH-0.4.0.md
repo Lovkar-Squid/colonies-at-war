@@ -174,3 +174,9 @@ The review passes before the in-game test raised 157 points. Those that were rea
 - 155. check_fit models BlockUI's wrapping and the font from the code's formulas, so it is an approximation: kept as the guard it is; the in-game test is the real look.
 - 156. Fixed: the Allies window's Letters page printed a stored key raw (a bird's kind, a deal, 'Millbrook and Farrow'); it now reads a letter as chat does, checked by marketgate and birdgate, and the page is drawn in docs/screenshots.
 - 157. Fixed: the Ask-mode picture drew a Give button the window hides; the empty band under Trade and Ask stays (see point 100).
+
+## After the in-game test
+
+- D9d. A trade and a call for help share one counter (every dealing takes the next number of the same sequence), so the first trade of a world with a help call before it reads "#2". A number per kind cannot be derived from what is saved: the dealings are removed when they end, so counting them would renumber a deal under the players' hands. It needs a second counter in the save (an optional key, default "as before"), which is a save-format change; left as it is.
+- The convoy, expeditions, walls and War Table windows had the same x 11 start as the Caravan Post's, under the same tab strip, and were moved to x 14 with it; their layouts are checked by `tools/check_fit.py` but have no new picture.
+- The caps in a few lines ("a caravan carries up to N stacks", the eagle's stacks) are numbers that are never 1 with the default settings and keep their plain plural.

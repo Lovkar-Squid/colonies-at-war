@@ -1,5 +1,6 @@
 package me.lovkar.war.network;
 
+import me.lovkar.war.Count;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.permissions.Action;
@@ -81,12 +82,12 @@ public record WallActionMessage(BlockPos building, String what, BlockPos piece, 
                     Warfare.LOGGER.info("[wall] {} raised the whole wall of {} to level {} ({} order(s))",
                             player.getGameProfile().getName(), colony.getName(), want, asked);
                     MessageUtils.format(Component.translatable(
-                            "com.colonies_at_war.gui.walls.ordered", asked, want)).sendTo(player);
+                            "com.colonies_at_war.gui.walls.ordered", Count.of(Count.Noun.PIECE, asked), want)).sendTo(player);
                 }
                 case REPAIR_ALL -> {
                     final int asked = repairAll(level, colony);
                     MessageUtils.format(Component.translatable(
-                            "com.colonies_at_war.gui.walls.mending", asked)).sendTo(player);
+                            "com.colonies_at_war.gui.walls.mending", Count.of(Count.Noun.PIECE, asked))).sendTo(player);
                 }
                 case UPGRADE_ONE -> upgradeOne(level, colony, message.piece(), want);
                 case FORGET_ONE -> forgetOne(level, colony, message.piece());

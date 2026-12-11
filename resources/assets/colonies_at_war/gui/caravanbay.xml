@@ -6,7 +6,7 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.caravan.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
     <button id="pageload" size="56 15" pos="36 25" color="black"
@@ -19,21 +19,21 @@
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="56 15"
             label="$(com.colonies_at_war.gui.caravan.page_road)"/>
-    <text id="status" size="168 9" pos="11 42" color="black" textalign="MIDDLE" textscale="0.7"/>
+    <text id="status" size="165 9" pos="14 42" color="black" textalign="MIDDLE" textscale="0.7"/>
 
     <!-- the load page: where to, what goes, who rides along -->
     <view id="loadpage" size="190 190" pos="0 52">
-        <button id="prev" size="14 15" pos="11 0" color="black" label="&lt;"
+        <button id="prev" size="14 15" pos="14 0" color="black" label="&lt;"
                 source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <text id="dest" size="136 9" pos="27 1" color="black" textalign="MIDDLE" textscale="0.85"/>
-        <text id="destinfo" size="136 8" pos="27 9" color="black" textalign="MIDDLE" textscale="0.6"/>
+        <text id="dest" size="133 9" pos="30 1" color="black" textalign="MIDDLE" textscale="0.85"/>
+        <text id="destinfo" size="133 8" pos="30 9" color="black" textalign="MIDDLE" textscale="0.6"/>
         <button id="next" size="14 15" pos="165 0" color="black" label="&gt;"
                 source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <text id="loadinfo" size="168 9" pos="11 17" color="black" textalign="MIDDLE" textscale="0.7"/>
+        <text id="loadinfo" size="165 9" pos="14 17" color="black" textalign="MIDDLE" textscale="0.7"/>
 
         <!-- the paper under this window is painted down to y 236 of 244 (check_fit measures it), so
              the last row ends by 233: the lists show two and three whole rows of 17 -->
-        <list id="manifest" size="168 51" pos="11 27"
+        <list id="manifest" size="165 51" pos="14 27"
               emptytext="$(com.colonies_at_war.gui.caravan.empty)" emptycolor="black">
             <box size="100% 17" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 0"/>
@@ -55,7 +55,7 @@
                 disabledsize="56 15"
                 label="$(com.colonies_at_war.gui.caravan.clear)"/>
 
-        <list id="items" size="168 34" pos="11 96"
+        <list id="items" size="165 34" pos="14 96"
               emptytext="$(com.colonies_at_war.gui.caravan.nothing_found)" emptycolor="black">
             <box size="100% 17" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 0"/>
@@ -67,7 +67,7 @@
         </list>
 
         <!-- by bird: why one can or cannot take it, beside its button -->
-        <text id="birdinfo" size="108 16" pos="11 131" color="black" textscale="0.6" wrap="true"/>
+        <text id="birdinfo" size="108 16" pos="14 131" color="black" textscale="0.6" wrap="true"/>
         <button id="sendbird" size="56 15" pos="123 131" color="black"
                 source="minecolonies:textures/gui/builderhut/builder_button_small.png"
                 disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
@@ -75,12 +75,12 @@
                 label="$(com.colonies_at_war.gui.caravan.send_bird)"/>
 
         <!-- by caravan: the guards who ride along, then why it can or cannot go, beside Send -->
-        <button id="fewerguards" size="14 15" pos="11 148" color="black" label="-"
+        <button id="fewerguards" size="14 15" pos="14 148" color="black" label="-"
                 source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <button id="moreguards" size="14 15" pos="27 148" color="black" label="+"
+        <button id="moreguards" size="14 15" pos="30 148" color="black" label="+"
                 source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <text id="escort" size="135 15" pos="44 148" color="black" textscale="0.6" wrap="true"/>
-        <text id="why" size="108 16" pos="11 165" color="black" textscale="0.6"/>
+        <text id="escort" size="132 15" pos="47 148" color="black" textscale="0.6" wrap="true"/>
+        <text id="why" size="108 16" pos="14 165" color="black" textscale="0.6"/>
         <button id="send" size="56 15" pos="123 165" color="black"
                 source="minecolonies:textures/gui/builderhut/builder_button_small.png"
                 disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
@@ -90,25 +90,25 @@
 
     <!-- the road page: the carters, and every caravan out from here or coming here -->
     <view id="roadpage" size="190 190" pos="0 52">
-        <text id="cartershead" size="168 9" pos="11 0" color="black" textscale="0.8"
+        <text id="cartershead" size="165 9" pos="14 0" color="black" textscale="0.8"
               label="$(com.colonies_at_war.gui.caravan.carters_head)"/>
         <!-- a carter's name and, under it, what he is at: a name and a line together do not fit one -->
-        <list id="carters" size="168 51" pos="11 10"
+        <list id="carters" size="165 51" pos="14 10"
               emptytext="$(com.colonies_at_war.gui.caravan.no_carters)" emptycolor="black">
             <box size="100% 17" linewidth="0">
                 <text id="who" size="164 8" pos="2 1" color="black" textscale="0.7"/>
                 <text id="doing" size="164 8" pos="2 9" color="black" textscale="0.6"/>
             </box>
         </list>
-        <text id="tripshead" size="168 9" pos="11 63" color="black" textscale="0.8"
+        <text id="tripshead" size="165 9" pos="14 63" color="black" textscale="0.8"
               label="$(com.colonies_at_war.gui.caravan.trips_head)"/>
-        <list id="trips" size="168 80" pos="11 73"
+        <list id="trips" size="165 80" pos="14 73"
               emptytext="$(com.colonies_at_war.gui.caravan.no_trips)" emptycolor="black">
             <box size="100% 20" linewidth="0">
                 <text id="where" size="164 9" pos="2 1" color="black" textscale="0.7"/>
                 <text id="how" size="164 9" pos="2 10" color="black" textscale="0.6"/>
             </box>
         </list>
-        <text id="porch" size="168 16" pos="11 158" color="black" textalign="MIDDLE" textscale="0.6"/>
+        <text id="porch" size="165 16" pos="14 158" color="black" textalign="MIDDLE" textscale="0.6"/>
     </view>
 </window>

@@ -50,7 +50,7 @@ PLACE = "Millbrook"                                  # the longest name among th
 BIRDS = [LANG[P + "bird.pigeon"], LANG[P + "bird.eagle"]]
 CARTER = "Gwendolyn Whitfield"                    # a long name for a carter
 SPAN = "45 seconds"                                  # Caravans.span: a bird's time in words
-GOODS = "1024 item(s) - Cooked Chicken, Bread, Apple, Baked Potato, ..."  # Plunder.describe: a load in words
+GOODS = "1024 Cooked Chicken, 640 Bread, 320 Baked Potato and more"  # Plunder.inWords: a load in words, the longest shape
 
 
 def font():
@@ -135,6 +135,13 @@ def wrapped_in_code(window):
 
 PAPER = "assets/minecolonies/textures/gui/builderhut/builder_paper.png"
 
+# The tab strip of a building window (the tabs on the left of the paper, y 12 to 176 of the 244-high window) is drawn
+# OVER the paper: in the 0.4.0 in-game test it reached x 12.9 of the 190-wide window, so a pane at x 11 lost the first
+# letter of its text. Everything must start at FREE_LEFT or further right; the free paper is FREE_LEFT to the paper's
+# right edge.
+TAB_STRIP_RIGHT = 13
+FREE_LEFT = 14
+
 
 def paper_box():
     """The painted part of the paper in texture pixels: (x0, y0, x1, y1), x1 and y1 exclusive, and the texture size."""
@@ -184,6 +191,11 @@ def past_the_paper():
         x0, y0, x1, y1 = box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy
         for tag, ident, ax, ay, bx, by in leaves(root, 0, 0):
             seen += 1
+            if ax < TAB_STRIP_RIGHT + 1 and ay < 176 and bx > 0 and ident not in ("paper",) and tag != "image":
+                bad += 1
+                print(f"  FAIL  {path.name} {tag} '{ident}' ({ax},{ay})-({bx},{by}) is under the tab strip "
+                      f"(free paper starts at x {FREE_LEFT})")
+                continue
             if ax < x0 or ay < y0 or bx > x1 or by > y1:
                 bad += 1
                 print(f"  FAIL  {path.name} {tag} '{ident}' ({ax},{ay})-({bx},{by}) reaches past the paper "
@@ -192,29 +204,90 @@ def past_the_paper():
     return bad
 
 
+def pages(el, ox, oy, name):
+    """Groups of panes that are on screen together: the window's own, and each page view with the window's own."""
+    own = []
+    for c in el:
+        if c.tag == "view" and "pos" in c.attrib and "id" in c.attrib and c.attrib["id"].endswith("page"):
+            x, y = (int(v) for v in c.attrib["pos"].split())
+            yield (c.attrib["id"], list(leaves(c, ox + x, oy + y)))
+    for item in leaves(el, ox, oy):
+        own.append(item)
+    yield ("", own)
+
+
+def solid(a, b):
+    """Two panes that must not overlap: not two texts (a text pane is a box, its words are shorter) and not the title."""
+    return not (a[0] == "text" and b[0] == "text") and "title" not in (a[1], b[1])
+
+
+def overlapping():
+    """Panes of one page that overlap each other; returns how many and prints them."""
+    bad = 0
+    for path in sorted(GUI.glob("*.xml")):
+        root = ET.parse(path).getroot()
+        base = [t for t in leaves(root, 0, 0)]
+        groups = {}
+        for page, items in pages(root, 0, 0, path.name):
+            groups.setdefault(page, items)
+        window = [i for i in groups.get("", []) if not any(i in g for k, g in groups.items() if k)]
+        for page, items in groups.items():
+            if not page:
+                continue
+            check = window + items
+            for i, a in enumerate(check):
+                for b in check[i + 1:]:
+                    if solid(a, b) and a[2] < b[4] and b[2] < a[4] and a[3] < b[5] and b[3] < a[5]:
+                        bad += 1
+                        print(f"  FAIL  {path.name} '{a[1]}' ({a[2]},{a[3]})-({a[4]},{a[5]}) overlaps '{b[1]}' "
+                              f"({b[2]},{b[3]})-({b[4]},{b[5]})")
+        if not any(groups.get(k) for k in groups if k):
+            for i, a in enumerate(window):
+                for b in window[i + 1:]:
+                    if solid(a, b) and a[2] < b[4] and b[2] < a[4] and a[3] < b[5] and b[3] < a[5]:
+                        bad += 1
+                        print(f"  FAIL  {path.name} '{a[1]}' ({a[2]},{a[3]})-({a[4]},{a[5]}) overlaps '{b[1]}' "
+                              f"({b[2]},{b[3]})-({b[4]},{b[5]})")
+    print(f"  panes of one page checked against each other; {bad} overlap")
+    return bad
+
+
+def items(n):
+    """A count with its noun, as Count.of writes it: "128 items"."""
+    return fill("count.item" + (".one" if n == 1 else ""), n)
+
+
+def stacks(n):
+    return fill("count.stack" + (".one" if n == 1 else ""), n)
+
+
+def guards(n):
+    return fill("count.guard" + (".one" if n == 1 else ""), n)
+
+
 # layout, window class, and for each pane the lines it can be given (key without the prefix, args)
 WINDOWS = [
     ("caravanbay.xml", "CaravanBayWindow.java", {
-        "status": [("gui.caravan.status", 5, 20, 10), ("gui.caravan.unbuilt",)],
+        "status": [("gui.caravan.status", 5, stacks(20), guards(10)), ("gui.caravan.unbuilt",)],
         "dest": [("gui.caravan.dest_ally", PLACE), ("gui.caravan.no_places",)],
         "destinfo": [("gui.caravan.dest_info", 3000, 15), ("gui.caravan.dest_closed",)],
-        "loadinfo": [("gui.caravan.nothing", 20), ("gui.caravan.loaded", 20, 20, PLACE)],
+        "loadinfo": [("gui.caravan.capacity", stacks(20)), ("gui.caravan.loaded", 20, stacks(20), PLACE)],
         "have": [("gui.caravan.here",), ("gui.caravan.coming", 128, 128)] + [
             (k, 99, 128, 128) for k in ("gui.caravan.line_trade", "gui.caravan.line_help", "gui.caravan.line_ask")],
-        "porch": [("gui.caravan.porch", 128)],
-        "how": [("gui.caravan.trip.load", "10 guards", 128), ("gui.caravan.trip.load_robbed", "10 guards", 128, 64, 128),
-                ("gui.caravan.bird.load", 128), ("gui.caravan.bird.load_robbed", 128, 64, 128)],
+        "porch": [("gui.caravan.porch", items(128))],
+        "how": [("gui.caravan.trip.load", guards(10), items(128)), ("gui.caravan.trip.load_robbed", guards(10), items(128), 64, items(128)),
+                ("gui.caravan.bird.load", items(128)), ("gui.caravan.bird.load_robbed", items(128), 64, items(128))],
         "who": [(CARTER,)],
         "doing": [("caravan.status." + k, PLACE) for k in ("waiting", "loading", "walking", "escort", "road", "home")]
                  + [("caravan.status." + k,) for k in ("axles", "harness", "pins")],
         "escort": [("gui.caravan.escort", 10, 10, 12)],
         "birdinfo": [("gui.caravan.bird_ready", b, 12, 3, 2) for b in BIRDS] + [
-            ("bird.no.too_much", 128, 3, 16, 2), ("bird.no.too_much", 1024, 16, 16, 2),
+            ("bird.no.too_much", items(128), stacks(3), items(16), stacks(2)), ("bird.no.too_much", items(1024), stacks(16), items(16), stacks(2)),
             ("bird.no.birds",), ("bird.no.off",), ("bird.no.away", SPAN),
             ("caravan.no.off",), ("caravan.no.post",), ("caravan.no.manifest", PLACE), ("caravan.no.loaded", PLACE),
             ("caravan.no.war", PLACE), ("caravan.no.notice", PLACE), ("caravan.no.not_ally", PLACE),
             ("caravan.no.dimension", PLACE), ("gui.caravan.no_places",)],
-        "why": [("gui.caravan.ready", 16, PLACE), ("caravan.no.off",), ("caravan.no.post",), ("caravan.no.carter",),
+        "why": [("gui.caravan.ready", stacks(16), PLACE), ("gui.caravan.load_first",), ("caravan.no.off",), ("caravan.no.post",), ("caravan.no.carter",),
                 ("caravan.no.carter_busy",), ("caravan.no.manifest", PLACE), ("caravan.no.loaded", PLACE),
                 ("caravan.no.war", PLACE), ("caravan.no.notice", PLACE), ("caravan.no.not_ally", PLACE),
                 ("caravan.no.dimension", PLACE), ("gui.caravan.no_places",)],
@@ -234,10 +307,10 @@ WINDOWS = [
                    ("gui.allies.betrayed_you", 168), ("gui.allies.untrusted", 168), ("gui.allies.allied_terms",),
                    ("gui.allies.may_offer",), ("ally.no.war", PLACE), ("ally.no.vassal", PLACE),
                    ("ally.no.cooldown", PLACE, 12), ("ally.no.warm", 35, 40)],
-        "road": [(fill("gui.allies.road_out_one", 1, 128, 30) + "; " + fill("gui.allies.road_in_one", 1, 128, 30)
+        "road": [(fill("gui.allies.road_out_one", 1, items(128), 30) + "; " + fill("gui.allies.road_in_one", 1, items(128), 30)
                   + fill("gui.allies.deals", 3),),
-                 (fill("gui.allies.road_out", 3, 128, 30) + fill("gui.allies.deals", 3),),
-                 (fill("gui.allies.road_in_one", 1, 128, 30) + "; " + fill("gui.allies.road_loading", 2),),
+                 (fill("gui.allies.road_out", 3, items(128), 30) + fill("gui.allies.deals", 3),),
+                 (fill("gui.allies.road_in_one", 1, items(128), 30) + "; " + fill("gui.allies.road_loading", 2),),
                  (fill("gui.allies.road_none") + fill("gui.allies.deals", 3),)],
         "unreadinfo": [("gui.allies.unread", 30), ("gui.allies.all_read",)],
         # the Letters page reads a keyed word (a deal, "A and B", a bird) translated, as Letters.text does
@@ -271,11 +344,11 @@ WINDOWS = [
     ("loft.xml", "LoftWindow.java", {
         "status": [("gui.loft.status", 5), ("gui.loft.unbuilt",), ("gui.loft.off",)],
         "pigeons": [("gui.loft.pigeons", 3, 3)],
-        "pigeonnote": [("gui.loft.pigeon_note", 16)],
+        "pigeonnote": [("gui.loft.pigeon_note", items(16))],
         "eagles": [("gui.loft.eagles", 2, 2)],
         "eaglenote": [("gui.loft.eagle_note", 2), ("gui.loft.no_eagle", 4), ("gui.loft.no_eagle_falconry", 4)],
         "where": [(k, b, PLACE, 45) for b in BIRDS for k in ("gui.loft.away.out", "gui.loft.away.back")],
-        "what": [("gui.loft.away.load", 128), ("gui.loft.away.empty",)],
+        "what": [("gui.loft.away.load", items(128)), ("gui.loft.away.empty",)],
     }),
 ]
 
@@ -309,6 +382,7 @@ def main():
                           f"{width(text)} px\n        \"{text}\"\n        shows: \"{' / '.join(laid[:room])}\"")
     print(f"  {count} line(s) laid out in {sum(len(t) for _, _, t in WINDOWS)} pane(s); {bad} do not fit")
     bad += past_the_paper()
+    bad += overlapping()
     return 1 if bad else 0
 
 

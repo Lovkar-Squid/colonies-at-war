@@ -167,7 +167,7 @@ public class AlliesModule extends AbstractBuildingModule implements ITickingModu
             buf.writeUtf(them.getName());
             buf.writeUtf(Standing.state(mine, id).name().toLowerCase(Locale.ROOT));
             buf.writeVarInt(Standing.between(mine, id));
-            buf.writeVarInt((int) Math.sqrt(them.getCenter().distSqr(mine.getCenter())));
+            buf.writeVarInt(Caravans.blocksBetween(mine, them));
             buf.writeVarInt(notice > 0 ? (int) Terms.hoursLeft(level, notice) : 0);
             buf.writeVarInt(Standing.noticeBy(mine, id));
             buf.writeUtf(offer == null ? "" : offer.kind());

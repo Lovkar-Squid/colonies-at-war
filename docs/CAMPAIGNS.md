@@ -579,6 +579,16 @@ mending nothing; everyone home; a caravan arriving at an unloaded Millbrook wait
 until it is loaded; one leaving an unloaded Oakford on paper; the refusals; the llama's tag; the
 packet's rights and rate; the four researches.
 
+### Short trip ids (shared with Colonist Thieves)
+
+A caravan's or bird's id is `Caravans.FIRST_ID` (`1L << 40`) plus a world-wide sequence, so as a plain number it is 13 digits long; a War Room convoy's id is a small number. Everything a player reads or types uses one short form, the same in both mods:
+
+- an id at or above `FIRST_ID` is shown as `c` + (id - FIRST_ID + 1): 1099511627785 is `c10`;
+- an id below `FIRST_ID` is a convoy and is shown as its plain number;
+- a command that takes a caravan or bird id accepts `c10`, `C10`, `#c10` and the old long number (and a plain number for a convoy).
+
+The two conversions are `TripIds.show(long)` and `TripIds.parse(String)` (`-1` for text that is none of these). `WarBridge` is not touched; the ids it hands out are still the raw longs. No `/caravan` command takes a caravan or bird id today; `/caravan trips` and `/caravan loft` print them.
+
 ## Pigeons and eagles — the loft (0.4.0)
 
 Small loads that should not wait for a carter go by a bird of the post's loft. A bird is a `Trip`

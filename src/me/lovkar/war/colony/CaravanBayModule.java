@@ -1,5 +1,6 @@
 package me.lovkar.war.colony;
 
+import me.lovkar.war.Count;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
@@ -113,7 +114,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
     public static Component escortWords(final int guards) {
         return guards <= 0 ? Component.translatable("com.colonies_at_war.caravan.escort.none")
                 : guards == 1 ? Component.translatable("com.colonies_at_war.caravan.escort.one")
-                : Component.translatable("com.colonies_at_war.caravan.escort.many", guards);
+                : Count.of(Count.Noun.GUARD, guards);
     }
 
     public List<Line> lines() {
@@ -634,9 +635,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             if (other.getID() == mine.getID()) {
                 continue;
             }
-            final BlockPos dest = Caravans.destinationOf(other);
-            final int blocks = (int) Math.round(Math.sqrt(Math.pow(dest.getX() - post.getPosition().getX(), 2)
-                    + Math.pow(dest.getZ() - post.getPosition().getZ(), 2)));
+            final int blocks = Caravans.blocksBetween(mine, other);
             final String no = Caravans.cannotReach(level, mine, other.getID());
             final Caravans.BirdPlan bird = Caravans.planBird(level, mine, post, other.getID(), Caravans.BY_BIRD);
             final int ticks = Caravans.tripTicks(post, other);

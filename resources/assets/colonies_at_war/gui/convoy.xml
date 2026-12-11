@@ -6,16 +6,16 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.convoy.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
-    <text id="status" size="168 10" pos="11 26" color="black" textalign="MIDDLE" textscale="0.8"/>
-    <text id="hint" size="168 9" pos="11 36" color="black" textalign="MIDDLE" textscale="0.7"
+    <text id="status" size="165 10" pos="14 26" color="black" textalign="MIDDLE" textscale="0.8"/>
+    <text id="hint" size="165 9" pos="14 36" color="black" textalign="MIDDLE" textscale="0.7"
           label="$(com.colonies_at_war.gui.convoy.hint)"/>
-    <text id="posthint" size="168 8" pos="11 45" color="black" textalign="MIDDLE" textscale="0.6"
+    <text id="posthint" size="165 8" pos="14 45" color="black" textalign="MIDDLE" textscale="0.6"
           label="$(com.colonies_at_war.gui.convoy.post_hint)"/>
 
-    <list id="manifest" size="168 64" pos="11 55"
+    <list id="manifest" size="165 64" pos="14 55"
           emptytext="$(com.colonies_at_war.gui.convoy.empty)" emptycolor="black">
         <box size="100% 18" linewidth="0">
             <itemicon id="icon" size="16 16" pos="1 1"/>
@@ -37,7 +37,7 @@
             disabledsize="56 17"
             label="$(com.colonies_at_war.gui.convoy.clear)"/>
 
-    <list id="items" size="168 94" pos="11 141" emptytext="$(com.colonies_at_war.gui.convoy.nothing_found)" emptycolor="black">
+    <list id="items" size="165 94" pos="14 141" emptytext="$(com.colonies_at_war.gui.convoy.nothing_found)" emptycolor="black">
         <box size="100% 18" linewidth="0">
             <itemicon id="icon" size="16 16" pos="1 1"/>
             <text id="name" size="104 11" pos="20 4" color="black" textscale="0.8"/>

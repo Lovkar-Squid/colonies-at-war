@@ -41,7 +41,7 @@ def allies():
         {"name": ("Millbrook", "black"),
          "state": (fill("gui.allies.state", fill("gui.allies.word.allied"), 52, 400), "dark_green"),
          "detail": (fill("gui.allies.allied_terms"), "dark_green"),
-         "road": (fill("gui.allies.road_out_one", 1, 32, 3) + "; " + fill("gui.allies.road_loading", 1)
+         "road": (fill("gui.allies.road_out_one", 1, cf.items(32), 3) + "; " + fill("gui.allies.road_loading", 1)
                   + fill("gui.allies.deals", 3), "black"),
          "b1": "Leave"},
         {"name": ("Ashgrove", "black"),
@@ -52,7 +52,7 @@ def allies():
         {"name": ("Farrow", "black"),
          "state": (fill("gui.allies.state", fill("gui.allies.word.warm"), 35, 1200), "dark_blue"),
          "detail": (fill("gui.allies.offer_theirs", 41), "dark_blue"),
-         "road": (fill("gui.allies.road_in", 2, 40, 5), "black"),
+         "road": (fill("gui.allies.road_in", 2, cf.items(40), 5), "black"),
          "b1": "Accept", "b2": "Refuse"},
     ]
     texts = {"status": (fill("gui.allies.status_offers", 1, 1), "dark_blue")}
@@ -73,7 +73,7 @@ def letters_page():
     # newest first, three unread; each with the keyed word the verify pass found printed raw on this page
     rows = [
         {"when": when(0, "Millbrook", True),
-         "line": (letter("bird.letter.delivered", "Millbrook", "24 item(s) - Bread", reason("bird.pigeon")), "black")},
+         "line": (letter("bird.letter.delivered", "Millbrook", "24 Bread", reason("bird.pigeon")), "black")},
         {"when": when(12, "Millbrook", True),
          "line": (letter("market.letter.trade_no_post", "Millbrook", reason("market.deal", "8 Iron Ingot", "8 Bread"),
                          "Millbrook"), "black")},

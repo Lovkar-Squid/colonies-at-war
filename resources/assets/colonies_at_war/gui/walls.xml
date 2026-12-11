@@ -6,12 +6,12 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.walls.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
-    <text id="score" size="168 11" pos="11 27" color="black" textalign="MIDDLE" textscale="0.9"/>
+    <text id="score" size="165 11" pos="14 27" color="black" textalign="MIDDLE" textscale="0.9"/>
 
-    <button id="raise" size="80 17" pos="11 41" color="black"
+    <button id="raise" size="80 17" pos="14 41" color="black"
             source="minecolonies:textures/gui/builderhut/builder_button_medium.png"
             disabled="minecolonies:textures/gui/builderhut/builder_button_medium_disabled.png"
             disabledsize="80 17"/>
@@ -21,7 +21,7 @@
             disabledsize="80 17"
             label="$(com.colonies_at_war.gui.walls.mend)"/>
 
-    <list id="pieces" size="168 170" pos="11 62"
+    <list id="pieces" size="165 170" pos="14 62"
           emptytext="$(com.colonies_at_war.gui.walls.empty)" emptycolor="black">
         <box size="100% 26" linewidth="0">
             <text id="what" size="104 11" pos="3 1" color="black"/>

@@ -1,5 +1,6 @@
 package me.lovkar.war.campaign;
 
+import me.lovkar.war.Count;
 import com.minecolonies.api.colony.IColony;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
@@ -211,24 +212,7 @@ public final class Market extends SavedData {
 
     /** What a market caravan brought, for its letters: "32 Bread" (one kind, as every dealing carries), or a short list. */
     static String what(final List<ItemStack> goods) {
-        final java.util.Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
-        for (final ItemStack stack : goods) {
-            if (stack != null && !stack.isEmpty()) {
-                kinds.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
-            }
-        }
-        if (kinds.isEmpty()) {
-            return Plunder.describe(goods);
-        }
-        final List<String> parts = new ArrayList<>();
-        for (final java.util.Map.Entry<String, Integer> kind : kinds.entrySet()) {
-            if (parts.size() == 4) {
-                parts.add("...");
-                break;
-            }
-            parts.add(kind.getValue() + " " + kind.getKey());
-        }
-        return String.join(", ", parts);
+        return Plunder.inWords(goods);
     }
 
     /**
@@ -602,7 +586,7 @@ public final class Market extends SavedData {
             case 2 -> "com.colonies_at_war.market.letter.returned_porch";
             case 1 -> "com.colonies_at_war.market.letter.returned";
             default -> "com.colonies_at_war.market.letter.returned_warehouse";
-        }, items);
+        }, Count.arg(Count.Noun.ITEM, items));
     }
 
     private static void dropLines(final IColony colony, final String purpose, final long ref) {

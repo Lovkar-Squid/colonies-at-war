@@ -1,5 +1,6 @@
 package me.lovkar.war.campaign;
 
+import me.lovkar.war.Count;
 import com.minecolonies.api.colony.ColonyState;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
@@ -2431,7 +2432,7 @@ public class Campaigns extends SavedData {
 
     /** " (robbed on the road: 80 of its 160 items taken)" for a robbed convoy, else "" - in plain text, as the war log keeps it. */
     private static String robbedNote(final Campaign c) {
-        return c.robbed <= 0 ? "" : Component.translatable("com.colonies_at_war.convoy.robbed", c.robbed, c.setOut()).getString();
+        return c.robbed <= 0 ? "" : Component.translatable("com.colonies_at_war.convoy.robbed", c.robbed, Count.of(Count.Noun.ITEM, c.setOut())).getString();
     }
 
     /** A courier from the warehouse, borrowed for the trip - or null, and the escort carries it. */
@@ -2455,7 +2456,7 @@ public class Campaigns extends SavedData {
         // thieves on the road (Colonist Thieves, through the bridge): only what is left arrives, and everyone is told
         final String robbedNote = robbedNote(c);
         if (c.robbed > 0) {
-            final Component told = Component.translatable("com.colonies_at_war.convoy.robbed_told", c.defenderName, c.robbed, c.setOut());
+            final Component told = Component.translatable("com.colonies_at_war.convoy.robbed_told", c.defenderName, c.robbed, Count.of(Count.Noun.ITEM, c.setOut()));
             tell(mine, told, MessageUtils.MessagePriority.IMPORTANT);
             if (c.defender != 0) {
                 tell(colony(level, c.defender), told, MessageUtils.MessagePriority.IMPORTANT);

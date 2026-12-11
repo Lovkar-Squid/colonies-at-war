@@ -1,5 +1,6 @@
 package me.lovkar.war.item;
 
+import me.lovkar.war.Count;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.permissions.Action;
@@ -306,7 +307,7 @@ public class WallPlannerItem extends Item {
     private static boolean order(final ServerPlayer player, final ServerLevel level,
                                  final IColony colony, final WallPlan plan, final WallPlan.Piece piece) {
         if (!plan.add(colony.getID(), piece)) {
-            say(player, Component.translatable("com.colonies_at_war.planner.full", 1)
+            say(player, Component.translatable("com.colonies_at_war.planner.full", Count.of(Count.Noun.PIECE, 1))
                     .withStyle(ChatFormatting.RED));
             return false;
         }
@@ -352,10 +353,10 @@ public class WallPlannerItem extends Item {
 
         Warfare.LOGGER.info("[wall] {} laid {} piece(s) of wall for {}",
                 player.getGameProfile().getName(), laid, colony.getName());
-        say(player, Component.translatable("com.colonies_at_war.planner.laid", laid,
+        say(player, Component.translatable("com.colonies_at_war.planner.laid", Count.of(Count.Noun.PIECE, laid),
                 pieces.size() - laid).withStyle(ChatFormatting.DARK_GREEN));
         if (full > 0) {
-            say(player, Component.translatable("com.colonies_at_war.planner.full", full)
+            say(player, Component.translatable("com.colonies_at_war.planner.full", Count.of(Count.Noun.PIECE, full))
                     .withStyle(ChatFormatting.RED));
         }
     }
