@@ -80,5 +80,6 @@
 - **Guards: "Guards: 4 - only 2 fit, 2 go" or "none fit, it goes alone"**: the number you chose stays, the line says how many can really go.
 - **The post asks the couriers one stack at a time**, as MineColonies wants, so the log stays clean. The War Room's convoy does the same.
 - **Statistics for the Caravan Post.** Its Stats tab now lists caravans sent, birds sent, items delivered and caravans and birds robbed.
-- **Windows.** Market, Deals shows the whole title with its "#number" (rows are a little taller); the Loft's eagle no longer touches its label; the War Table's Recall and Ransom buttons have room; the Walls tab says "Wall score 13/100 - no wall built yet" in grey when there is no wall; the alliance offer letter is in normal ink, not red.
+- **Windows.** Market, Deals shows the whole title with its "#number" (rows are a little taller); the Loft's eagle no longer touches its label; the War Table's Recall and Ransom buttons have room; the Walls tab says "Wall score 13/100 - no wall yet" in grey when there is no wall; the alliance offer letter is in normal ink, not red.
+- **Stats.** The Caravan Post's four Stats lines have shorter names ("Items Delivered", "Caravans Sent", "Birds Sent", "Caravans Robbed"), so the number is no longer cut off.
 - **Small texts.** `/caravan trips` says "Millbrook has no caravans on the road." once; "an eagle" in the server log.
