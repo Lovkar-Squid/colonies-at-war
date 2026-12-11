@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-or-later"
+[[mods]]
+modId="nightgate"
+version="1.0.0"
+displayName="Colonies at War - night gate"
+description="Headless test: caravans walk out at night and in the day, the wagon at the post, loaded goods kept, the Mantle horses in the colony colour."
+[[dependencies.nightgate]]
+modId="colonies_at_war"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"
+[[dependencies.nightgate]]
+modId="minecolonies"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"

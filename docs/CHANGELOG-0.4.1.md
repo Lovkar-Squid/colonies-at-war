@@ -50,10 +50,21 @@ Each in the Technology branch and needing a Caravan Post of level 3:
 - **Moving parts.** The tentacles sway; every 17 to 24 seconds the right front one (levels 4 and 5) reaches out and up, looks round and draws back with a quiet click; the eyes breathe and blink one after the other; the wheels turn with the distance rolled. Each part is a display of its own riding on the wagon, so no client code is needed for it.
 - **Three particles of the mod's own**, drawn by a small client-only provider that a dedicated server never loads: `mantle_mote` (mint motes drifting round the hood, every level), `mantle_glyph` (code glyphs rising from the screens, levels 4 and 5) and `mantle_signal` (a thin ring rising and widening above the hood every 6 to 8 seconds, level 5), with now and then a spark at a screen. At most six a second per wagon, shown only to players near it.
 - **`caravanWagonEffects`** (`all`): `calm` keeps the moving parts and sends no particles or sounds; `off` makes the wagon one still model. Other wagons are not affected.
+- **The colony's colour on the horses.** The horses that pull a Mantle wagon wear leather horse armour dyed in the colony's team colour; their coats stay as they were. A level 2 donkey wears none, and the other looks keep red armour at level 5 only.
 
 ![The Mantle wagon, levels 2 to 5](renders/wagon-mantle-sheet.png)
 ![The Mantle wagon at night](renders/wagon-mantle-night.png)
 ![The Mantle wagon, moving](renders/wagon-mantle.gif)
+
+## Fixes
+
+- **Caravans sent at night walk out at night.** The carter stays awake from the order to send until the caravan is on the road, and goes back to bed once he is home. Before, he slept and the caravan left "on paper" after two and a half minutes, with no wagon, animals or escort in the world.
+- **Night falling during a walk-out** no longer turns the procession round toward the carter's bed. The walk-out also ends in ground where entities move, so a carter no longer stops at the edge of the loaded world and heads back.
+- **The wagon appears at the post**, within a few blocks of its loading spot or road. It is never made where the carter gave up a walk; it was once seen 110 blocks away.
+- **Daytime caravans are always walked out.** Rain, the carter's leisure hour or a meal stopped his walk the same way the night did, and a slow walk was given up too soon. The procession now forms at the post's road if he cannot reach the post, and while he is alive and in the colony a caravan never leaves on paper: if ten minutes pass without the walk-out, the caravan forms at the road round him, animals and wagon, and goes from there.
+- **Loaded goods stay in the post.** Couriers could take a loaded food line away, keeping only the few loaves a building keeps for its workers. A carter who took the post's bread to eat now puts back all but a meal.
+- **Ambush letters** read "32 of 64 items taken", not "32 items of 64 items taken".
+- **Numbers in the log** use a dot on every system: the ambush line no longer prints "0,0" on a Slovenian PC.
 
 ## Settings and the bridge
 

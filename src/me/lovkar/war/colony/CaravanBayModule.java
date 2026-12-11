@@ -558,11 +558,77 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[caravan] the bay could not ask for its goods: {}", t.toString());
         }
+        try {
+            reclaim(colony);
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[caravan] the bay could not take its goods back from the carters: {}", t.toString());
+        }
         if (building instanceof BuildingCaravanPost post && colony.getWorld() instanceof ServerLevel level) {
             try {
                 Market.bayTick(level, colony, post, this);
             } catch (final Throwable t) {
                 Warfare.LOGGER.warn("[caravan] the bay's trade, ask and help lines could not move on: {}", t.toString());
+            }
+        }
+    }
+
+    /** What a carter who took line goods to eat may keep of them: a meal. */
+    public static final int MEAL = 2;
+
+    /**
+     * MineColonies feeds a hungry worker from his own work building, a whole rack slot at a time: a carter took a loaded line's
+     * bread to eat and the post read "nothing has reached the post yet" (0.4.1, W8). Line goods in the post's carters' pockets
+     * go back to the post at once while it is short of them, all but a meal of food; the bay asks the couriers for what was eaten.
+     */
+    private void reclaim(final IColony colony) {
+        if (lines.isEmpty() || building == null) {
+            return;
+        }
+        final List<ItemStack> kinds = new ArrayList<>();
+        for (final Line line : lines) {
+            if (kinds.stream().noneMatch(k -> sameKind(k, line.kind))) {
+                kinds.add(line.kind);
+            }
+        }
+        for (final ICitizenData carter : building.getAllAssignedCitizen()) {
+            final com.minecolonies.api.entity.citizen.AbstractEntityCitizen hand = carter.getEntity().orElse(null);
+            if (hand == null || !hand.isAlive()) {
+                continue;
+            }
+            final IItemHandler pockets = hand.getInventoryCitizen();
+            for (final ItemStack kind : kinds) {
+                final int wanted = wantedOf(kind);
+                int give = wanted - inPost(kind, wanted);
+                if (give <= 0) {
+                    continue;
+                }
+                int held = 0;
+                for (int slot = 0; slot < pockets.getSlots(); slot++) {
+                    if (sameKind(pockets.getStackInSlot(slot), kind)) {
+                        held += pockets.getStackInSlot(slot).getCount();
+                    }
+                }
+                give = Math.min(give, held - (kind.has(net.minecraft.core.component.DataComponents.FOOD) ? MEAL : 0));
+                int back = 0;
+                for (int slot = pockets.getSlots() - 1; slot >= 0 && back < give; slot--) {
+                    if (!sameKind(pockets.getStackInSlot(slot), kind)) {
+                        continue;
+                    }
+                    final ItemStack taken = pockets.extractItem(slot, give - back, false);
+                    final ItemStack left = InventoryUtils.addItemStackToProviderWithResult(building, taken);
+                    if (!left.isEmpty()) {
+                        pockets.insertItem(slot, left, false);
+                    }
+                    back += taken.getCount() - left.getCount();
+                    if (!left.isEmpty()) {
+                        break;                                     // the post is full: the rest stays with him
+                    }
+                }
+                if (back > 0) {
+                    Warfare.LOGGER.info("[caravan] {}'s carter {} put {} {} back in the post: they are loaded for a caravan",
+                            colony.getName(), carter.getName(), back, kind.getHoverName().getString());
+                    markDirty();
+                }
             }
         }
     }
