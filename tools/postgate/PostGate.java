@@ -17,6 +17,8 @@ import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.ai.CaravanEscort;
 import me.lovkar.war.campaign.CaravanBeast;
+import me.lovkar.war.campaign.CaravanWagon;
+import me.lovkar.war.item.WagonItem;
 import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Campaigns;
 import me.lovkar.war.campaign.Plunder;
@@ -36,6 +38,9 @@ import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.dedicated.DedicatedServerProperties;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -73,7 +78,7 @@ import java.util.UUID;
  * it out (or the clock sends it on paper); after that the gate moves time by setting the trip's
  * fields and calling the clock itself. On the road the bridge is asked about it the way Colonist
  * Thieves asks, by reflection, next to a War Room convoy; it is robbed, saved and read back, and
- * delivered. The two guards walk out beside the carter and the llama, not left at their posts.
+ * delivered. The two guards walk out beside the carter and the horse and wagon of a level 3 post, not left at their posts.
  * A second caravan the same hour mends no standing. A third arrives while Millbrook is
  * not loaded and waits on the porch until it is. A fourth leaves while Oakford is not loaded. The
  * refusals, the pack llama's tag, the packet's rights and rate limit and the four researches are
@@ -117,12 +122,17 @@ public final class PostGate {
     private Caravans.Trip third;
     private Caravans.Trip fourth;
     private boolean llamaSeen;
-    private Llama lastLlama;
-    private Llama firstLlama;
+    private Animal lastLlama;
+    private Animal firstLlama;
+    /** The first caravan's wagon displays seen (one is expected), the models they showed, and the first one for the removal check. */
+    private final java.util.Set<UUID> wagons = new java.util.HashSet<>();
+    private final java.util.Set<Integer> wagonModels = new java.util.TreeSet<>();
+    private Display.ItemDisplay firstWagon;
     /** The server's own animals setting, put back at the end; and whether the gate could turn animals on. */
     private boolean animalsWere;
     private boolean animalsOn;
     private final java.util.Set<UUID> llamas = new java.util.HashSet<>();
+    private final java.util.Set<String> beastKinds = new java.util.TreeSet<>();
     /** The escort as the carter marked the caravan ready: whether it was measured, how far the
      *  farthest guard stood from him, how far he stood from the post, how far each guard had come. */
     private boolean escortMeasured;
@@ -643,23 +653,33 @@ public final class PostGate {
                 guard.getName() + " on campaign " + kept);
     }
 
-    /** The trip's llama, every tick while it leaves: how many there were, and why one went. */
+    /** The trip's animals and wagon, every tick while it leaves: how many there were (one horse and one wagon at level 3), and why one went. */
     private void watchLlama() {
-        final Llama now = CaravanBeast.of(level, first.id);
-        if (now != null) {
+        final List<Animal> now = CaravanBeast.animals(level, first.id);
+        for (final Animal one : now) {
             llamaSeen = true;
-            llamas.add(now.getUUID());
+            llamas.add(one.getUUID());
+            beastKinds.add(one.getType().toShortString());
             if (firstLlama == null) {
-                firstLlama = now;
+                firstLlama = one;
             }
         }
-        if (lastLlama != null && (now == null || !now.getUUID().equals(lastLlama.getUUID())) && llamaLogs < 3) {
+        final Display.ItemDisplay wagon = CaravanWagon.displayFor(level, first.id);
+        if (wagon != null) {
+            wagons.add(wagon.getUUID());
+            wagonModels.add(WagonItem.cmdOf(wagon.getSlot(0).get()) / 10 * 10);
+            if (firstWagon == null) {
+                firstWagon = wagon;
+            }
+        }
+        final Animal head = now.isEmpty() ? null : now.get(0);
+        if (lastLlama != null && (head == null || !head.getUUID().equals(lastLlama.getUUID())) && llamaLogs < 3) {
             llamaLogs++;
-            LOGGER.info("[postgate] the llama {} went: removed {} ({}), alive {}, health {}, at {}, in the level {}, leashed {}",
+            LOGGER.info("[postgate] the animal {} went: removed {} ({}), alive {}, health {}, at {}, in the level {}, leashed {}",
                     lastLlama.getUUID(), lastLlama.isRemoved(), lastLlama.getRemovalReason(), lastLlama.isAlive(), lastLlama.getHealth(),
                     lastLlama.blockPosition().toShortString(), level.getEntity(lastLlama.getUUID()) != null, lastLlama.isLeashed());
         }
-        lastLlama = now;
+        lastLlama = head;
     }
 
     /**
@@ -709,9 +729,10 @@ public final class PostGate {
         return data == null ? null : data.getEntity().orElse(null);
     }
 
-    /** Pack llamas loaded in the overworld, alive. */
-    private List<? extends Llama> tagged() {
-        return level.getEntities(EntityType.LLAMA, e -> e.isAlive() && e.getPersistentData().contains(CaravanBeast.TAG));
+    /** Caravan animals (llamas, donkeys, horses) loaded in the overworld, alive. */
+    private List<? extends Animal> tagged() {
+        return level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Animal.class),
+                e -> e.isAlive() && e.getPersistentData().contains(CaravanBeast.TAG));
     }
 
     private boolean gone(final ICitizenData one) {
@@ -720,14 +741,20 @@ public final class PostGate {
 
     private void onTheRoad() {
         final Caravans.Trip t = first;
-        LOGGER.info("[postgate] the first caravan is {} after {} ticks; a pack llama was {}", t.phase, tick - stageTick,
-                llamaSeen ? "seen on its lead (the carter walked it out)" : "never seen (it left on paper)");
+        LOGGER.info("[postgate] the first caravan is {} after {} ticks; its animals were {}", t.phase, tick - stageTick,
+                llamaSeen ? "seen on their leads (the carter walked them out)" : "never seen (it left on paper)");
         if (animalsOn) {
-            check("13. the carter leads exactly one pack llama out, and it is gone once the caravan is on the road",
-                    llamas.size() == 1 && firstLlama.isRemoved() && CaravanBeast.of(level, t.id) == null,
-                    llamas.size() + " llama(s) seen for the trip, the first removed " + (firstLlama != null && firstLlama.isRemoved()));
+            check("13. the carter of the level 3 post leads exactly one horse out, and it is gone once the caravan is on the road",
+                    llamas.size() == 1 && beastKinds.equals(java.util.Set.of("horse")) && firstLlama.isRemoved()
+                            && CaravanBeast.animals(level, t.id).isEmpty(),
+                    llamas.size() + " animal(s) seen for the trip " + beastKinds + ", the first removed " + (firstLlama != null && firstLlama.isRemoved()));
+            check("13. ... with exactly one wagon behind it (the level 3 model, wheels swapping), gone with the horse",
+                    wagons.size() == 1 && firstWagon != null && firstWagon.isRemoved() && wagonModels.equals(java.util.Set.of(30))
+                            && CaravanWagon.displayFor(level, t.id) == null,
+                    wagons.size() + " wagon display(s) seen, models " + wagonModels + ", removed " + (firstWagon != null && firstWagon.isRemoved()));
         } else {
-            check("13. with animals off no pack llama is made for the walk out", llamas.isEmpty(), llamas.size() + " llama(s)");
+            check("13. with animals off no animal is made for the walk out", llamas.isEmpty(), llamas.size() + " animal(s)");
+            check("13. ... and the carter draws the wagon himself", wagons.size() <= 1, wagons.size() + " wagon display(s)");
         }
         check("5. the escort walks out with the caravan: both guards leave their posts, fall in behind the carter and stand"
                         + " beside him at the end of his walk",
@@ -888,20 +915,35 @@ public final class PostGate {
             check("8. a second caravan goes the same hour", false, Terms.text(sent.reason()).getString());
             return;
         }
-        // one llama a trip: a second call gives the same one, and one that went is not replaced
+        // one team a trip: a second call gives the same animals, and ones that went are not replaced; a post of level 1 still has its llama
         final AbstractEntityCitizen hand = carterEntity(second);
         if (animalsOn && hand != null) {
-            final Llama one = CaravanBeast.spawn(second, hand);
-            final Llama again = CaravanBeast.spawn(second, hand);
-            if (one != null) {
-                one.discard();
-            }
-            final Llama replaced = CaravanBeast.spawn(second, hand);
-            check("13. a trip gets one llama: asked again, the same one; once it has gone, no other",
-                    one != null && again == one && replaced == null && tagged().isEmpty(),
-                    one + " / " + (again == one) + " / " + replaced + ", tagged llamas left " + tagged().size());
+            final List<Animal> one = CaravanBeast.spawn(second, hand);
+            final List<Animal> again = CaravanBeast.spawn(second, hand);
+            final Display.ItemDisplay cart = CaravanWagon.ensure(second, hand);
+            final Display.ItemDisplay cartAgain = CaravanWagon.ensure(second, hand);
+            final boolean same = one.size() == 1 && again.size() == 1 && one.get(0) == again.get(0);
+            one.forEach(Animal::discard);
+            final List<Animal> replaced = CaravanBeast.spawn(second, hand);
+            check("13. a trip gets one horse and one wagon: asked again, the same ones; once the horse has gone, no other",
+                    same && one.get(0) instanceof Horse && cart != null && cart == cartAgain && replaced.isEmpty(),
+                    one + " / " + same + " / " + replaced + ", wagon " + cart + " / " + (cart == cartAgain));
+            CaravanBeast.discard(server, second);
+            CaravanWagon.discard(server, second);
+            check("13. the horse and the wagon of a trip are taken away together", tagged().isEmpty() && cart.isRemoved(),
+                    "tagged left " + tagged().size() + ", wagon removed " + cart.isRemoved());
+            final int level3 = post.getBuildingLevel();
+            post.setBuildingLevel(1);
+            final List<Animal> pack = CaravanBeast.spawn(second, hand);
+            final Display.ItemDisplay none = CaravanWagon.ensure(second, hand);
+            check("13. a post of level 1 still sends the carter and the pack llama, and no wagon",
+                    pack.size() == 1 && pack.get(0) instanceof Llama && none == null && CaravanBeast.marked(pack.get(0)),
+                    pack + ", wagon " + none);
+            CaravanBeast.discard(server, second);
+            CaravanWagon.discard(server, second);
+            post.setBuildingLevel(level3);
         } else {
-            LOGGER.info("[postgate] NOTE: one-llama-a-trip not checked (animals on {}, carter entity {})", animalsOn, hand);
+            LOGGER.info("[postgate] NOTE: one-team-a-trip not checked (animals on {}, carter entity {})", animalsOn, hand);
         }
         Caravans.markReady(second.id);
         data.tick(server, now());
@@ -956,9 +998,9 @@ public final class PostGate {
         // a server with animals off: no llama at all, the caravan goes without one
         final boolean off = animals(false);
         final AbstractEntityCitizen hand = carterEntity(third);
-        final Llama none = hand == null ? null : CaravanBeast.spawn(third, hand);
-        check("13. on a server with animals off the carter makes no llama (vanilla would discard it every tick)",
-                off && hand != null && none == null && tagged().isEmpty(), "animals off " + off + ", carter " + hand + ", llama " + none);
+        final List<Animal> none = hand == null ? List.of() : CaravanBeast.spawn(third, hand);
+        check("13. on a server with animals off the carter makes no animal (vanilla would discard it every tick)",
+                off && hand != null && none.isEmpty() && tagged().isEmpty(), "animals off " + off + ", carter " + hand + ", animals " + none);
         Caravans.markReady(third.id);
         Caravans.of(server).tick(server, now());
         force(MILL, false);
