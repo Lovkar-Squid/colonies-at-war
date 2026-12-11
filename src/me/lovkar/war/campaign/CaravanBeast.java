@@ -40,7 +40,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The animals of a caravan, as it looks while it leaves: a pack llama from a post of level 1, and from level 2 the animals
  * that pull its wagon ({@link CaravanWagon}): a donkey at level 2, a horse at 3, a pair of horses at 4 and 5 (the pair of one
- * coat; at level 5 in red-dyed leather armour, to match the post's awnings).
+ * coat; at level 5 in red-dyed leather armour, to match the post's awnings). The horses of the Mantle wagon wear leather armour
+ * dyed in the colony's team colour at every level; a donkey wears none.
  *
  * <p>They are for the eye and nothing else. The goods are in the trip, never in an animal; a llama's chest stays shut and
  * empty, nothing can be put on or taken off any of them, they cannot be hurt or ridden or unleashed, and they are gone
@@ -62,6 +63,8 @@ public final class CaravanBeast {
     private static final List<Variant> COATS = List.of(Variant.CHESTNUT, Variant.BROWN, Variant.DARK_BROWN, Variant.BLACK, Variant.GRAY);
     /** The red of vanilla's red dye, for the level 5 team's armour. */
     private static final int RED = 0xB02E26;
+    /** The armour of the Mantle wagon's horses when the colony has no colour of its own (white, MineColonies' default team colour). */
+    private static final int PLAIN = 0xFFFFFF;
     /** Past this many blocks from the carter an animal is brought to heel rather than let the lead snap. */
     private static final double HEEL = 7.0;
     /** Where an animal stands behind the carter, and how far apart a pair stands. */
@@ -182,7 +185,7 @@ public final class CaravanBeast {
         final List<Animal> made = new ArrayList<>();
         for (int i = 0; i < team.count; i++) {
             final double side = (i - (team.count - 1) / 2.0) * ABREAST;
-            final Animal animal = make(level, trip, team, post, coat, i);
+            final Animal animal = make(level, trip, team, post, coat, i, armourOf(carter, post));
             if (animal == null) {
                 continue;
             }
@@ -210,8 +213,27 @@ public final class CaravanBeast {
     }
 
     /** One animal of the team, not yet placed. */
+    /**
+     * The dye of the horses' leather armour, or -1 for none: the colony's team colour under the Mantle wagon (its look, decided
+     * now on the server), vanilla red for the level 5 team of every other look, nothing below level 5.
+     */
+    public static int armourOf(final AbstractEntityCitizen carter, final int post) {
+        if (styleOf(carter) == MantleWagon.STYLE) {
+            return colonyColour(carter);
+        }
+        return post >= 5 ? RED : -1;
+    }
+
+    /** The colony's team colour as RGB (its {@code ChatFormatting} colour), white when it has none. */
+    public static int colonyColour(final AbstractEntityCitizen carter) {
+        final net.minecraft.ChatFormatting colour = carter == null || carter.getCitizenData() == null ? null
+                : carter.getCitizenData().getColony().getTeamColonyColor();
+        final Integer rgb = colour == null ? null : colour.getColor();
+        return rgb == null ? PLAIN : rgb & 0xFFFFFF;
+    }
+
     private static Animal make(final ServerLevel level, final Caravans.Trip trip, final Team team, final int post, final Variant coat,
-                               final int index) {
+                               final int index, final int armour) {
         switch (team) {
             case LLAMA -> {
                 final Llama llama = EntityType.LLAMA.create(level);
@@ -238,10 +260,10 @@ public final class CaravanBeast {
                     return null;
                 }
                 horse.setVariant(coat);
-                if (post >= 5) {
-                    final ItemStack armour = new ItemStack(Items.LEATHER_HORSE_ARMOR);
-                    armour.set(DataComponents.DYED_COLOR, new DyedItemColor(RED, false));
-                    horse.setBodyArmorItem(armour);
+                if (armour >= 0) {
+                    final ItemStack leather = new ItemStack(Items.LEATHER_HORSE_ARMOR);
+                    leather.set(DataComponents.DYED_COLOR, new DyedItemColor(armour, false));
+                    horse.setBodyArmorItem(leather);
                     horse.setDropChance(EquipmentSlot.BODY, 0f);
                 }
                 horse.setCustomName(Component.literal(HORSE_NAMES.get((int) Math.floorMod(trip.id + index * 3L, HORSE_NAMES.size()))));
