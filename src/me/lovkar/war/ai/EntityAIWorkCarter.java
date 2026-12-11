@@ -356,7 +356,7 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
 
     /**
      * A point {@code caravanWalkOut} blocks from the road towards the destination, drawn back eight
-     * blocks at a time until it stands in loaded ground; null when the road itself is as far as it goes.
+     * blocks at a time until it stands in ground where entities tick; null when the road itself is as far as it goes.
      */
     private BlockPos walkOutFrom(final BlockPos road, final BlockPos dest) {
         final int far = WarConfig.caravanWalkOut();
@@ -370,7 +370,9 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
             final int x = road.getX() + (int) Math.round(dx / len * d);
             final int z = road.getZ() + (int) Math.round(dz / len * d);
             final BlockPos probe = new BlockPos(x, road.getY(), z);
-            if (WorldUtil.isBlockLoaded(world, probe)) {
+            // ticking ground, not only loaded: past the edge of the ticking chunks he can never arrive, and his path, looked
+            // for again after half a minute, could lead him back toward the colony (W8)
+            if (WorldUtil.isEntityBlockLoaded(world, probe)) {
                 return new BlockPos(x, world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
             }
         }

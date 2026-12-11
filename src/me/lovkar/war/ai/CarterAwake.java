@@ -23,7 +23,7 @@ import java.util.WeakHashMap;
  * it lets him idle, a hungry man goes to eat: each of those stopped the walk-out where it stood, and the clock sent the caravan on
  * paper. From the order to send until the caravan is on the road, a blocking event on his citizen AI turns any of those back to
  * work (waking him first if he lay down), so the walk-out happens at any hour and night falling halfway never turns the
- * procession round toward his bed. Fleeing from a monster is left alone. Once the trip is no longer leaving (and he is not away
+ * procession round toward his bed. Fleeing from a monster is left alone (a raid that sends citizens home is not: he walks on). Once the trip is no longer leaving (and he is not away
  * on it), he is let go once, to {@code IDLE}, and MineColonies decides again: at night that is his bed. A carter who comes home
  * comes back as a new entity whose citizen AI never had the hold.</p>
  */
@@ -60,10 +60,17 @@ public final class CarterAwake {
         return carter instanceof EntityCitizen citizen ? citizen.getCitizenAI() : null;
     }
 
-    /** Whether the citizen AI state keeps a carter from his work: bed, idling, eating, sickness or mourning. */
+    /**
+     * Whether the citizen AI state keeps a carter from his work: anything but work itself, fleeing from a monster, or inactive.
+     * The minimal AIs run their own states on the same machine (going home to bed, looking for food, a wander), so this asks
+     * what he is not doing rather than listing what he is.
+     */
     public static boolean keepsFromWork(final IState state) {
-        return state == CitizenAIState.SLEEP || state == CitizenAIState.IDLE || state == CitizenAIState.EATING
-                || state == CitizenAIState.SICK || state == CitizenAIState.MOURN;
+        if (state == null || state == CitizenAIState.WORK || state == CitizenAIState.WORKING || state == CitizenAIState.FLEE
+                || state == CitizenAIState.INACTIVE) {
+            return false;
+        }
+        return !(state instanceof Enum<?> e && "FleeStates".equals(e.getDeclaringClass().getSimpleName()));
     }
 
     /** His caravan is still leaving: the walk-out is not over. */
