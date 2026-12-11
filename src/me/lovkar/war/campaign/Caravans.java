@@ -1078,7 +1078,9 @@ public final class Caravans extends SavedData {
     private static boolean carterComing(final MinecraftServer server, final Trip t) {
         final ServerLevel level = levelOf(server, t.dim);
         final IColony mine = colony(level, t.from);
-        return mine != null && mine.getCitizenManager().getCivilian(t.carter) != null;
+        // in ground that is not loaded the caravan goes on paper at once, as it always did: nobody can see it
+        return mine != null && mine.getCitizenManager().getCivilian(t.carter) != null
+                && WorldUtil.isBlockLoaded(level, BlockPos.of(t.post));
     }
 
     /** Whether the trip's carter is standing in loaded ground to walk it out himself. */
