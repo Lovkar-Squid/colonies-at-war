@@ -185,8 +185,10 @@ public final class Terms {
         Standing.offer(mine, theirs, Standing.Offer.ALLIANCE, "", 0);
         Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " offered " + them.getName() + " an alliance");
         final int hours = WarConfig.allyOfferHours();
-        notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.offered", MessageUtils.MessagePriority.IMPORTANT,
-                mine.getName(), hours, mine.getID());
+        // the chat message stays important (an answer is wanted); the letter is kept in the normal ink, not the red of a warning
+        Letters.write(level, theirs, mine.getID(), "com.colonies_at_war.ally.letter.offered", false, mine.getName(), hours, mine.getID());
+        tell(them, Component.translatable("com.colonies_at_war.ally.letter.offered", mine.getName(), hours, mine.getID()),
+                MessageUtils.MessagePriority.IMPORTANT);
         Letters.write(level, mine.getID(), theirs, "com.colonies_at_war.ally.letter.offer_sent", false, them.getName(), hours);
         Campaigns.touch(mine);
         Campaigns.touch(them);
@@ -392,10 +394,10 @@ public final class Terms {
         }
         if (names.isEmpty()) {
             notify(level, betrayer, betrayer.getID(), victim, "com.colonies_at_war.betrayal.letter.betrayer_unseen",
-                    MessageUtils.MessagePriority.IMPORTANT, them, reason);
+                    MessageUtils.MessagePriority.IMPORTANT, them, betrayalWhySelf(why));
         } else {
             notify(level, betrayer, betrayer.getID(), victim, "com.colonies_at_war.betrayal.letter.betrayer",
-                    MessageUtils.MessagePriority.IMPORTANT, them, reason, String.join(", ", names));
+                    MessageUtils.MessagePriority.IMPORTANT, them, betrayalWhySelf(why), String.join(", ", names));
         }
         Campaigns.log(level).add(level, betrayer.getID(), victim, betrayer.getName() + " betrayed its ally " + them + " (" + betrayalWords(why) + ")"
                 + (names.isEmpty() ? " - nobody else saw it" : " - seen by " + String.join(", ", names)));
@@ -407,7 +409,8 @@ public final class Terms {
     private static String betrayalKind(final String why) {
         final String w = why == null ? "" : why.trim().toLowerCase(java.util.Locale.ROOT);
         return switch (w) {
-            case "convoy", "caravan", "pigeon", "eagle", "bird", "sacked" -> w;
+            case "convoy", "caravan", "pigeon", "eagle", "bird", "sacked",
+                 "convoy-caught", "caravan-caught", "pigeon-caught", "eagle-caught" -> w;
             case "war declared" -> "war";
             default -> "other";
         };
@@ -415,10 +418,17 @@ public final class Terms {
 
     /**
      * A betrayal's reason as a lang key for a letter: "robbed your caravan" to the victim (<code>victim</code>), "robbed
-     * their caravan" to everybody else. An unknown reason gets a general line, never the raw word.
+     * their caravan" to everybody else. An unknown reason gets a general line, never the raw word. A thief who was
+     * caught and took nothing ("caravan-caught" and its kin) reads "was caught trying to rob your caravan".
      */
     static String betrayalWhy(final String why, final boolean victim) {
         return reason(KEY + "betrayal.why." + (victim ? "victim." : "other.") + betrayalKind(why));
+    }
+
+    /** The same for the betrayer's own letter, which says "you ...": "were caught trying to rob their caravan". */
+    static String betrayalWhySelf(final String why) {
+        final String kind = betrayalKind(why);
+        return reason(KEY + "betrayal.why." + (kind.endsWith("-caught") ? "self." + kind : "other." + kind));
     }
 
     /** The same in English, for the war log. */
@@ -429,6 +439,10 @@ public final class Terms {
             case "pigeon" -> "a pigeon was taken";
             case "eagle" -> "an eagle was taken";
             case "bird" -> "a bird was taken";
+            case "convoy-caught" -> "a thief was caught trying to rob a convoy";
+            case "caravan-caught" -> "a thief was caught trying to rob a caravan";
+            case "pigeon-caught" -> "a thief was caught trying to take a pigeon";
+            case "eagle-caught" -> "a thief was caught trying to take an eagle";
             case "sacked" -> "the colony was sacked";
             case "war" -> "war was declared";
             default -> "faith was broken";

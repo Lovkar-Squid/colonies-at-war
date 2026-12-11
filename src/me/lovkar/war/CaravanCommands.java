@@ -543,7 +543,7 @@ public final class CaravanCommands {
             final int to = e.getKey();
             final String why = Caravans.cannotReach(level, mine, to);
             final Component line = Component.translatable("com.colonies_at_war.caravan.post.dest", name(level, to), to,
-                    bay.loadedStacks(to), Count.of(Count.Noun.STACK, e.getValue()), Math.max(1, Math.round(tripTicksTo(post, level, to) / 1200f)));
+                    bay.loadedItems(to), Count.of(Count.Noun.ITEM, bay.wantedItems(to)), Math.max(1, Math.round(tripTicksTo(post, level, to) / 1200f)));
             src.sendSuccess(() -> why == null ? line : line.copy().append(" - ").append(Terms.text(why)), false);
         }
         final int porch = Plunder.count(Caravans.porch(level, mine.getID()));
@@ -571,9 +571,11 @@ public final class CaravanCommands {
         final ServerLevel level = (ServerLevel) mine.getWorld();
         final long now = src.getServer().overworld().getGameTime();
         final List<Caravans.Trip> trips = Caravans.involving(level, mine.getID());
-        src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.trips.head", mine.getName(), trips.size()), false);
+        // one line when there is nothing: the count and "none" would say the same twice
         if (trips.isEmpty()) {
-            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.trips.none"), false);
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.trips.none", mine.getName()), false);
+        } else {
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.caravan.trips.head", mine.getName(), trips.size()), false);
         }
         for (final Caravans.Trip t : trips) {
             final boolean mineOut = t.from == mine.getID();

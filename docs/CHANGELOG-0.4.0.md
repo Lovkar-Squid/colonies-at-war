@@ -64,10 +64,21 @@
 - **Short caravan and bird numbers.** `/caravan trips` and `/caravan loft` show a caravan or bird as `c10`, not a 13-digit number; War Room convoys keep their plain number. Anything that takes one accepts `c10`, `C10`, `#c10` and the old long number.
 - **Betrayal letters say what happened.** "robbed your caravan", "took your pigeon", "declared war on you", and a plain "broke faith" for a reason nobody told us.
 - **The Caravan Post's windows start clear of the tab strip.** The headers ("Carters", "Caravans", "You give") no longer lose their first letter; every pane of the building windows begins at x 14.
-- **The Load tab says "nothing loaded" once**, in one calm line, with the capacity under it.
+- **The Load tab says "nothing loaded" once**, in one calm line; what a caravan carries is said once, on the level line above.
 - **One confirmation.** The player who ran an alliance or caravan command, or pressed the button, sees the answer once; other managers of the colony still get the letter in chat.
 - **A caravan waits for its carter.** When the post has a carter whose entity is not in the world at that moment (just hired, just home), the caravan waits up to 30 seconds so you see him walk it out; with no carter hired it leaves at once, as before.
 - **The ally letter is true and calm.** It names what an alliance opens in 0.4.0 (caravans, trades and help; convoys still carry three times the goods) and is no longer red.
 - **One distance.** The Load and Allies tabs show the same number of blocks: the one the caravan's travel time is based on.
 - **Builder requests from other mods show their icon** in Market, Builders.
 - **`/caravan send <colony>` without a guards number** sends as many fit guards as the post allows and says "with 4 guards", not "4 of the 6 guards asked for".
+
+## Second in-game test
+
+- **The war log reads plain.** `/war log` says "reached Millbrook with 64 Bread and 32 Iron Ingot", never a raw lang key; the server log too.
+- **A caught thief is not a robber.** When Colonist Thieves reports a thief who was caught and took nothing from an ally's caravan, convoy, pigeon or eagle, the letters say "was caught trying to rob your caravan" (and "you were caught trying to rob their caravan" to the thief's own colony) instead of "robbed". The reason words `caravan-caught`, `convoy-caught`, `pigeon-caught` and `eagle-caught` are understood; `caravan`, `convoy`, `pigeon` and `eagle` read as before; any other word stays a general line.
+- **The Load page agrees with itself.** It counts what is here in items ("32 of 64 items here for Millbrook"), says "Ready" only when the whole manifest is here, and otherwise "Send takes 32 of 64 items; the rest stays on the manifest". After a trip left with only part of a line, `Send` (and `/caravan send`) says what is still on the manifest, and `/caravan load` says the total when the kind was already there ("1 Bread added to the manifest for Millbrook: 8 Bread in all"). The same reason is shown once, not under both Send and By bird.
+- **Guards: "Guards: 4 - only 2 fit, 2 go" or "none fit, it goes alone"**: the number you chose stays, the line says how many can really go.
+- **The post asks the couriers one stack at a time**, as MineColonies wants, so the log stays clean. The War Room's convoy does the same.
+- **Statistics for the Caravan Post.** Its Stats tab now lists caravans sent, birds sent, items delivered and caravans and birds robbed.
+- **Windows.** Market, Deals shows the whole title with its "#number" (rows are a little taller); the Loft's eagle no longer touches its label; the War Table's Recall and Ransom buttons have room; the Walls tab says "Wall score 13/100 - no wall built yet" in grey when there is no wall; the alliance offer letter is in normal ink, not red.
+- **Small texts.** `/caravan trips` says "Millbrook has no caravans on the road." once; "an eagle" in the server log.

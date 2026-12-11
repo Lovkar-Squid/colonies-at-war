@@ -204,6 +204,28 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         return stacks;
     }
 
+    /** The gift lines for {@code to}, in items: how much of the load asked for is in the post. */
+    public int loadedItems(final int to) {
+        int items = 0;
+        for (final Line line : linesFor(to)) {
+            if (line.gift()) {
+                items += Math.min(line.loaded(), line.count());
+            }
+        }
+        return items;
+    }
+
+    /** The gift lines for {@code to}, in items: the load the manifest asks for. */
+    public int wantedItems(final int to) {
+        int items = 0;
+        for (final Line line : linesFor(to)) {
+            if (line.gift()) {
+                items += line.count();
+            }
+        }
+        return items;
+    }
+
     public List<Carter> carters() {
         return carters;
     }

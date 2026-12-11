@@ -293,19 +293,28 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text loadInfo = findPaneOfTypeByID("loadinfo", Text.class);
         if (loadInfo != null) {
             if (place == null || moduleView.linesFor(selected).isEmpty()) {
-                loadInfo.setText(Component.translatable("com.colonies_at_war.gui.caravan.capacity",
-                        Count.of(Count.Noun.STACK, moduleView.cap())).withStyle(ChatFormatting.DARK_GRAY));
+                // what a caravan carries is on the level line above, and the list below says it is empty: each said once
+                loadInfo.setText(Component.empty());
             } else {
-                final int loaded = moduleView.loadedStacks(selected);
-                final int wanted = moduleView.wantedStacks(selected);
-                loadInfo.setText(Component.translatable("com.colonies_at_war.gui.caravan.loaded", loaded, Count.of(Count.Noun.STACK, wanted), place.name())
-                        .withStyle(loaded >= wanted ? ChatFormatting.DARK_GREEN : ChatFormatting.BLACK));
+                // counted in items, so "32 of 64" never reads as a whole stack: a half-loaded stack is not "1 of 1"
+                final int loaded = moduleView.loadedItems(selected);
+                final int wanted = moduleView.wantedItems(selected);
+                loadInfo.setText(loaded >= wanted
+                        ? Component.translatable("com.colonies_at_war.gui.caravan.loaded_all",
+                                Count.of(Count.Noun.STACK, moduleView.wantedStacks(selected)), place.name()).withStyle(ChatFormatting.DARK_GREEN)
+                        : Component.translatable("com.colonies_at_war.gui.caravan.loaded", loaded, Count.of(Count.Noun.ITEM, wanted), place.name())
+                                .withStyle(ChatFormatting.BLACK));
             }
         }
         final Text guards = findPaneOfTypeByID("escort", Text.class);
         if (guards != null) {
-            guards.setText(Component.translatable("com.colonies_at_war.gui.caravan.escort", escort, moduleView.escortMax(),
-                    moduleView.guardsFit()).withStyle(ChatFormatting.BLACK));
+            // the number the player chose stays; the line says how many of them the War Room can really spare
+            final int fit = moduleView.guardsFit();
+            guards.setText((escort <= fit
+                    ? Component.translatable("com.colonies_at_war.gui.caravan.escort", escort, moduleView.escortMax(), fit)
+                    : fit <= 0 ? Component.translatable("com.colonies_at_war.gui.caravan.escort_none", escort)
+                    : Component.translatable("com.colonies_at_war.gui.caravan.escort_short", escort, fit))
+                    .withStyle(ChatFormatting.BLACK));
         }
         final ButtonImage fewer = findPaneOfTypeByID("fewerguards", ButtonImage.class);
         if (fewer != null) {
@@ -327,9 +336,15 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text why = findPaneOfTypeByID("why", Text.class);
         if (why != null) {
             why.setTextWrap(true);
+            // "Ready" only when the whole manifest is here: with part of it here, Send takes that part and the rest stays
             why.setText(no == null
-                    ? Component.translatable("com.colonies_at_war.gui.caravan.ready", Count.of(Count.Noun.STACK, moduleView.loadedStacks(selected)),
-                            place == null ? "" : place.name()).withStyle(ChatFormatting.DARK_GREEN)
+                    ? (moduleView.loadedItems(selected) >= moduleView.wantedItems(selected)
+                            ? Component.translatable("com.colonies_at_war.gui.caravan.ready",
+                                    Count.of(Count.Noun.STACK, moduleView.loadedStacks(selected)), place == null ? "" : place.name())
+                                    .withStyle(ChatFormatting.DARK_GREEN)
+                            : Component.translatable("com.colonies_at_war.gui.caravan.part",
+                                    moduleView.loadedItems(selected), Count.of(Count.Noun.ITEM, moduleView.wantedItems(selected)))
+                                    .withStyle(ChatFormatting.BLACK))
                     : no.copy().withStyle(ChatFormatting.DARK_GRAY));
         }
         final ButtonImage go = findPaneOfTypeByID("send", ButtonImage.class);
@@ -344,7 +359,9 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text birdInfo = findPaneOfTypeByID("birdinfo", Text.class);
         if (birdInfo != null) {
             final Component why2 = birdWhyNot(place);
-            birdInfo.setText(why2 != null && moduleView.wantedStacks(selected) <= 0 ? Component.empty() : why2 == null
+            // the same reason as the Send line gives (nothing here yet, say) is said once, there
+            final boolean twice = why2 != null && no != null && why2.getString().equals(no.getString());
+            birdInfo.setText(twice || why2 != null && moduleView.wantedStacks(selected) <= 0 ? Component.empty() : why2 == null
                     ? Component.translatable("com.colonies_at_war.gui.caravan.bird_ready",
                             Component.translatable(Caravans.kindKey(place.bird())), minutes(place.birdTicks()),
                             moduleView.pigeonsHome(), moduleView.eaglesHome()).withStyle(ChatFormatting.DARK_GREEN)

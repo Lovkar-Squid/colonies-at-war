@@ -11,6 +11,7 @@ import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.util.EntityUtils;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.StatsUtil;
 import com.minecolonies.api.util.WorldUtil;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
@@ -451,6 +452,7 @@ public final class Caravans extends SavedData {
             t.toName = them.getName();
             t.phase = LEAVING;
             data.trips.add(t);
+            stat(post, STAT_CARAVANS, 1);
             data.setDirty();
             post.markDirty();
             Warfare.LOGGER.info("[caravan] {} ordered a caravan to {}: {}, carter {}, {} guard(s) of {} asked, {} ticks each way",
@@ -465,6 +467,29 @@ public final class Caravans extends SavedData {
             Warfare.LOGGER.warn("[caravan] {} could not send a caravan to {}: {}", mine.getName(), to, t.toString());
             return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.failed"));
         }
+    }
+
+    /** The post's statistics, as MineColonies' Stats tab lists them: the id is the end of a lang key (see en_us.json). */
+    static final String STAT_CARAVANS = "caw_caravans_sent";
+    static final String STAT_BIRDS = "caw_birds_sent";
+    static final String STAT_DELIVERED = "caw_items_delivered";
+    static final String STAT_ROBBED = "caw_caravans_robbed";
+
+    /** One more on a statistic of the post, for the Stats tab; never lets a bookkeeping slip stop a trip. */
+    private static void stat(final IBuilding post, final String id, final int by) {
+        if (post == null || by <= 0) {
+            return;
+        }
+        try {
+            StatsUtil.trackStat(post, id, by);
+        } catch (final Throwable e) {
+            Warfare.LOGGER.debug("[caravan] could not record {} at the post: {}", id, e.toString());
+        }
+    }
+
+    /** "an eagle", "a pigeon": a bird with its article, for the server log. */
+    private static String anyBird(final String kind) {
+        return (kind != null && !kind.isEmpty() && "aeiou".indexOf(Character.toLowerCase(kind.charAt(0))) >= 0 ? "an " : "a ") + kind;
     }
 
     private static void putBack(final ServerLevel level, final IColony mine, final IBuilding post, final List<ItemStack> goods) {
@@ -566,6 +591,7 @@ public final class Caravans extends SavedData {
         t.toName = them.getName();
         t.phase = LEAVING;
         data.trips.add(t);
+        stat(post, STAT_CARAVANS, 1);
         data.setDirty();
         post.markDirty();
         Warfare.LOGGER.info("[caravan] {} sends a caravan to {} by itself ({} #{}): {}, carter {}, {} ticks each way",
@@ -896,7 +922,7 @@ public final class Caravans extends SavedData {
                 return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.loaded", them.getName()));
             }
             final Trip t = newBird(level, mine, post, them, plan.kind(), goods, SEND, 0L);
-            Warfare.LOGGER.info("[bird] {} sends a {} to {}: {}, {} ticks each way", t.fromName, t.kind, t.toName,
+            Warfare.LOGGER.info("[bird] {} sends {} to {}: {}, {} ticks each way", t.fromName, anyBird(t.kind), t.toName,
                     Plunder.describe(goods), t.travel);
             return new Sent(t, null);
         } catch (final Throwable t) {
@@ -943,7 +969,7 @@ public final class Caravans extends SavedData {
             return new Sent(null, plan.reason());
         }
         final Trip t = newBird(level, mine, post, them, plan.kind(), load, purpose == null ? SEND : purpose, ref);
-        Warfare.LOGGER.info("[bird] {} sends a {} to {} by itself ({} #{}): {}, {} ticks each way", t.fromName, t.kind, t.toName,
+        Warfare.LOGGER.info("[bird] {} sends {} to {} by itself ({} #{}): {}, {} ticks each way", t.fromName, anyBird(t.kind), t.toName,
                 t.purpose, ref, Plunder.describe(load), t.travel);
         return new Sent(t, null);
     }
@@ -974,6 +1000,7 @@ public final class Caravans extends SavedData {
         t.toName = them.getName();
         t.phase = LEAVING;
         data.trips.add(t);
+        stat(post, STAT_BIRDS, 1);
         data.setDirty();
         post.markDirty();
         launchBird(level.getServer(), t, t.sent);
@@ -1125,11 +1152,19 @@ public final class Caravans extends SavedData {
         }
         final List<ItemStack> goods = t.goods;
         final String what = Plunder.inWords(goods);
+        // the war log and the server log are plain text: "64 Bread and 32 Iron Ingot", never a lang key
+        final String plainWhat = Plunder.describe(goods);
         // a gift goes to the stores; a trade half, an ask or a builder's help is the Market's to place and to write about
         final boolean gift = SEND.equals(t.purpose);
         final int where = gift ? deliver(level, them, t.to, goods) : Market.deliver(level, them, t, goods);
         t.goods = new ArrayList<>();
         final boolean arrived = !goods.isEmpty();
+        if (arrived) {
+            stat(BuildingCaravanPost.of(mine), STAT_DELIVERED, Plunder.count(goods));
+        }
+        if (t.robbed > 0) {
+            stat(BuildingCaravanPost.of(mine), STAT_ROBBED, 1);
+        }
         if (arrived) {
             final String pair = t.from + "->" + t.to;
             final Long last = standingAt.get(pair);
@@ -1163,7 +1198,7 @@ public final class Caravans extends SavedData {
                 notify(level, mine, t.from, t.to, "com.colonies_at_war.caravan.letter.robbed_out", true, t.toName, t.robbed, Count.arg(Count.Noun.ITEM, t.setOutWith));
             }
         }
-        Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + (bird ? t.kind : "caravan") + " reached " + t.toName + " with " + what
+        Campaigns.log(level).add(level, t.from, t.to, t.fromName + "'s " + (bird ? t.kind : "caravan") + " reached " + t.toName + " with " + plainWhat
                 + (t.robbed > 0 ? " - robbed on the road of " + t.robbed + " of " + t.setOutWith + " items" : ""));
         touch(them);
         if (bird && now - t.arrive < LANDING_WINDOW) {
@@ -1173,7 +1208,7 @@ public final class Caravans extends SavedData {
                 Warfare.LOGGER.warn("[bird] the {} could not be shown landing at {}: {}", t.kind, t.toName, e.toString());
             }
         }
-        Warfare.LOGGER.info("[caravan] {}'s {} reached {} with {} ({})", t.fromName, bird ? t.kind : "caravan", t.toName, what,
+        Warfare.LOGGER.info("[caravan] {}'s {} reached {} with {} ({})", t.fromName, bird ? t.kind : "caravan", t.toName, plainWhat,
                 where == 3 ? "to the builder" : where == 2 ? "on the porch" : where == 1 ? "into the post" : "into the warehouse");
     }
 

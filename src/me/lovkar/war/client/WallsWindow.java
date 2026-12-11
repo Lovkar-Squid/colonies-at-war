@@ -90,6 +90,12 @@ public class WallsWindow extends AbstractModuleWindow<WallsModuleView> {
         // a colony can have a score with no pieces of ours at all - all of its wall borrowed from
         // a style pack - so the borrowed count gets its own line rather than a fourth argument
         // squeezed into a sentence that reads oddly when it is zero
+        if (moduleView.pieces().isEmpty() && moduleView.borrowed() <= 0) {
+            // no wall at all: a calm note, not a red "13/100 - 0 of 0 up"; the empty list below says how to begin
+            score.setText(Component.translatable("com.colonies_at_war.gui.walls.score_none", Math.max(0, moduleView.score()))
+                    .withStyle(ChatFormatting.DARK_GRAY));
+            return;
+        }
         final MutableComponent line = moduleView.borrowed() > 0
                 ? Component.translatable("com.colonies_at_war.gui.walls.score_borrowed",
                         Math.max(0, moduleView.score()), up, moduleView.pieces().size(),

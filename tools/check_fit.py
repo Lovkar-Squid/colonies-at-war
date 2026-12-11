@@ -271,7 +271,7 @@ WINDOWS = [
         "status": [("gui.caravan.status", 5, stacks(20), guards(10)), ("gui.caravan.unbuilt",)],
         "dest": [("gui.caravan.dest_ally", PLACE), ("gui.caravan.no_places",)],
         "destinfo": [("gui.caravan.dest_info", 3000, 15), ("gui.caravan.dest_closed",)],
-        "loadinfo": [("gui.caravan.capacity", stacks(20)), ("gui.caravan.loaded", 20, stacks(20), PLACE)],
+        "loadinfo": [("gui.caravan.loaded", 120, items(128), PLACE), ("gui.caravan.loaded_all", stacks(16), PLACE)],
         "have": [("gui.caravan.here",), ("gui.caravan.coming", 128, 128)] + [
             (k, 99, 128, 128) for k in ("gui.caravan.line_trade", "gui.caravan.line_help", "gui.caravan.line_ask")],
         "porch": [("gui.caravan.porch", items(128))],
@@ -280,14 +280,14 @@ WINDOWS = [
         "who": [(CARTER,)],
         "doing": [("caravan.status." + k, PLACE) for k in ("waiting", "loading", "walking", "escort", "road", "home")]
                  + [("caravan.status." + k,) for k in ("axles", "harness", "pins")],
-        "escort": [("gui.caravan.escort", 10, 10, 12)],
+        "escort": [("gui.caravan.escort", 10, 10, 12), ("gui.caravan.escort_short", 10, 12), ("gui.caravan.escort_none", 10)],
         "birdinfo": [("gui.caravan.bird_ready", b, 12, 3, 2) for b in BIRDS] + [
             ("bird.no.too_much", items(128), stacks(3), items(16), stacks(2)), ("bird.no.too_much", items(1024), stacks(16), items(16), stacks(2)),
             ("bird.no.birds",), ("bird.no.off",), ("bird.no.away", SPAN),
             ("caravan.no.off",), ("caravan.no.post",), ("caravan.no.manifest", PLACE), ("caravan.no.loaded", PLACE),
             ("caravan.no.war", PLACE), ("caravan.no.notice", PLACE), ("caravan.no.not_ally", PLACE),
             ("caravan.no.dimension", PLACE), ("gui.caravan.no_places",)],
-        "why": [("gui.caravan.ready", stacks(16), PLACE), ("gui.caravan.load_first",), ("caravan.no.off",), ("caravan.no.post",), ("caravan.no.carter",),
+        "why": [("gui.caravan.ready", stacks(16), PLACE), ("gui.caravan.part", 128, items(128)), ("gui.caravan.load_first",), ("caravan.no.off",), ("caravan.no.post",), ("caravan.no.carter",),
                 ("caravan.no.carter_busy",), ("caravan.no.manifest", PLACE), ("caravan.no.loaded", PLACE),
                 ("caravan.no.war", PLACE), ("caravan.no.notice", PLACE), ("caravan.no.not_ally", PLACE),
                 ("caravan.no.dimension", PLACE), ("gui.caravan.no_places",)],
@@ -323,6 +323,8 @@ WINDOWS = [
                 + [("bird.letter.delivered", PLACE, GOODS, b) for b in BIRDS],
     }),
     ("market.xml", "MarketWindow.java", {
+        "title": [(k, 99, "Oakford-on-the-Marsh") for k in ("gui.market.trade_title", "gui.market.help_title_out", "gui.market.help_title_in",
+                                           "gui.market.ask_title_out", "gui.market.ask_title_in")],
         "status": [("gui.market.no_allies",), ("gui.market.status", 9, 9), ("gui.market.status_waiting", 9, 9, 9)],
         "buildershint": [("gui.market.builders_hint",)],
         "givelabel": [("gui.market.you_give",)],

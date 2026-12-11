@@ -34,6 +34,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -304,8 +305,11 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 if (no != null) {
                     return no(no);
                 }
-                return yes(Component.translatable("com.colonies_at_war.caravan.done.load", count, kind.getHoverName().getString(),
-                        theirName, bay.wantedStacks(colony), Count.of(Count.Noun.STACK, BuildingCaravanPost.stacks(postBuilding))));
+                // a kind already on the manifest (left from a trip that took only part of it) adds up: say the total
+                final int inAll = bay.countFor(colony, kind);
+                return yes(Component.translatable(inAll > count ? "com.colonies_at_war.caravan.done.load_total" : "com.colonies_at_war.caravan.done.load",
+                        count, kind.getHoverName().getString(), theirName, bay.wantedStacks(colony),
+                        Count.of(Count.Noun.STACK, BuildingCaravanPost.stacks(postBuilding)), inAll));
             }
             case UNLOAD -> {
                 final Item item = item(what);
@@ -334,18 +338,31 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 final Caravans.Trip t = sent.trip();
                 if (t.isBird()) {
                     return yes(Component.translatable("com.colonies_at_war.bird.done.send", Component.translatable(Caravans.kindKey(t.kind)),
-                            t.toName, Letters.word(Plunder.inWords(t.goods)), Caravans.span(t.travel)));
+                            t.toName, Letters.word(Plunder.inWords(t.goods)), Caravans.span(t.travel)).append(left(bay, colony, theirName)));
                 }
                 final Component carter = mine.getCitizenManager().getCivilian(t.carter) == null
                         ? Component.translatable("com.colonies_at_war.caravan.the_carter")
                         : Component.literal(mine.getCitizenManager().getCivilian(t.carter).getName());
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.send", carter, t.toName,
-                        Letters.word(Plunder.inWords(t.goods)), CaravanBayModule.escortWords(t.guards.length), Math.max(1, Math.round(t.travel / 1200f))));
+                        Letters.word(Plunder.inWords(t.goods)), CaravanBayModule.escortWords(t.guards.length), Math.max(1, Math.round(t.travel / 1200f)))
+                        .append(left(bay, colony, theirName)));
             }
             default -> {
                 return no(Terms.reason("com.colonies_at_war.caravan.no.verb"));
             }
         }
+    }
+
+    /** What stays on the manifest for a colony after a trip left, as a sentence to add; nothing when it was all taken. */
+    private static Component left(final CaravanBayModule bay, final int colony, final Component theirName) {
+        final List<String> rest = new ArrayList<>();
+        for (final CaravanBayModule.Line line : bay.linesFor(colony)) {
+            if (CaravanBayModule.gift(line)) {
+                rest.add(line.count + " " + line.kind.getHoverName().getString());
+            }
+        }
+        return rest.isEmpty() ? Component.empty()
+                : Component.literal(" ").append(Component.translatable("com.colonies_at_war.caravan.done.left", theirName, String.join(", ", rest)));
     }
 
     /**

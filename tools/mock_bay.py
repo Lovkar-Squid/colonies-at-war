@@ -18,13 +18,14 @@ def load_page(empty=False):
         "status": (fill("gui.caravan.status", 3, cf.stacks(9), cf.guards(6)), "black"),
         "dest": (fill("gui.caravan.dest_ally", "Millbrook"), "black"),
         "destinfo": (fill("gui.caravan.dest_info", 400, 3), "dark_gray"),
-        "loadinfo": (fill("gui.caravan.loaded", 2, cf.stacks(3), "Millbrook"), "black"),
+        "loadinfo": (fill("gui.caravan.loaded", 44, cf.items(96), "Millbrook"), "black"),
         "birdinfo": (fill("bird.no.too_much", cf.items(160), cf.stacks(3), cf.items(16), cf.stacks(2)), "dark_gray"),
-        "escort": (fill("gui.caravan.escort", 2, 6, 4), "black"),
-        "why": (fill("caravan.no.loaded", "Millbrook"), "dark_gray"),
+        "escort": (fill("gui.caravan.escort_short", 6, 4), "black"),
+        "why": (fill("gui.caravan.part", 44, cf.items(96)), "black"),
     }
     if empty:
-        texts["loadinfo"] = (fill("gui.caravan.capacity", cf.stacks(6)), "dark_gray")
+        texts["loadinfo"] = ("", "dark_gray")
+        texts["escort"] = (fill("gui.caravan.escort_none", 4), "black")
         texts["birdinfo"] = ("", "dark_gray")
         texts["why"] = (fill("gui.caravan.load_first"), "dark_gray")
     lists = {
