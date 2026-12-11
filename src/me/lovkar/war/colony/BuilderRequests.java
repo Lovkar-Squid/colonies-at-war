@@ -80,11 +80,12 @@ public final class BuilderRequests {
                 }
                 final String who = who(building);
                 for (final IRequest<? extends Stack> request : stackRequests(colony, building)) {
-                    final ItemStack item = request.getRequest().getStack();
+                    final ItemStack item = fullStack(request);
                     if (item == null || item.isEmpty()) {
                         continue;
                     }
-                    out.add(new Open(building.getPosition(), who, item.copyWithCount(1),
+                    // the whole stack, components and all (a Domum Ornamentum panel is drawn from its components)
+                    out.add(new Open(building.getPosition(), who, item.copy(),
                             Math.max(1, request.getRequest().getCount()), request.getId().getIdentifier().toString()));
                 }
             }
@@ -95,6 +96,28 @@ public final class BuilderRequests {
                 .thenComparing(o -> o.item().getHoverName().getString())
                 .thenComparing(Open::token));
         return out;
+    }
+
+    /**
+     * What a request asks for, with its data components: the request's own stack, or - when that one carries none and
+     * the request lists a stack of the same item that does - that one, so that an item drawn from its components
+     * (a panel of another mod) shows its icon.
+     */
+    private static ItemStack fullStack(final IRequest<? extends Stack> request) {
+        final ItemStack item = request.getRequest().getStack();
+        if (item == null || item.isEmpty() || !item.getComponentsPatch().isEmpty()) {
+            return item;
+        }
+        try {
+            for (final ItemStack shown : request.getDisplayStacks()) {
+                if (shown != null && !shown.isEmpty() && shown.is(item.getItem()) && !shown.getComponentsPatch().isEmpty()) {
+                    return shown;
+                }
+            }
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[market] could not read a request's display stacks: {}", t.toString());
+        }
+        return item;
     }
 
     /** The waiting request of this builder with this token, or null when it is not waiting any more. */

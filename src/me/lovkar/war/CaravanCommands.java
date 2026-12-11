@@ -9,6 +9,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import me.lovkar.war.campaign.Actor;
 import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
@@ -175,7 +176,7 @@ public final class CaravanCommands {
             return 0;
         }
         // the very code the post's Allies tab reaches
-        return answer(src, CaravanActionMessage.ally(mine, verb, theirs));
+        return answer(src, Actor.as(player.getUUID(), () -> CaravanActionMessage.ally(mine, verb, theirs)));
     }
 
     /** {@code /caravan ally list}: the colony's allies, the notices running, the offers on the table, the betrayals remembered. */

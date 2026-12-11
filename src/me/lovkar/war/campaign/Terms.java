@@ -214,8 +214,8 @@ public final class Terms {
                 return reason("com.colonies_at_war.ally.no.sworn", them.getName());
             }
             Campaigns.log(level).add(level, mine.getID(), theirs, mine.getName() + " and " + them.getName() + " are allied");
-            notify(level, mine, mine.getID(), theirs, "com.colonies_at_war.ally.letter.allied", MessageUtils.MessagePriority.IMPORTANT, them.getName());
-            notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.allied", MessageUtils.MessagePriority.IMPORTANT, mine.getName());
+            notify(level, mine, mine.getID(), theirs, "com.colonies_at_war.ally.letter.allied", MessageUtils.MessagePriority.NORMAL, them.getName());
+            notify(level, them, theirs, mine.getID(), "com.colonies_at_war.ally.letter.allied", MessageUtils.MessagePriority.NORMAL, mine.getName());
             Warfare.LOGGER.info("[war] {} and {} are allied", mine.getName(), them.getName());
             Campaigns.touch(mine);
             Campaigns.touch(them);
@@ -483,7 +483,7 @@ public final class Terms {
             return;
         }
         try {
-            MessageUtils.format(text).withPriority(priority).sendTo(colony).forManagers();
+            Actor.toManagers(colony, text, priority);
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[war] could not message {}: {}", colony.getName(), t.toString());
         }
@@ -493,7 +493,11 @@ public final class Terms {
     private static void notify(final ServerLevel level, final IColony colony, final int id, final int from, final String key,
                                final MessageUtils.MessagePriority priority, final Object... args) {
         Letters.write(level, id, from, key, priority != MessageUtils.MessagePriority.NORMAL, args);
-        tell(colony, Component.translatable(key, args), priority);
+        final Object[] words = new Object[args.length];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = Letters.word(String.valueOf(args[i]));
+        }
+        tell(colony, Component.translatable(key, words), priority);
     }
 
     /** A letter whose words are 0.3.0's English message (a peace offer, an answer), kept as it was said. */

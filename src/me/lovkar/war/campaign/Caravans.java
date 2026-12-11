@@ -285,6 +285,16 @@ public final class Caravans extends SavedData {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
+    /**
+     * The distance a player is shown between two colonies, in blocks: the one a caravan's travel time is based on
+     * (flat, from the sender's post - or its centre when it has none - to where a caravan to {@code them} goes).
+     */
+    public static int blocksBetween(final IColony mine, final IColony them) {
+        final BuildingCaravanPost post = BuildingCaravanPost.of(mine);
+        final BlockPos from = post != null && post.getBuildingLevel() > 0 ? post.getPosition() : mine.getCenter();
+        return (int) Math.round(flat(from, destinationOf(them)));
+    }
+
     /** Where a caravan to this colony goes: its post, or its centre if it has none. */
     public static BlockPos destinationOf(final IColony them) {
         final BuildingCaravanPost post = BuildingCaravanPost.of(them);
@@ -1569,7 +1579,7 @@ public final class Caravans extends SavedData {
             text[i] = Letters.word(String.valueOf(args[i]));
         }
         try {
-            MessageUtils.format(Component.translatable(key, text)).withPriority(priority).sendTo(colony).forManagers();
+            Actor.toManagers(colony, Component.translatable(key, text), priority);
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[caravan] could not message {}: {}", colony.getName(), t.toString());
         }

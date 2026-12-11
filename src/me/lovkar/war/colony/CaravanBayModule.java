@@ -635,9 +635,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             if (other.getID() == mine.getID()) {
                 continue;
             }
-            final BlockPos dest = Caravans.destinationOf(other);
-            final int blocks = (int) Math.round(Math.sqrt(Math.pow(dest.getX() - post.getPosition().getX(), 2)
-                    + Math.pow(dest.getZ() - post.getPosition().getZ(), 2)));
+            final int blocks = Caravans.blocksBetween(mine, other);
             final String no = Caravans.cannotReach(level, mine, other.getID());
             final Caravans.BirdPlan bird = Caravans.planBird(level, mine, post, other.getID(), Caravans.BY_BIRD);
             final int ticks = Caravans.tripTicks(post, other);

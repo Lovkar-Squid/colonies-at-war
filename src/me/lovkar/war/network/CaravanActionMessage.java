@@ -7,6 +7,7 @@ import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.util.MessageUtils;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
+import me.lovkar.war.campaign.Actor;
 import me.lovkar.war.campaign.Caravans;
 import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
@@ -254,6 +255,12 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
      */
     public static Answer actFor(final ServerPlayer player, final IColony mine, final BuildingCaravanPost postBuilding,
                                 final String verb, final int colony, final long ref, final String text, final int number) {
+        // the player has the answer on screen: the letters this raises go to the other managers' chat only
+        return Actor.as(player.getUUID(), () -> doFor(player, mine, postBuilding, verb, colony, ref, text, number));
+    }
+
+    private static Answer doFor(final ServerPlayer player, final IColony mine, final BuildingCaravanPost postBuilding,
+                                final String verb, final int colony, final long ref, final String text, final int number) {
         final ServerLevel level = player.serverLevel();
         if (mine == null) {
             return no(Terms.reason("com.colonies_at_war.caravan.stand_in_colony"));
@@ -327,13 +334,13 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 final Caravans.Trip t = sent.trip();
                 if (t.isBird()) {
                     return yes(Component.translatable("com.colonies_at_war.bird.done.send", Component.translatable(Caravans.kindKey(t.kind)),
-                            t.toName, Plunder.describe(t.goods), Caravans.span(t.travel)));
+                            t.toName, Letters.word(Plunder.inWords(t.goods)), Caravans.span(t.travel)));
                 }
                 final Component carter = mine.getCitizenManager().getCivilian(t.carter) == null
                         ? Component.translatable("com.colonies_at_war.caravan.the_carter")
                         : Component.literal(mine.getCitizenManager().getCivilian(t.carter).getName());
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.send", carter, t.toName,
-                        Plunder.describe(t.goods), CaravanBayModule.escortWords(t.guards.length), Math.max(1, Math.round(t.travel / 1200f))));
+                        Letters.word(Plunder.inWords(t.goods)), CaravanBayModule.escortWords(t.guards.length), Math.max(1, Math.round(t.travel / 1200f))));
             }
             default -> {
                 return no(Terms.reason("com.colonies_at_war.caravan.no.verb"));
