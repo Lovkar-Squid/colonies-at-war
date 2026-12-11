@@ -627,6 +627,13 @@ public final class AmbushGate {
         check("3. the decision is saved with the trip, reads back, and a trip saved before 0.4.1 reads as no ambush",
                 saved && readBack && oldNone && Caravans.byId(level, t.id) == t, saved + " " + readBack + " " + oldNone);
 
+        // the clock a tick before the point on the road: nothing yet
+        final long due = t.ambushAt;
+        Caravans.of(server).tick(server, due - 1);
+        check("3. the clock a tick before the ambush's time plays nothing out yet",
+                t.ambushAt == due && t.ambush.isEmpty() && count(t.goods) == setOut && Caravans.OUT.equals(t.phase),
+                "ambushAt " + t.ambushAt + ", ambush '" + t.ambush + "', goods " + count(t.goods));
+
         final int row = convoyEscort(t);
         strike(t);
         check("3. a strong escort (worth " + String.format("%.1f", worth(escort)) + " against " + bandits + " bandits) drives them off: "
@@ -722,6 +729,20 @@ public final class AmbushGate {
                 t.ambush + ", lost " + lost + " of " + setOut + ", robbed " + t.robbed);
         check("4. every guard is marked wounded and nobody to die (caravanGuardsCanDie is off, whatever the roll)",
                 t.hurt.length == 2 && t.fallen.length == 0, "hurt " + t.hurt.length + ", fallen " + t.fallen.length);
+        // a server that stops between the ambush and the homecoming keeps the outcome and the wounds owed
+        final CompoundTag tag = Caravans.of(server).save(new CompoundTag(), server.registryAccess());
+        final Caravans kept = Caravans.of(server);
+        final Caravans.Trip back;
+        try {
+            server.overworld().getDataStorage().set(Caravans.NAME, Caravans.FACTORY.deserializer().apply(tag, server.registryAccess()));
+            back = Caravans.byId(level, t.id);
+        } finally {
+            server.overworld().getDataStorage().set(Caravans.NAME, kept);
+        }
+        check("4. the outcome and the wounded are saved with the trip and read back",
+                back != null && Ambush.LOST.equals(back.ambush) && back.ambushAt == 0L
+                        && java.util.Arrays.equals(back.hurt, t.hurt) && back.fallen.length == 0,
+                back == null ? "not read back" : back.ambush + ", hurt " + java.util.Arrays.toString(back.hurt));
         check("4. thieves find the rest guarded by the same half rule: nothing more can be robbed after the ambush took the half",
                 Caravans.rob(level, t.id, 10).isEmpty() == (setOut / 2 - t.robbed <= 0), "robbed " + t.robbed);
         home(t);
