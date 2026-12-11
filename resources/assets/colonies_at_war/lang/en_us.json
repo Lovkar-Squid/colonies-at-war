@@ -767,6 +767,7 @@
   "com.colonies_at_war.gui.allies.from": "%1$s, from %2$s",
   "item.colonies_at_war.pigeon": "Messenger Pigeon",
   "item.colonies_at_war.eagle": "Messenger Eagle",
+  "item.colonies_at_war.wagon": "Caravan Wagon",
   "com.colonies_at_war.bird.pigeon": "pigeon",
   "com.colonies_at_war.bird.eagle": "eagle",
   "com.colonies_at_war.bird.no.off": "Messenger birds are switched off on this server.",
