@@ -111,6 +111,31 @@ Done when: the build and `check-all.sh` are green; `gate.sh nightgate`, `wagonga
 `ambushgate` pass; `tgate.sh caravangate` passes. Out of scope: wagon models, new looks, docs beyond one CHANGELOG-0.4.1 line
 per fix.
 
+### W9 Messenger birds follow the caravan look (owner, 12 Dec 2026)
+
+The owner: "Kaj pa še kaki posebni skini za golobe in orle?", then "Vse zdaj ... In ja sledijo videzu vozu." The pigeon and the
+eagle a Caravan Post sends take that post's caravan look (merchant / country / painted / mantle). The designs are approved
+(12 Dec: golden eagle for country, Steller's sea eagle for painted, red ribbon): D:/Claude/caw-040/bird-design/ (sheet.png,
+NOTES.md, make_bird_looks.py, models/; alternatives in models/alt/ are NOT used).
+
+- Models: one generator in tools/ (make_birds.py extended with the looks of make_bird_looks.py) writes every bird model into
+  resources/assets/colonies_at_war/models/item/; the merchant pigeon/eagle files stay byte-identical to today's. No new items,
+  no new textures (vanilla block textures only), no client code.
+- Pose and look by custom model data on the existing pigeon/eagle items: merchant keeps 0 (wings up) and 1 (wings down), so a
+  bird saved in flight by 0.4.0 still shows; each look adds its own pair, the mantle glow model its own value; item model
+  overrides in ascending order. The numbers live in one place (a small BirdLooks class) and BirdFlight uses it.
+- Which look: the sending post's CaravanLookModule.styleOf(post), the same function the wagon uses, so bird and wagon always
+  agree (tier lock and fail-quiet to merchant included). The flight that lands at the receiving post and the way back show the
+  sender's look. No new menu. Prefer no change to the saved trip format; if one is needed, an absent value reads as merchant.
+- Mantle: ink-black body models; the eyes and the wax seal are a second item_display carrying the glow model at brightness 15
+  that follows the bird exactly (flight, perch, both poses) and is removed with it, also on the start-up sweep of orphaned bird
+  displays. A short trail of the W6 mantle particles in the first second of the climb, only when caravanWagonEffects = "all".
+- birdgate extended: per look the take-off and perch stacks carry the right numbers; merchant numbers unchanged; a mantle flight
+  has exactly one glow display, gone with the bird; an owner whose tier does not open the look, or an unreadable supporter
+  list, gets merchant; the landing at the receiving post uses the sender's look.
+- Docs: CHANGELOG-0.4.1 entry, one README sentence in the supporter looks part.
+- Builder: Opus (one item and two display entities kept in step; save compatibility of birds in flight). Rigor normal.
+
 ## Ground rules (every chunk)
 - NeoForge 1.21.1, Java 21, plain javac via `build-addon.ps1`; no Gradle, no new libraries, no client-side Java beyond module windows (the wagon is server-driven item displays).
 - The one exception (W6, the owner asked for custom particles above the Mantle wagon): a small client-only particle provider for the mod's own particle types, registered only on the client side (a dedicated server never loads that class).
