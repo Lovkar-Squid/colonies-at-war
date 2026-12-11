@@ -52,7 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Caravans on the road: the trips a Caravan Post's carters are on, and the clock that carries them.
  *
  * <p>A caravan is the War Room's convoy grown up. The goods are gathered in the post's bay by the
- * couriers, packed by the carter, walked out past the post with a pack llama and the guards the
+ * couriers, packed by the carter, walked out past the post with their animals (a pack llama; from level 2 a team and a wagon) and the guards the
  * War Room spares - and from there the road is a number. The carter and his escort leave the
  * world the way the warband does, through MineColonies' travelling manager, and the trip is a row
  * here with a departure, an arrival and a time to be home. Nothing is drawn between the two
@@ -61,7 +61,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>A trip is {@code leaving} while the carter loads and walks out (at most a minute; if his end
  * is not loaded it leaves on paper at once), {@code out} on the road, and {@code back} once it
  * has arrived, until the men are home. The goods live in the trip and nowhere else from the
- * moment they leave the post: the llama's chest is for the eye. At the far end they go into the
+ * moment they leave the post: the pack on the animals is for the eye. At the far end they go into the
  * warehouse, else the receiving post, else onto that colony's <b>porch</b>, which empties itself
  * into whichever of the two is loaded and has room - never onto the ground.</p>
  *
@@ -647,7 +647,7 @@ public final class Caravans extends SavedData {
     }
 
     /**
-     * The caravan takes the road: the men leave the world (the Nether Worker's way), the llama goes,
+     * The caravan takes the road: the men leave the world (the Nether Worker's way), the animals and the wagon go,
      * and the clock starts. Only a trip still {@code leaving}; calling it twice does nothing.
      */
     public static boolean leave(final MinecraftServer server, final Trip t, final long now) {
@@ -694,6 +694,7 @@ public final class Caravans extends SavedData {
             }
         }
         CaravanBeast.discard(server, t);
+        CaravanWagon.discard(server, t);
         data.setDirty();
         final int minutes = minutes(t.travel);
         final String goods = Plunder.inWords(t.goods);
@@ -1376,7 +1377,7 @@ public final class Caravans extends SavedData {
     }
 
     /**
-     * Every 600 ticks: porches empty into whatever is loaded, pack llamas left behind by a restart or a
+     * Every 600 ticks: porches empty into whatever is loaded, animals and wagons left behind by a restart or a
      * crash are taken away, and carters who came back invisible are made visible.
      */
     public void slowPass(final MinecraftServer server) {
@@ -1392,7 +1393,12 @@ public final class Caravans extends SavedData {
             try {
                 CaravanBeast.sweep(level);
             } catch (final Throwable t) {
-                Warfare.LOGGER.debug("[caravan] llama sweep: {}", t.toString());
+                Warfare.LOGGER.debug("[caravan] animal and wagon sweep: {}", t.toString());
+            }
+            try {
+                CaravanWagon.sweep(level);
+            } catch (final Throwable t) {
+                Warfare.LOGGER.debug("[caravan] wagon sweep: {}", t.toString());
             }
             try {
                 visibleCarters(level);
@@ -1645,6 +1651,7 @@ public final class Caravans extends SavedData {
         READY.clear();
         TOLD.clear();
         CaravanBeast.forget();
+        CaravanWagon.forget();
         BirdFlight.forget();
         me.lovkar.war.ai.CaravanEscort.forget();
         me.lovkar.war.network.CaravanActionMessage.forget();

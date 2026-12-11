@@ -84,6 +84,7 @@ public final class WarConfig {
     private static final ModConfigSpec.IntValue CARAVAN_ESCORT_PER_LEVEL;
     private static final ModConfigSpec.IntValue CARAVAN_WALK_OUT;
     private static final ModConfigSpec.BooleanValue CARAVAN_BEAST;
+    private static final ModConfigSpec.BooleanValue CARAVAN_WAGONS;
     private static final ModConfigSpec.IntValue CARAVAN_STANDING;
     private static final ModConfigSpec.BooleanValue CARAVANS_TO_NON_ALLIES;
     private static final ModConfigSpec.IntValue TRADE_HOURS;
@@ -331,6 +332,12 @@ public final class WarConfig {
                 .comment("Whether a pack llama walks out beside the carter. It is for the eye only: the goods are",
                         "in the trip, never in the llama, and it is gone once the caravan is on the road.")
                 .define("caravanBeast", true);
+        CARAVAN_WAGONS = builder
+                .comment("Whether a caravan from a Caravan Post of level 2 or more leaves town as a wagon pulled by animals:",
+                        "a donkey at level 2, a horse at 3, a pair of horses at 4 and 5. False keeps the pack llama of",
+                        "0.4.0 at every level. The wagon is for the eye only, like the llama. It needs caravanBeast on;",
+                        "on a server with animals off the carter draws the wagon himself.")
+                .define("caravanWagons", true);
         CARAVAN_STANDING = builder
                 .comment("Standing a caravan that arrives earns with the colony it went to, at most once a day",
                         "(24 hours of server time) between the same two colonies.")
@@ -936,9 +943,29 @@ public final class WarConfig {
         }
     }
 
+    /** Set only by the rig probe: forces {@link #caravanBeast()}; null reads the config. */
+    public static Boolean caravanBeastForTests = null;
+
     public static boolean caravanBeast() {
+        if (caravanBeastForTests != null) {
+            return caravanBeastForTests;
+        }
         try {
             return CARAVAN_BEAST.get();
+        } catch (final Throwable t) {
+            return true;
+        }
+    }
+
+    /** Set only by the rig probe: forces {@link #caravanWagons()}; null reads the config. */
+    public static Boolean caravanWagonsForTests = null;
+
+    public static boolean caravanWagons() {
+        if (caravanWagonsForTests != null) {
+            return caravanWagonsForTests;
+        }
+        try {
+            return CARAVAN_WAGONS.get();
         } catch (final Throwable t) {
             return true;
         }
