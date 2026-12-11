@@ -42,4 +42,8 @@ public final class CaravanModules {
     /** The Guards tab: the colony's guards assigned to this post, who ride with its caravans (slots 1, 2, 4, 5, 8). */
     public static final BuildingEntry.ModuleProducer<CaravanGuardsModule, CaravanGuardsModuleView> GUARDS =
             new BuildingEntry.ModuleProducer<>("caravanpost_guards", CaravanGuardsModule::new, () -> CaravanGuardsModuleView::new);
+
+    /** The Wagon tab: the look the post's wagons wear (Merchant for everyone; Country and Painted for supporters). Cosmetic only. */
+    public static final BuildingEntry.ModuleProducer<CaravanLookModule, CaravanLookModuleView> LOOK =
+            new BuildingEntry.ModuleProducer<>("caravanpost_look", CaravanLookModule::new, () -> CaravanLookModuleView::new);
 }

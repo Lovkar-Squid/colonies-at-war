@@ -89,7 +89,8 @@ cam = scene.camera
 cam.data.ortho_scale = float(os.environ.get("ZOOM", "4.3"))
 bg = scene.world.node_tree.nodes.get("Background")
 if bg:
-    bg.inputs["Color"].default_value = (0.90, 0.90, 0.88, 1.0)
+    shade = [float(v) for v in os.environ.get("BG", "0.90,0.90,0.88").split(",")]     # a pale canvas needs a darker backdrop
+    bg.inputs["Color"].default_value = (shade[0], shade[1], shade[2], 1.0)
     bg.inputs["Strength"].default_value = 1.0
 scene.render.resolution_x = int(os.environ.get("W", "1000"))
 scene.render.resolution_y = int(os.environ.get("H", "800"))

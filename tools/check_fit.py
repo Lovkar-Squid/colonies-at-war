@@ -354,6 +354,13 @@ WINDOWS = [
         "state": [("gui.guards.state." + k,) for k in ("home", "caravan", "wounded", "away")]
                  + [("gui.guards.state_elsewhere", fill("gui.guards.state." + k)) for k in ("home", "caravan", "wounded", "away")],
     }),
+    ("caravanlook.xml", "CaravanLookWindow.java", {
+        "status": [("gui.wagon.status", look, 5) for look in ("Merchant", "Country", "Painted")] + [("gui.wagon.unbuilt",), ("gui.wagon.level1",)],
+        "note": [("gui.wagon.hint",), ("gui.wagon.hint_level1",), ("gui.wagon.thanks",), ("gui.wagon.lapsed",), ("gui.wagon.off",)],
+        "name": [("wagon.style." + k,) for k in ("merchant", "country", "painted")],
+        "who": [("gui.wagon.for_all",)] + [("gui.wagon.for_tier", t) for t in ("Waker", "Colossus", "Titan")],
+        "what": [("wagon.desc." + k,) for k in ("merchant", "country", "painted")],
+    }),
     ("loft.xml", "LoftWindow.java", {
         "status": [("gui.loft.status", 5), ("gui.loft.unbuilt",), ("gui.loft.off",)],
         "pigeons": [("gui.loft.pigeons", 3, 3)],

@@ -245,6 +245,7 @@ public class Warfare {
                             .addBuildingModuleProducer(CaravanModules.MARKET)
                             .addBuildingModuleProducer(CaravanModules.LOFT)
                             .addBuildingModuleProducer(CaravanModules.GUARDS)
+                            .addBuildingModuleProducer(CaravanModules.LOOK)
                             .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
                             .createBuildingEntry());
 
@@ -329,6 +330,8 @@ public class Warfare {
                 me.lovkar.war.campaign.BirdFlight::onJoin);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> me.lovkar.war.campaign.Caravans.forget());
+        // supporter looks: the server reads the supporter list (a salted hash per UUID) and nothing else
+        me.lovkar.war.supporters.Supporters.register();
         LOGGER.info("Colonies at War loaded - walls, wall towers, the War Room and the warband");
     }
 

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""The caravan wagons of Colonies at War 0.4.1: item models for style B "Merchant", levels 2..5, two wheel poses each.
+"""The caravan wagons of Colonies at War 0.4.1: item models for the three looks - B "Merchant", A "Country" and C "Painted" - at
+levels 2..5, two wheel poses each.
 
     python tools/make_wagons.py            rewrites resources/assets/colonies_at_war/models/item/wagon*.json
     python tools/make_wagons.py --check    exits 1 if the files on disk are not what this script writes now (check-all runs it)
 
-Built from the approved designs (wagon-design/b, style B, with the iron-tyred wheels of wagon-design/a and a smaller
-vanilla lantern). Every cube sits on a vanilla block texture, so there is no new texture file.
+Built from the approved designs: style B (wagon-design/b) is drawn here, with the iron-tyred wheels of wagon-design/a and a
+smaller vanilla lantern; style A is wagon-design/a and style C wagon-design/c, carried over into wagon_a.py and wagon_c.py as
+they were drawn (plus the wheel poses) and turned into the frame below. Every cube sits on a vanilla block texture, so there
+is no new texture file.
 
 The item is the plain item `colonies_at_war:wagon`; a wagon in the world is an item_display showing it. The model is
 chosen by the stack's custom model data through the overrides list of `item/wagon.json`:
 
     cmd = style * 100 + level * 10 + pose
-    style  0 = B "Merchant" (everyone), 1 = A "Country" and 2 = C "Painted" (supporters, a later chunk), 3 = a later style
+    style  0 = B "Merchant" (everyone), 1 = A "Country" and 2 = C "Painted" (supporters), 3 = a later style
     level  2..5, the level of the Caravan Post
     pose   0 or 1: the wheels turned 22.5 degrees apart, so swapping the two reads as turning wheels
 
@@ -38,6 +41,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 OUT = os.path.join(HERE, "..", "resources", "assets", "colonies_at_war", "models", "item")
 CX = 8.0
 
@@ -148,11 +152,15 @@ class Model:
                 names.add(fs["texture"][1:])
         return names
 
+    def textures(self):
+        """The textures the elements use: texture name -> vanilla block texture, and the particle."""
+        tex = {n: TEX[n] for n in sorted(self.used())}
+        tex["particle"] = TEX["doak"]
+        return tex
+
     def to_json(self, name):
         """The item model: the drawing turned half a round about the vertical (see the header), checked against the limits."""
-        names = sorted(self.used())
-        tex = {n: TEX[n] for n in names}
-        tex["particle"] = TEX["doak"]
+        tex = self.textures()
         els = [turned(e) for e in self.el]
         for e in els:
             for k in ("from", "to"):
@@ -163,6 +171,20 @@ class Model:
                 assert rot["angle"] in (-45, -22.5, 22.5, 45), (name, rot)
         return {"credit": "Colonies at War wagon, written by tools/make_wagons.py: " + name,
                 "textures": tex, "elements": els, "display": FIXED}
+
+
+class RawModel(Model):
+    """A model whose elements are already drawn, in this frame, with their own texture names: styles A and C."""
+
+    def __init__(self, elements, tex):
+        super().__init__()
+        self.el = elements
+        self.tex = tex
+
+    def textures(self):
+        tex = {n: self.tex[n] for n in sorted(self.used())}
+        tex["particle"] = TEX["doak"]
+        return tex
 
 
 FIXED = {"fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
@@ -656,10 +678,26 @@ def level5(pose=0):
 
 
 LEVELS = {2: level2, 3: level3, 4: level4, 5: level5}
-STYLE = 0                    # B "Merchant"
-TIP_Z = 32.0                 # the end of the shafts / the pole, in the drawing (front at +z)
-FRONT_Z = {2: 19.0, 3: 22.0, 4: 24.0, 5: 25.0}      # the foremost part of the wagon itself, in the drawing
+TIP_Z = 32.0                 # the end of the shafts / the pole, in the drawing (front at +z), the same in every style
+# The foremost part of the wagon itself above the shafts (the footboard, the front of the cabin, the lamps), in the drawing:
+# one row per style, by post level (0 and 1 have no wagon). CaravanWagon.java keeps the same table; --check compares.
+# Rounded up to a quarter from what the models say (build checks both ways), so the gap the code keeps to the animals' rumps
+# is kept to the lanterns of A and the cabin of C alike.
+FRONT_Z = {0: [0, 0, 19.0, 22.0, 24.0, 25.0],        # B "Merchant"
+           1: [0, 0, 21.75, 27.25, 28.25, 28.25],    # A "Country": its lanterns hang forward of the seat
+           2: [0, 0, 16.75, 17.0, 15.75, 16.0]}      # C "Painted": the cabin stands further back, the shafts show more
+STYLE_NAMES = {0: "B Merchant", 1: "A Country", 2: "C Painted"}
 JAVA = os.path.join(HERE, "..", "src", "me", "lovkar", "war", "campaign", "CaravanWagon.java")
+
+
+def drawn(style, pose):
+    """{level: Model} of this style and wheel pose, in this file's frame (front at +z, before the half turn)."""
+    if style == 0:
+        return {lv: fn(pose) for lv, fn in LEVELS.items()}
+    import wagon_a
+    import wagon_c
+    made = wagon_a.levels(pose) if style == 1 else wagon_c.levels(pose, turned)
+    return {lv: RawModel(els, tex) for lv, (els, tex) in made.items()}
 
 
 def cmd(style, level, pose):
@@ -692,34 +730,42 @@ def build():
     """Every file this script writes: {file name: text}."""
     files = {}
     overrides = []
-    for lv, fn in LEVELS.items():
+    for style in sorted(FRONT_Z):
         for pose in (0, 1):
-            m = fn(pose)
-            name = name_of(STYLE, lv, pose)
-            # the shafts are what stands out in front of the wagon itself, and they are low (the check keeps it so)
-            assert max(e["to"][2] for e in m.el) == TIP_Z, (name, "the shafts must end at TIP_Z")
-            for e in m.el:
-                if e["to"][2] > FRONT_Z[lv] + 1.0:
-                    assert e["to"][1] <= 15.0, (name, "something above the shafts is in front of FRONT_Z", e["from"], e["to"])
-            files[name + ".json"] = dump(m.to_json(name))
-            overrides.append({"predicate": {"custom_model_data": cmd(STYLE, lv, pose)}, "model": "colonies_at_war:item/" + name})
+            for lv, m in drawn(style, pose).items():
+                name = name_of(style, lv, pose)
+                # the shafts are what stands out in front of the wagon itself, and they are low (the check keeps it so)
+                assert max(e["to"][2] for e in m.el) == TIP_Z, (name, "the shafts must end at TIP_Z")
+                front = max(e["to"][2] for e in m.el if e["to"][1] > 15.0)
+                table = FRONT_Z[style][lv]
+                assert front - 1.0 <= table <= front + 0.5, (name, "FRONT_Z says", table, "the model says", front)
+                for e in m.el:
+                    if e["to"][2] > table + 1.0:
+                        assert e["to"][1] <= 15.0, (name, "something above the shafts is in front of FRONT_Z", e["from"], e["to"])
+                files[name + ".json"] = dump(m.to_json(name))
+    for style in sorted(FRONT_Z):
+        for lv in LEVELS:
+            for pose in (0, 1):
+                overrides.append({"predicate": {"custom_model_data": cmd(style, lv, pose)},
+                                  "model": "colonies_at_war:item/" + name_of(style, lv, pose)})
     # the plain item: the level 2 cart standing still; the stack's custom model data picks every other model
     base = {"credit": "The caravan wagon item: a token for the item displays of CaravanWagon.java, see tools/make_wagons.py",
-            "parent": "colonies_at_war:item/" + name_of(STYLE, 2, 0), "overrides": overrides}
+            "parent": "colonies_at_war:item/" + name_of(0, 2, 0), "overrides": overrides}
     files["wagon.json"] = dump(base)
     return files
 
 
 def java_numbers():
-    """TIP_Z and FRONT_Z as CaravanWagon.java states them, or None if it is not there yet."""
+    """TIP_Z and the FRONT_Z table as CaravanWagon.java states them, or None if it is not there yet."""
     if not os.path.exists(JAVA):
         return None
     src = open(JAVA, encoding="utf-8").read()
     tip = re.search(r"static final double TIP_Z = ([0-9.]+);", src)
-    front = re.search(r"static final double\[\] FRONT_Z = \{([^}]*)\};", src)
-    if not tip or not front:
+    table = re.search(r"static final double\[\]\[\] FRONT_Z = \{(.*?)\n\s*\};", src, re.S)
+    if not tip or not table:
         return None
-    return float(tip.group(1)), [float(v) for v in front.group(1).split(",")]
+    rows = [[float(v) for v in row.split(",")] for row in re.findall(r"\{([^{}]*)\}", table.group(1))]
+    return float(tip.group(1)), rows
 
 
 def main():
@@ -736,8 +782,13 @@ def main():
         for name in sorted(files):
             if name.startswith("wagon_s"):
                 json.loads(files[name])
+        for style in sorted(FRONT_Z):
+            for pose in (0, 1):
+                for lv, m in drawn(style, pose).items():
+                    # a swap of the wheels must change only the wheels: the same number of pieces, the same bounds
+                    assert len(m.el) == len(drawn(style, 0)[lv].el), (style, lv, "the two poses differ in size")
         nums = java_numbers()
-        want = (TIP_Z, [0.0, 0.0] + [FRONT_Z[lv] for lv in (2, 3, 4, 5)])
+        want = (TIP_Z, [[float(v) for v in FRONT_Z[st]] for st in sorted(FRONT_Z)])
         if nums is None:
             bad.append("CaravanWagon.java: TIP_Z / FRONT_Z not found")
         elif nums != want:
@@ -752,8 +803,8 @@ def main():
     for name, text in files.items():
         with open(os.path.join(OUT, name), "w", encoding="utf-8", newline=NL) as fh:
             fh.write(text)
-    for lv, fn in LEVELS.items():
-        print(f"level{lv}: {len(fn(0).el)} elements")
+    for style in sorted(FRONT_Z):
+        print(STYLE_NAMES[style] + ": " + ", ".join(f"level{lv}: {len(m.el)} elements" for lv, m in drawn(style, 0).items()))
     print("written to", os.path.normpath(OUT))
     return 0
 

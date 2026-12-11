@@ -16,9 +16,11 @@ import me.lovkar.war.colony.BuilderRequests;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
 import me.lovkar.war.colony.CaravanGuardsModule;
+import me.lovkar.war.colony.CaravanLookModule;
 import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Rights;
 import me.lovkar.war.colony.Standing;
+import me.lovkar.war.supporters.WagonStyles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -110,6 +112,8 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
     public static final String GUARD_ASSIGN = "guard_assign";
     /** The guard with citizen id {@code number} taken off this post's Guards tab. */
     public static final String GUARD_UNASSIGN = "guard_unassign";
+    /** The Wagon tab: the post's wagons get the look with style number {@code number} (0 Merchant, 1 Country, 2 Painted; supporters' looks need the colony owner's tier). */
+    public static final String WAGON_STYLE = "wagon_style";
 
     /** Two item ids, for a trade offer, have room; anything longer is cut. */
     private static final int MOST_TEXT = 192;
@@ -171,7 +175,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
     /** Every verb the tabs may send; anything else is dropped before it is looked at. */
     private static final java.util.Set<String> VERBS = java.util.Set.of(LOAD, UNLOAD, CLEAR, SEND, ALLY_OFFER, ALLY_ACCEPT,
             ALLY_REFUSE, ALLY_LEAVE, ALLY_STAY, LETTERS_READ, TRADE_OFFER, TRADE_ACCEPT, TRADE_CANCEL, ASK, ASK_ACCEPT,
-            ASK_CANCEL, HELP_POST, HELP_ACCEPT, HELP_CANCEL, GUARD_ASSIGN, GUARD_UNASSIGN);
+            ASK_CANCEL, HELP_POST, HELP_ACCEPT, HELP_CANCEL, GUARD_ASSIGN, GUARD_UNASSIGN, WAGON_STYLE);
 
     /** The rate limit, emptied: for the rig. */
     public static void resetRateForTests() {
@@ -289,6 +293,9 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
             case GUARD_ASSIGN, GUARD_UNASSIGN -> {
                 return guards(mine, postBuilding, v, number);
             }
+            case WAGON_STYLE -> {
+                return wagonStyle(mine, postBuilding, number);
+            }
             default -> {
                 // the bay's own verbs, below
             }
@@ -386,6 +393,25 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
         final String name = done.guard() == null ? String.valueOf(citizen) : done.guard().getName();
         return yes(Component.translatable(!assign ? "com.colonies_at_war.guards.done.unassign"
                 : done.from() != null ? "com.colonies_at_war.guards.done.move" : "com.colonies_at_war.guards.done.assign", name, count, slots));
+    }
+
+    /**
+     * The Wagon tab's verb, for the post's window and for {@code /caravan wagon <look>}: the post's wagons get this look.
+     * Who may has already been checked; the post must be one of {@code mine}'s, and {@link CaravanLookModule#choose} checks
+     * the rest - that there is such a look and that the colony owner's tier unlocks it (checked here, on the server, whatever
+     * the window showed).
+     */
+    public static Answer wagonStyle(final IColony mine, final BuildingCaravanPost post, final int style) {
+        if (post == null || mine == null || post.getColony() == null || post.getColony().getID() != mine.getID()) {
+            return no(Terms.reason("com.colonies_at_war.caravan.no.post"));
+        }
+        final String why = CaravanLookModule.choose(post, style);
+        if (why != null) {
+            return no(why);
+        }
+        post.markDirty();
+        final WagonStyles.Style row = WagonStyles.of(style);
+        return yes(Component.translatable("com.colonies_at_war.wagon.done", Component.translatable("com.colonies_at_war.wagon.style." + row.key())));
     }
 
     /** What stays on the manifest for a colony after a trip left, as a sentence to add; nothing when it was all taken. */

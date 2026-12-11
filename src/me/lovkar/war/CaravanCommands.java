@@ -7,6 +7,7 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.ICitizenData;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import me.lovkar.war.campaign.Actor;
@@ -24,8 +25,11 @@ import me.lovkar.war.colony.MarketModule;
 import me.lovkar.war.colony.Rights;
 import me.lovkar.war.colony.Standing;
 import me.lovkar.war.network.CaravanActionMessage;
+import me.lovkar.war.supporters.WagonStyles;
+import me.lovkar.war.colony.CaravanLookModule;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -99,6 +103,10 @@ public final class CaravanCommands {
                                         .executes(ctx -> guard(ctx, CaravanActionMessage.GUARD_UNASSIGN, false))
                                         .then(Commands.argument("post", BlockPosArgument.blockPos())
                                                 .executes(ctx -> guard(ctx, CaravanActionMessage.GUARD_UNASSIGN, true))))))
+                .then(Commands.literal("wagon").executes(ctx -> wagons(ctx.getSource()))
+                        .then(Commands.argument("look", StringArgumentType.word())
+                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(WagonStyles.TABLE.stream().map(WagonStyles.Style::key), builder))
+                                .executes(ctx -> wagon(ctx))))
                 .then(Commands.literal("load")
                         .then(Commands.argument("colony", IntegerArgumentType.integer())
                                 .then(Commands.argument("item", ItemArgument.item(event.getBuildContext()))
@@ -447,6 +455,75 @@ public final class CaravanCommands {
             src.sendSuccess(() -> line, false);
         }
         return all.size();
+    }
+
+    /** The style a player typed: a look's name (merchant, country, painted) or its number; -1 when it is neither. */
+    private static int lookNamed(final String word) {
+        for (final WagonStyles.Style row : WagonStyles.TABLE) {
+            if (row.key().equalsIgnoreCase(word) || Integer.toString(row.id()).equals(word)) {
+                return row.id();
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * {@code /caravan wagon <look>}: the Wagon tab's button. The colony's Caravan Post (the highest, if it built more than
+     * one) gets wagons of this look; the server checks the colony owner's supporter tier, as for the button.
+     */
+    private static int wagon(final CommandContext<CommandSourceStack> ctx) {
+        final CommandSourceStack src = ctx.getSource();
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final int style = lookNamed(StringArgumentType.getString(ctx, "look"));
+        if (style < 0) {
+            src.sendFailure(Terms.text(Terms.reason("com.colonies_at_war.wagon.no.style", StringArgumentType.getString(ctx, "look"))));
+            return 0;
+        }
+        final BuildingCaravanPost post = postToAct(src, player);
+        if (post == null) {
+            return 0;
+        }
+        return answer(src, CaravanActionMessage.actFor(player, post.getColony(), post, CaravanActionMessage.WAGON_STYLE, 0, 0L, "", style));
+    }
+
+    /** {@code /caravan wagon}: the Wagon tab in words - each post's look, and which looks the owner's tier opens. */
+    private static int wagons(final CommandSourceStack src) {
+        final ServerPlayer player = player(src);
+        if (player == null) {
+            return 0;
+        }
+        final IColony mine = colonyToView(src, player);
+        if (mine == null) {
+            return 0;
+        }
+        final List<BuildingCaravanPost> posts = CaravanGuardsModule.posts(mine);
+        if (posts.isEmpty()) {
+            src.sendFailure(Component.translatable("com.colonies_at_war.caravan.post.none", mine.getName()));
+            return 0;
+        }
+        final java.util.UUID owner = CaravanLookModule.ownerOf(mine);
+        for (final BuildingCaravanPost post : posts) {
+            final int shown = CaravanLookModule.styleOf(post);
+            final CaravanLookModule module = CaravanLookModule.of(post);
+            final WagonStyles.Style now = WagonStyles.of(shown);
+            src.sendSuccess(() -> Component.translatable("com.colonies_at_war.wagon.list.post", post.getPosition().toShortString(),
+                    post.getBuildingLevel(), Component.translatable("com.colonies_at_war.wagon.style." + (now == null ? "merchant" : now.key()))), false);
+            for (final WagonStyles.Style row : WagonStyles.TABLE) {
+                final boolean open = WagonStyles.unlocked(owner, row.id());
+                final Component state = row.id() == shown && open ? Component.translatable("com.colonies_at_war.wagon.list.in_use")
+                        : open ? Component.translatable("com.colonies_at_war.wagon.list.open")
+                        : Component.translatable("com.colonies_at_war.wagon.list.locked", WagonStyles.tierName(row.rank()));
+                src.sendSuccess(() -> Component.translatable("com.colonies_at_war.wagon.list.look",
+                        Component.translatable("com.colonies_at_war.wagon.style." + row.key()), row.key(), state), false);
+            }
+            if (module != null && module.chosen() != shown) {
+                src.sendSuccess(() -> Component.translatable("com.colonies_at_war.wagon.list.lapsed"), false);
+            }
+        }
+        return posts.size();
     }
 
     private static int answer(final CommandSourceStack src, final CaravanActionMessage.Answer answer) {

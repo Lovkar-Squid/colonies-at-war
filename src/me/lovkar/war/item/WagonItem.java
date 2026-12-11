@@ -15,8 +15,8 @@ import net.minecraft.world.item.component.CustomModelData;
  *
  * <p>The custom model data is</p>
  * <pre>    cmd = style * 100 + level * 10 + pose</pre>
- * <p>style 0 is B "Merchant", the look everyone gets; 1 is A "Country" and 2 is C "Painted" (supporters, a later
- * chunk) and 3 is reserved for one more; level is the Caravan Post's level, 2 to 5; pose is 0 or 1, the two positions of the
+ * <p>style 0 is B "Merchant", the look everyone gets; 1 is A "Country" and 2 is C "Painted" (looks for supporters,
+ * {@link me.lovkar.war.supporters.WagonStyles}) and 3 is reserved for one more; level is the Caravan Post's level, 2 to 5; pose is 0 or 1, the two positions of the
  * wheels (22.5 degrees apart), swapped while the wagon rolls so the wheels seem to turn.</p>
  */
 public class WagonItem extends Item {
