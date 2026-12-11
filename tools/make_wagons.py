@@ -347,8 +347,9 @@ def sack(m, cx, y, cz, s=4.5, h=5.0, col="white"):
     m.box((cx - s / 3.0, y + h * 0.66, cz - s / 3.0), (cx + s / 3.0, y + h * 0.78, cz + s / 3.0), "doak")
 
 
-def lamp(m, cx, y, cz, s=0.7):
-    """The vanilla lantern, a little smaller (scale s: 0.7 = 4.2 x 4.9 body), its bottom at y; (cx, cz) the centre.
+def lamp(m, cx, y, cz, s=0.6):
+    """The vanilla lantern, a little smaller than the design's coach lamp (scale s: 0.6 = 3.6 x 4.2 body, 6.6 high with its
+    cap and handle, against the design's 4 x 5 body), its bottom at y; (cx, cz) the centre.
 
     Drawn from the vanilla block/lantern model, the same faces of the same texture (warm yellow glow in a dark iron frame),
     with its cap and the two crossed handle planes. The lit variant only: no soul lantern, no blue light."""
@@ -547,7 +548,7 @@ def level3(pose=0):
     # driver's bench with one coach lamp
     m.box((L + 0.25, 16.0, 12.0), (R - 0.25, 17.0, 22.0), "spr")
     seat(m, L, R, 12.5, 18.5)
-    coach_lamp(m, R - 1.0, 20.5, +1, "cu1", ypost=23.0)
+    coach_lamp(m, R - 1.0, 20.5, +1, "cu1")
     shaft_pair(m, 11.6, 4.0, 32.0, xs=(5.2, 10.8), cap="cu1", w=1.7)
     # a load strapped on the tail: sack and crate peeking out of the open canvas
     crate(m, 4.5, 17.0, -13.0, 5.0, 4.5, 5.0)
@@ -585,7 +586,7 @@ def level4(pose=0):
     seat(m, L, R, 14.5, 20.5, cushion="red")
     m.box((L + 0.25, 16.0, 14.0), (R - 0.25, 17.0, 24.0), "spr")
     for sgn in (-1, 1):
-        coach_lamp(m, CX + sgn * (bw - 1.0), 22.5, sgn, "cu2", ypost=23.0)
+        coach_lamp(m, CX + sgn * (bw - 1.0), 22.5, sgn, "cu2")
     pole_pair(m, 11.4, 6.0, 32.0, "cu2")
     crate(m, 4.5, 17.0, -13.0, 5.0, 4.5, 5.0)
     sack(m, 11.0, 17.0, -12.0, s=4.2, h=4.6)
@@ -644,7 +645,7 @@ def level5(pose=0):
     m.box((L + 1.3, 17.0, 13.2), (R - 1.3, 21.4, 19.2), "spr")
     seat(m, L, R, 14.8, 19.2, ytop=22.6, cushion="red")
     for sgn in (-1, 1):
-        coach_lamp(m, CX + sgn * (bw - 1.0), 23.0, sgn, "cu3", ypost=23.0)
+        coach_lamp(m, CX + sgn * (bw - 1.0), 23.0, sgn, "cu3")
     banner(m, L + 1.2, 14.0, 22.0, 31.2, length=6.2)
     pole_pair(m, 11.4, 6.0, 32.0, "cu3")
     # striped side awning with two brackets
