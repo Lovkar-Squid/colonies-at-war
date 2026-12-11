@@ -56,7 +56,7 @@ Goal: a supporter may switch their colony's wagons to A "Country" or C "Painted"
 - Done when: build and check-all green; `gate.sh stylegate`, `gate.sh wagongate` pass.
 
 ### W5 Docs and release notes (light)
-`docs/CHANGELOG-0.4.1.md` (wagons, guards tab and slots, ambushes and wounds, supporter looks, config keys), README (Caravans: the wagon per level, the Guards tab, ambushes; Supporter looks: what is read from supporters.lovkarsquid.com and that it is cosmetic only; the config table with every new key and `caravanEscortPerLevel` marked as replaced), the Mantle wagon (style 3: who unlocks it, its moving parts and particles, `caravanWagonEffects`), `docs/renders/` pictures referenced (wagon sheets of B, A, C and Mantle, the Mantle animation). English, the mod's existing tone.
+`docs/CHANGELOG-0.4.1.md` (wagons, guards tab and slots, ambushes and wounds, supporter looks, config keys), README (Caravans: the wagon per level, the Guards tab, ambushes; Supporter looks: what is read from supporters.lovkarsquid.com and that it is cosmetic only; the config table with every new key and `caravanEscortPerLevel` marked as replaced), the three new caravan researches (Escort Drill, Field Medicine, Lookouts: parents, costs, effects), the Mantle wagon (style 3: who unlocks it, its moving parts and particles, `caravanWagonEffects`), `docs/renders/` pictures referenced (wagon sheets of B, A, C and Mantle, the Mantle animation). English, the mod's existing tone.
 
 ### W6 The Mantle wagon (style 3) for higher-tier supporters
 The owner's words: "Pa naredi še en stil za supporterje višje stopnje da lahko imajo stil voza ki je v stilu mantla in je zelo kul in dobro zanimiran in ima zelo kul efekte." His pick of the concepts: "1 z zasloni iz 2" (concept 1 "The Hood" with concept 2's screens on L4-L5, dark wheels).
@@ -69,6 +69,17 @@ Final design (the look to build): `D:/Claude/caw-040/wagon-design/mantle-final/`
 - Probe: extend `tools/stylegate` (or `tools/mantlegate`): a colossus owner can choose style 3, the wagon display carries style 3, its part displays exist as passengers, a blink and a sway change their transformation over time, `calm` sends no particles, `off` makes no parts, everything is gone after leave and strays are swept.
 - Renders from the production models (same renderer as W1): `docs/renders/wagon-mantle-level2..5.png`, a night sheet and a short animation (GIF) for the owner.
 - Done when: build and check-all green; the style probe and `gate.sh wagongate` pass; renders and GIF written.
+
+### W7 Three caravan researches: Escort Drill, Field Medicine, Lookouts
+The owner's yes (11 Dec): "In ja dodaj vse tri" (Escort Drill after Roadcraft at Caravan Post 3: guards stronger in an ambush; Field Medicine after Escort Drill: wounded guards heal faster; Lookouts after Axles at Caravan Post 3: fewer ambushes on long roads).
+- Research files next to the existing four (`technology/roadcraft`, `axles`, `falconry`, `waystations` and their `effects/*`), same branch (`minecolonies:technology`), same JSON shape, vanilla item costs in the same range as the existing ones:
+  - `technology/escort_drill`: parent `roadcraft`, research level 2, needs `colonies_at_war:caravanpost` level 3, cost 4 shields and 32 arrows, icon a shield; effect `effects/escort_drill`, one level: each guard counts 25 % more in an ambush (W3's strength `1 + combat/10` times 1.25).
+  - `technology/field_medicine`: parent `escort_drill`, research level 3, needs caravanpost level 3, cost 16 paper and 8 glistering melon slices, icon a glistering melon slice; effect `effects/field_medicine`: a wounded guard assigned to a Caravan Post heals twice as fast while he rests at home (W3's rest rule unchanged; extra healing on the same clock CaW already ticks, never above max health, never while on a trip).
+  - `technology/lookouts`: parent `axles`, research level 3, sortOrder after Waystations, needs caravanpost level 3, cost 2 spyglasses and 16 torches, icon a spyglass; effect `effects/lookouts`: the ambush chance of a trip is 30 % lower (the chance W3 rolls, times 0.7; nothing else about the ambush changes).
+- Effects are read from the sending colony's research, the same way Axles and Roadcraft are read (`Caravans`), at the moment they apply (ambush roll at leave, fight at the ambush, healing while resting); a research finished while a caravan is on the road counts from the next roll.
+- Lang keys: name, subtitle (short, in the voice of the existing four: "A road is a path somebody meant.") and effect description for each, in `en_us.json`; fit checked by `check_fit.py`.
+- Probe `tools/researchgate` (or extend `tools/ambushgate`): the three research files load in MineColonies' research tree with the right parents and requirements; with each effect set on a test colony, the ambush chance is 0.7 times, a guard's strength 1.25 times, and a resting wounded guard heals twice as fast as without; without the research nothing changes (W3's numbers stay).
+- Done when: build and check-all green; the probe, `gate.sh ambushgate` and `gate.sh postgate` pass; `tgate.sh caravangate` passes.
 
 ## Ground rules (every chunk)
 - NeoForge 1.21.1, Java 21, plain javac via `build-addon.ps1`; no Gradle, no new libraries, no client-side Java beyond module windows (the wagon is server-driven item displays).
