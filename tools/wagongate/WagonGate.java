@@ -68,7 +68,7 @@ import java.util.UUID;
  *
  * <p>Oakford has a Caravan Post (raised level by level) and a carter; Millbrook, 400 blocks east, is its ally with a warehouse.
  * Every scenario is a real caravan sent by the bay, walked out by the carter's own AI, and watched every tick while it leaves:
- * level 1 a pack llama and no wagon; level 2 a donkey, 3 a horse, 4 and 5 a pair of one coat (red-dyed armour at 5), each with
+ * level 1 a pack llama and no wagon; level 2 a donkey, 3 a horse, 4 and 5 a pair of one coat (armour in the colony colour at 5), each with
  * exactly one wagon display of the right level carrying {@code colonies_at_war:wagon}, a few blocks behind the animals,
  * turning with them and swapping its wheel pose while it rolls and never while it stands; everything gone once the caravan is on
  * the road. Then {@code caravanWagons=false} (a llama at level 4), {@code spawn-animals=false} (a wagon the carter draws himself,
@@ -447,8 +447,12 @@ public final class WagonGate {
         }
         if (sc.kind.equals("horse")) {
             final boolean armoured = sc.level == 5;
-            check(n + ": " + (armoured ? "the horses wear red-dyed leather armour" : "the horses wear no armour"),
-                    armoured ? o.armour.contains("leather_horse_armor") && o.armour.contains("b02e26") : o.armour.isEmpty(), "'" + o.armour + "'");
+            final net.minecraft.ChatFormatting team = oakford.getTeamColonyColor();
+            final int want = team == null || team.getColor() == null ? me.lovkar.war.campaign.CaravanBeast.colonyColour(null)
+                    : team.getColor() & 0xFFFFFF;
+            final String colony = "#" + Integer.toHexString(want);
+            check(n + ": " + (armoured ? "the horses wear leather armour in the colony colour" : "the horses wear no armour"),
+                    armoured ? o.armour.contains("leather_horse_armor") && o.armour.endsWith(colony) : o.armour.isEmpty(), "'" + o.armour + "'");
         }
         // the wagon
         if (sc.wagon) {
