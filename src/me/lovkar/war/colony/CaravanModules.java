@@ -6,7 +6,7 @@ import com.minecolonies.core.colony.buildings.modules.WorkerBuildingModule;
 import com.minecolonies.core.colony.buildings.moduleviews.WorkerBuildingModuleView;
 
 /**
- * The Caravan Post's own modules: its carters, its bay, its Allies tab, its Market tab and its loft.
+ * The Caravan Post's own modules: its carters, its bay, its Allies tab, its Market tab, its loft and its guards.
  *
  * <p>The carter is an ordinary MineColonies worker - hired like any other, one more at levels 3
  * and 5 - so the hiring window, the skills and the pay are the game's. Strength carries the bales,
@@ -38,4 +38,8 @@ public final class CaravanModules {
     /** The loft: the post's pigeons and eagles, which are home and which are out. */
     public static final BuildingEntry.ModuleProducer<LoftModule, LoftModuleView> LOFT =
             new BuildingEntry.ModuleProducer<>("caravanpost_loft", LoftModule::new, () -> LoftModuleView::new);
+
+    /** The Guards tab: the colony's guards assigned to this post, who ride with its caravans (slots 1, 2, 4, 5, 8). */
+    public static final BuildingEntry.ModuleProducer<CaravanGuardsModule, CaravanGuardsModuleView> GUARDS =
+            new BuildingEntry.ModuleProducer<>("caravanpost_guards", CaravanGuardsModule::new, () -> CaravanGuardsModuleView::new);
 }

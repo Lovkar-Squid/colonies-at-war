@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/ldtteam/BlockUI/version/main/src/main/resources/assets/blockui/gui/block_ui.xsd"
+        size="190 244">
+
+    <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
+    <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
+          label="$(com.colonies_at_war.gui.guards.title)"/>
+    <button id="info" size="17 17" pos="162 8"
+            source="minecolonies:textures/gui/red_wax_information.png"
+            tooltip="$(com.minecolonies.core.building.help)"/>
+    <!-- "Guards 2/4" and what the slots mean right now -->
+    <text id="status" size="165 9" pos="14 27" color="black" textalign="MIDDLE" textscale="0.8"/>
+    <text id="note" size="165 20" pos="14 37" color="black" textalign="MIDDLE" textscale="0.6"/>
+
+    <!-- every guard of the colony, the ones assigned here first: three short lines and one button;
+         a list row is 8 narrower than the list (the scrollbar), so everything ends by x 158 -->
+    <list id="guards" size="165 176" pos="14 59"
+          emptytext="$(com.colonies_at_war.gui.guards.no_guards)" emptycolor="black">
+        <box size="100% 27" linewidth="0">
+            <text id="name" size="112 8" pos="2 1" color="black" textscale="0.8"/>
+            <text id="what" size="112 7" pos="2 10" color="black" textscale="0.6"/>
+            <text id="state" size="112 7" pos="2 18" color="black" textscale="0.6"/>
+            <button id="act" size="42 14" pos="116 6" color="black" textscale="0.7"
+                    source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+                    disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
+                    disabledsize="42 14"/>
+        </box>
+    </list>
+</window>

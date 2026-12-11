@@ -82,6 +82,7 @@ public final class WarConfig {
     private static final ModConfigSpec.DoubleValue CARAVAN_LEVEL_SPEEDUP;
     private static final ModConfigSpec.IntValue CARAVAN_LOAD_PERCENT;
     private static final ModConfigSpec.IntValue CARAVAN_ESCORT_PER_LEVEL;
+    private static final ModConfigSpec.ConfigValue<java.util.List<? extends Integer>> CARAVAN_GUARD_SLOTS;
     private static final ModConfigSpec.IntValue CARAVAN_WALK_OUT;
     private static final ModConfigSpec.BooleanValue CARAVAN_BEAST;
     private static final ModConfigSpec.BooleanValue CARAVAN_WAGONS;
@@ -302,8 +303,9 @@ public final class WarConfig {
                 .defineInRange("convoysPerWeek", 2, 1, 20);
         builder.pop();
 
-        builder.comment("Caravans - goods carried between colonies by the Caravan Post's carter, a pack llama and the",
-                "guards the War Room spares. Sending is free; the road is a number, the time it takes.").push("caravans");
+        builder.comment("Caravans - goods carried between colonies by the Caravan Post's carter, a pack llama or a wagon,",
+                "and the guards assigned to the post (or lent by the War Room). Sending is free; the road is a number,",
+                "the time it takes.").push("caravans");
         CARAVANS = builder
                 .comment("Whether Caravan Posts may send caravans at all. Trips already on the road finish either way.")
                 .define("caravans", true);
@@ -322,8 +324,14 @@ public final class WarConfig {
                         "before the Axles research adds its stacks.")
                 .defineInRange("caravanLoadPercent", 100, 25, 400);
         CARAVAN_ESCORT_PER_LEVEL = builder
-                .comment("War Room guards a caravan may take as its escort, per level of the post.")
+                .comment("No longer used since 0.4.1: caravanGuardSlots below says how many guards ride along.",
+                        "Kept so that a config file from 0.4.0 still reads.")
                 .defineInRange("caravanEscortPerLevel", 2, 0, 8);
+        CARAVAN_GUARD_SLOTS = builder
+                .comment("Guards a Caravan Post may have assigned in its Guards tab, by post level 1 to 5. They ride with",
+                        "every caravan of the post; with none assigned, the War Room lends up to this many of its own.",
+                        "Five whole numbers from 0 to 16; anything else reads as the default [1, 2, 4, 5, 8].")
+                .defineList("caravanGuardSlots", java.util.List.of(1, 2, 4, 5, 8), () -> 1, WarConfig::slotValue);
         CARAVAN_WALK_OUT = builder
                 .comment("Blocks the carter walks the caravan out past the post's road before it is on its way.",
                         "0 leaves from the road itself.")
@@ -927,12 +935,60 @@ public final class WarConfig {
         }
     }
 
+    /** No longer used since 0.4.1 ({@link #caravanGuardSlots} took its place); still read so old files load. */
     public static int caravanEscortPerLevel() {
         try {
             return CARAVAN_ESCORT_PER_LEVEL.get();
         } catch (final Throwable t) {
             return 2;
         }
+    }
+
+    /** The default of {@code caravanGuardSlots}: guards a post may have assigned, by level 1 to 5. */
+    public static final int[] GUARD_SLOTS = {1, 2, 4, 5, 8};
+    /** The most guards one post level may have assigned. */
+    public static final int MOST_GUARD_SLOTS = 16;
+
+    /** Set only by the rig probe: forces {@link #caravanGuardSlots()}; null reads the config. */
+    public static int[] caravanGuardSlotsForTests = null;
+
+    /** One entry of {@code caravanGuardSlots}: a whole number from 0 to 16. */
+    private static boolean slotValue(final Object one) {
+        if (!(one instanceof Number n)) {
+            return false;
+        }
+        final double d = n.doubleValue();
+        return d == Math.rint(d) && d >= 0 && d <= MOST_GUARD_SLOTS;
+    }
+
+    /**
+     * Guards a Caravan Post may have assigned, by level 1 to 5 (index 0 is level 1). A list that is not five
+     * whole numbers from 0 to 16 is the default {@link #GUARD_SLOTS}, never a part of one.
+     */
+    public static int[] caravanGuardSlots() {
+        if (caravanGuardSlotsForTests != null) {
+            return slots(caravanGuardSlotsForTests.length == 5 ? java.util.Arrays.stream(caravanGuardSlotsForTests).boxed().toList() : null);
+        }
+        try {
+            return slots(CARAVAN_GUARD_SLOTS.get());
+        } catch (final Throwable t) {
+            return GUARD_SLOTS.clone();
+        }
+    }
+
+    /** Five whole numbers from 0 to 16 as they are, anything else the default. */
+    static int[] slots(final java.util.List<?> list) {
+        if (list == null || list.size() != GUARD_SLOTS.length) {
+            return GUARD_SLOTS.clone();
+        }
+        final int[] out = new int[GUARD_SLOTS.length];
+        for (int i = 0; i < out.length; i++) {
+            if (!slotValue(list.get(i))) {
+                return GUARD_SLOTS.clone();
+            }
+            out[i] = ((Number) list.get(i)).intValue();
+        }
+        return out;
     }
 
     public static int caravanWalkOut() {

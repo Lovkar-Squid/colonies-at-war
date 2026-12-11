@@ -16,11 +16,11 @@ import java.util.List;
 /**
  * The Caravan Post: where a colony's goods set out for its neighbours.
  *
- * <p>Its carters load what the bay's manifest asks for, a pack llama walks out beside them and
- * the War Room spares a few guards to ride along. The trip itself is a number on the caravan
+ * <p>Its carters load what the bay's manifest asks for, a pack llama or a wagon walks out beside them
+ * and the guards assigned in its Guards tab ride along (with none assigned, the War Room lends a few). The trip itself is a number on the caravan
  * clock ({@link Caravans}), the way a warband's march is: the road between two colonies is not
  * drawn, it is timed. The post's level is what the caravan is worth - how many carters, how much
- * a trip carries, how many guards may go and how fast - and every one of those is a static
+ * a trip carries, how many guards it may have and how fast - and every one of those is a static
  * function here, so the window, the commands and the rig all read the same table.</p>
  *
  * <p>The blueprints mark three places: {@code loading}, where the carter packs; {@code stable},
@@ -82,9 +82,14 @@ public class BuildingCaravanPost extends AbstractBuilding {
         return stacks(building.getBuildingLevel(), Caravans.axles(building.getColony()));
     }
 
-    /** The most War Room guards a caravan from a post of this level may take along. */
-    public static int escortMax(final int level) {
-        return Math.max(0, WarConfig.caravanEscortPerLevel()) * level(level);
+    /**
+     * Guard slots of a post of this level: how many guards its Guards tab may assign, and so the most that ride
+     * with one of its caravans - the War Room's loan included. {@code caravanGuardSlots}, 1, 2, 4, 5 and 8 by default;
+     * none before the post stands.
+     */
+    public static int slots(final int level) {
+        final int l = level(level);
+        return l == 0 ? 0 : Math.max(0, WarConfig.caravanGuardSlots()[l - 1]);
     }
 
     /** Pigeons the loft keeps at this level, before the {@code birds} setting: 1, 1, 2, 2, 3. */

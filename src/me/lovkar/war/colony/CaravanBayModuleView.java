@@ -60,8 +60,9 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
 
     private int level;
     private int cap;
-    private int escortMax;
+    private int slots;
     private int guardsFit;
+    private boolean assignedGuards;
     private int porch;
     private boolean enabled;
     private int pigeonsHome;
@@ -81,8 +82,9 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         trips.clear();
         level = buf.readVarInt();
         cap = buf.readVarInt();
-        escortMax = buf.readVarInt();
+        slots = buf.readVarInt();
         guardsFit = buf.readVarInt();
+        assignedGuards = buf.readBoolean();
         porch = buf.readVarInt();
         enabled = buf.readBoolean();
         pigeonsHome = buf.readVarInt();
@@ -120,13 +122,19 @@ public class CaravanBayModuleView extends AbstractBuildingModuleView {
         return cap;
     }
 
-    public int escortMax() {
-        return escortMax;
+    /** The post's guard slots at its level: the most guards one caravan takes. */
+    public int slots() {
+        return slots;
     }
 
-    /** War Room guards fit to go right now. */
+    /** Guards fit to go right now: the post's assigned ones, or with none assigned the War Room's it would borrow. */
     public int guardsFit() {
         return guardsFit;
+    }
+
+    /** Whether the post has guards assigned in its Guards tab (else the War Room lends its own). */
+    public boolean assignedGuards() {
+        return assignedGuards;
     }
 
     /** Items waiting on this colony's porch for room. */

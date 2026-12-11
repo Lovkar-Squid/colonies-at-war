@@ -13,11 +13,12 @@ import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.StatsUtil;
 import com.minecolonies.api.util.WorldUtil;
+import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.colony.BuildingCaravanPost;
-import me.lovkar.war.colony.BuildingWarRoom;
 import me.lovkar.war.colony.CaravanBayModule;
+import me.lovkar.war.colony.CaravanGuardsModule;
 import me.lovkar.war.colony.JobCarter;
 import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Standing;
@@ -380,7 +381,8 @@ public final class Caravans extends SavedData {
 
     /**
      * Send what is loaded for colony {@code to}: up to the post's load, with up to {@code guards}
-     * of the War Room's fit guards (at most the post's escort). The carter then loads and walks it
+     * of the guards assigned to the post who are fit - or, with none assigned, of the War Room's - and
+     * never more than the post's slots ({@link BuildingCaravanPost#slots}). The carter then loads and walks it
      * out; the clock does the rest. The reason it cannot go comes back instead, in this order:
      * the destination ({@link #cannotReach}), no post, no carter, no carter free, nothing on the
      * manifest, nothing arrived. With {@code how} a bird ({@link #BY_BIRD}, {@link #BY_PIGEON},
@@ -419,12 +421,12 @@ public final class Caravans extends SavedData {
         // a negative number is "no number given": as many fit guards as the post allows, and the letter says "with 4
         // guards" rather than "4 of the 6 asked for"
         final boolean anyNumber = guards < 0;
-        final int wanted = anyNumber ? BuildingCaravanPost.escortMax(post.getBuildingLevel())
-                : Math.max(0, Math.min(guards, BuildingCaravanPost.escortMax(post.getBuildingLevel())));
+        final int slots = BuildingCaravanPost.slots(post.getBuildingLevel());
+        final int wanted = anyNumber ? slots : Math.max(0, Math.min(guards, slots));
         final List<ICitizenData> escort = new ArrayList<>();
         List<ItemStack> goods = new ArrayList<>();
         try {
-            escort.addAll(Campaigns.escortFor(mine, wanted));
+            escort.addAll(Campaigns.escortFor(mine, post, wanted));
             goods = bay.take(to, BuildingCaravanPost.stacks(post));
             if (goods.isEmpty()) {
                 return new Sent(null, Terms.reason("com.colonies_at_war.caravan.no.loaded", them.getName()));
@@ -549,10 +551,11 @@ public final class Caravans extends SavedData {
 
     /**
      * A trade half, an ask or a builder's help sets out by itself: these goods, already out of the
-     * post, with the first free carter and no escort - nobody was asked for guards, and the War Room
-     * is not stripped behind its owner's back. From here it is a caravan like any other: the carter
-     * loads it and walks it out, and the clock does the rest. On a refusal the goods are untouched
-     * and the caller keeps them.
+     * post, with the first free carter and the guards assigned to the post who are fit (up to its
+     * slots). A post with none assigned sends it alone, as 0.4.0 did: the War Room is not stripped
+     * behind its owner's back. From here it is a caravan like any other: the carter loads it and
+     * walks it out, and the clock does the rest. On a refusal the goods are untouched and the caller
+     * keeps them.
      */
     public static Sent dispatch(final ServerLevel level, final IColony mine, final BuildingCaravanPost post, final int to,
                                 final List<ItemStack> goods, final String purpose, final long ref) {
@@ -579,7 +582,12 @@ public final class Caravans extends SavedData {
         final BlockPos dest = destinationOf(them);
         t.dest = dest.asLong();
         t.carter = carter.getId();
-        t.guards = new int[0];
+        // the owner's own choice of guards rides with the market's caravans too; nobody is borrowed for them
+        final List<ICitizenData> escort = assignedEscort(mine, post);
+        for (final ICitizenData guard : escort) {
+            Standing.setOnCampaign(guard, true);
+        }
+        t.guards = escort.stream().mapToInt(ICitizenData::getId).toArray();
         t.goods = load;
         t.setOutWith = Plunder.count(load);
         t.purpose = purpose == null ? SEND : purpose;
@@ -594,9 +602,23 @@ public final class Caravans extends SavedData {
         stat(post, STAT_CARAVANS, 1);
         data.setDirty();
         post.markDirty();
-        Warfare.LOGGER.info("[caravan] {} sends a caravan to {} by itself ({} #{}): {}, carter {}, {} ticks each way",
-                t.fromName, t.toName, t.purpose, ref, Plunder.describe(load), carter.getName(), t.travel);
+        Warfare.LOGGER.info("[caravan] {} sends a caravan to {} by itself ({} #{}): {}, carter {}, {} guard(s), {} ticks each way",
+                t.fromName, t.toName, t.purpose, ref, Plunder.describe(load), carter.getName(), t.guards.length, t.travel);
         return new Sent(t, null);
+    }
+
+    /** A market caravan's escort: the post's assigned guards who are fit, up to its slots; none when nobody is assigned. */
+    private static List<ICitizenData> assignedEscort(final IColony mine, final BuildingCaravanPost post) {
+        try {
+            final CaravanGuardsModule guards = CaravanGuardsModule.of(post);
+            if (guards == null || guards.count() == 0) {
+                return new ArrayList<>();
+            }
+            return Campaigns.escortFor(mine, post, BuildingCaravanPost.slots(post.getBuildingLevel()));
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[caravan] no escort for {}'s market caravan: {}", mine.getName(), t.toString());
+            return new ArrayList<>();
+        }
     }
 
     /**
@@ -672,8 +694,10 @@ public final class Caravans extends SavedData {
                 if (guard == null) {
                     continue;                      // died before the caravan left
                 }
-                if (!(guard.getWorkBuilding() instanceof BuildingWarRoom) || !Standing.isGuard(guard)) {
-                    Standing.setOnCampaign(guard, false);   // let go from the War Room meanwhile
+                // any guard hut will do: since 0.4.1 the escort is the post's assigned guards, from a guard tower as
+                // well as the War Room; and a trip of 0.4.0 still leaving has the War Room's, which are guards too
+                if (!(guard.getWorkBuilding() instanceof AbstractBuildingGuards) || !Standing.isGuard(guard)) {
+                    Standing.setOnCampaign(guard, false);   // no longer a guard meanwhile: he stays
                     continue;
                 }
                 kept.add(id);
@@ -1404,6 +1428,11 @@ public final class Caravans extends SavedData {
                 visibleCarters(level);
             } catch (final Throwable t) {
                 Warfare.LOGGER.debug("[caravan] carter sweep: {}", t.toString());
+            }
+            try {
+                CaravanGuardsModule.prune(level);
+            } catch (final Throwable t) {
+                Warfare.LOGGER.debug("[caravan] guard lists: {}", t.toString());
             }
             try {
                 BirdFlight.sweep(level);

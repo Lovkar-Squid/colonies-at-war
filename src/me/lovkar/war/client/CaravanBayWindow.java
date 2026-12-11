@@ -158,7 +158,7 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         }
         final ButtonImage more = findPaneOfTypeByID("moreguards", ButtonImage.class);
         if (more != null) {
-            more.setHandler(clicked -> escort = Math.min(moduleView.escortMax(), escort + 1));
+            more.setHandler(clicked -> escort = Math.min(moduleView.slots(), escort + 1));
         }
         final ButtonImage go = findPaneOfTypeByID("send", ButtonImage.class);
         if (go != null) {
@@ -260,10 +260,10 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
 
     private void refresh() {
         choose();
-        if (escort < 0 && (moduleView.escortMax() > 0 || moduleView.level() > 0)) {
-            escort = Math.min(moduleView.escortMax(), moduleView.guardsFit());
+        if (escort < 0 && (moduleView.slots() > 0 || moduleView.level() > 0)) {
+            escort = Math.min(moduleView.slots(), moduleView.guardsFit());
         }
-        escort = Math.max(0, Math.min(moduleView.escortMax(), escort));
+        escort = Math.max(0, Math.min(moduleView.slots(), escort));
         final CaravanBayModuleView.Place place = moduleView.place(selected);
 
         final Text status = findPaneOfTypeByID("status", Text.class);
@@ -271,7 +271,7 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
             status.setText(moduleView.level() <= 0
                     ? Component.translatable("com.colonies_at_war.gui.caravan.unbuilt").withStyle(ChatFormatting.DARK_RED)
                     : Component.translatable("com.colonies_at_war.gui.caravan.status", moduleView.level(),
-                            Count.of(Count.Noun.STACK, moduleView.cap()), Count.of(Count.Noun.GUARD, moduleView.escortMax())).withStyle(ChatFormatting.BLACK));
+                            Count.of(Count.Noun.STACK, moduleView.cap()), Count.of(Count.Noun.GUARD, moduleView.slots())).withStyle(ChatFormatting.BLACK));
         }
         final Text dest = findPaneOfTypeByID("dest", Text.class);
         final Text destInfo = findPaneOfTypeByID("destinfo", Text.class);
@@ -308,10 +308,12 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         }
         final Text guards = findPaneOfTypeByID("escort", Text.class);
         if (guards != null) {
-            // the number the player chose stays; the line says how many of them the War Room can really spare
+            // the number the player chose stays; the line says how many of them can really go: the post's assigned guards,
+            // or with none assigned the War Room's
             final int fit = moduleView.guardsFit();
             guards.setText((escort <= fit
-                    ? Component.translatable("com.colonies_at_war.gui.caravan.escort", escort, moduleView.escortMax(), fit)
+                    ? Component.translatable(moduleView.assignedGuards() ? "com.colonies_at_war.gui.caravan.escort_post"
+                            : "com.colonies_at_war.gui.caravan.escort", escort, moduleView.slots(), fit)
                     : fit <= 0 ? Component.translatable("com.colonies_at_war.gui.caravan.escort_none", escort)
                     : Component.translatable("com.colonies_at_war.gui.caravan.escort_short", escort, fit))
                     .withStyle(ChatFormatting.BLACK));
@@ -322,7 +324,7 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         }
         final ButtonImage more = findPaneOfTypeByID("moreguards", ButtonImage.class);
         if (more != null) {
-            more.setEnabled(escort < moduleView.escortMax());
+            more.setEnabled(escort < moduleView.slots());
         }
         final ButtonImage prev = findPaneOfTypeByID("prev", ButtonImage.class);
         if (prev != null) {

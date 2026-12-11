@@ -15,6 +15,7 @@ import me.lovkar.war.campaign.Terms;
 import me.lovkar.war.colony.BuilderRequests;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
+import me.lovkar.war.colony.CaravanGuardsModule;
 import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Rights;
 import me.lovkar.war.colony.Standing;
@@ -47,7 +48,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * them off, tear a neighbour's lines up, send the caravan. The Allies tab: offer, accept, refuse,
  * leave and stay, and mark the letters read. The Market tab: offer, accept and call off a trade, ask
  * an ally for goods, pass a builder's request to the allies, and take on or call off an ask or a call
- * for help.
+ * for help. The Guards tab: assign a guard of the colony to the post, or take him off.
  *
  * <p>Every one is checked again here, whatever the window thought: the block must be a Caravan
  * Post, the player must be its colony's owner or an officer ({@link Rights#canAct}) - marking the
@@ -61,8 +62,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * @param ref    the trade or the ask it is about; for a trade offer, how many are wanted back
  * @param text   the item, for a load or an ask; caravan or bird, for a send; "give want" item ids for
  *               a trade offer; a builder request's token, for a call for help
- * @param number how many items (for a trade offer, how many are given), how many guards, or which
- *               builder request in the list, counted from 1
+ * @param number how many items (for a trade offer, how many are given), how many guards, which
+ *               builder request in the list, counted from 1, or the citizen id of a guard to assign
  */
 public record CaravanActionMessage(BlockPos post, String verb, int colony, long ref, String text, int number)
         implements CustomPacketPayload {
@@ -105,6 +106,10 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
     public static final String HELP_ACCEPT = "help_accept";
     /** Call for help {@code ref} called off by the asker, or given up by the ally who took it. */
     public static final String HELP_CANCEL = "help_cancel";
+    /** The colony's guard with citizen id {@code number} assigned to this post's Guards tab (moved here from another post). */
+    public static final String GUARD_ASSIGN = "guard_assign";
+    /** The guard with citizen id {@code number} taken off this post's Guards tab. */
+    public static final String GUARD_UNASSIGN = "guard_unassign";
 
     /** Two item ids, for a trade offer, have room; anything longer is cut. */
     private static final int MOST_TEXT = 192;
@@ -166,7 +171,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
     /** Every verb the tabs may send; anything else is dropped before it is looked at. */
     private static final java.util.Set<String> VERBS = java.util.Set.of(LOAD, UNLOAD, CLEAR, SEND, ALLY_OFFER, ALLY_ACCEPT,
             ALLY_REFUSE, ALLY_LEAVE, ALLY_STAY, LETTERS_READ, TRADE_OFFER, TRADE_ACCEPT, TRADE_CANCEL, ASK, ASK_ACCEPT,
-            ASK_CANCEL, HELP_POST, HELP_ACCEPT, HELP_CANCEL);
+            ASK_CANCEL, HELP_POST, HELP_ACCEPT, HELP_CANCEL, GUARD_ASSIGN, GUARD_UNASSIGN);
 
     /** The rate limit, emptied: for the rig. */
     public static void resetRateForTests() {
@@ -281,6 +286,9 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
             case TRADE_OFFER, TRADE_ACCEPT, TRADE_CANCEL, ASK, ASK_ACCEPT, ASK_CANCEL, HELP_POST, HELP_ACCEPT, HELP_CANCEL -> {
                 return market(level, mine, v, colony, ref, what, number);
             }
+            case GUARD_ASSIGN, GUARD_UNASSIGN -> {
+                return guards(mine, postBuilding, v, number);
+            }
             default -> {
                 // the bay's own verbs, below
             }
@@ -351,6 +359,33 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 return no(Terms.reason("com.colonies_at_war.caravan.no.verb"));
             }
         }
+    }
+
+    /**
+     * The Guards tab's two verbs, for the post's window and for {@code /caravan guards assign|unassign}: the guard
+     * with citizen id {@code citizen} onto or off this post's list. Who may has already been checked; the post must
+     * be one of {@code mine}'s, and {@link CaravanGuardsModule#assign} checks the rest - a guard of this colony, not
+     * already here, a free slot for the post's level.
+     */
+    public static Answer guards(final IColony mine, final BuildingCaravanPost post, final String verb, final int citizen) {
+        if (post == null || mine == null || post.getColony() == null || post.getColony().getID() != mine.getID()) {
+            return no(Terms.reason("com.colonies_at_war.caravan.no.post"));
+        }
+        final boolean assign = GUARD_ASSIGN.equals(verb);
+        final CaravanGuardsModule.Done done = assign ? CaravanGuardsModule.assign(post, citizen) : CaravanGuardsModule.unassign(post, citizen);
+        if (done.reason() != null) {
+            return no(done.reason());
+        }
+        final CaravanGuardsModule module = CaravanGuardsModule.of(post);
+        final int count = module == null ? 0 : module.count();
+        final int slots = BuildingCaravanPost.slots(post.getBuildingLevel());
+        post.markDirty();
+        if (done.from() != null) {
+            done.from().markDirty();
+        }
+        final String name = done.guard() == null ? String.valueOf(citizen) : done.guard().getName();
+        return yes(Component.translatable(!assign ? "com.colonies_at_war.guards.done.unassign"
+                : done.from() != null ? "com.colonies_at_war.guards.done.move" : "com.colonies_at_war.guards.done.assign", name, count, slots));
     }
 
     /** What stays on the manifest for a colony after a trip left, as a sentence to add; nothing when it was all taken. */

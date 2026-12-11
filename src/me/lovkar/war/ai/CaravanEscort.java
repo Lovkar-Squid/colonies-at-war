@@ -10,13 +10,13 @@ import com.minecolonies.api.entity.ai.statemachine.states.AIBlockingEventType;
 import com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState;
 import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
+import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.colony.jobs.AbstractJobGuard;
 import com.minecolonies.core.entity.ai.workers.guard.AbstractEntityAIGuard;
 import com.minecolonies.core.entity.other.SittingEntity;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.campaign.Caravans;
-import me.lovkar.war.colony.BuildingWarRoom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,9 +27,9 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * A caravan's escort on the walk out: the War Room's guards fall in behind the carter while he
- * packs, wait with him at the road and walk out beside him and the pack llama, so the caravan
- * leaves town as one company.
+ * A caravan's escort on the walk out: its guards - the post's assigned guards, or the War Room's
+ * lent ones - fall in behind the carter while he packs, wait with him at the road and walk out
+ * beside him and the pack llama, so the caravan leaves town as one company.
  *
  * <p>A guard runs MineColonies' own guard AI, which would keep him on his patrol. For as long as
  * his caravan is {@code leaving}, that AI gets one thing more: an AI-blocking event at the head of
@@ -156,7 +156,7 @@ public final class CaravanEscort {
             try {
                 final AbstractEntityCitizen me = data.getEntity().orElse(null);
                 if (me == null || !me.isAlive() || !(me.level() instanceof ServerLevel level)
-                        || !(data.getWorkBuilding() instanceof BuildingWarRoom)) {
+                        || !(data.getWorkBuilding() instanceof AbstractBuildingGuards)) {
                     return false;
                 }
                 final Caravans.Trip trip = Caravans.escorting(level, data.getColony().getID(), data.getId());

@@ -20,7 +20,9 @@ import com.minecolonies.core.entity.pathfinding.Pathfinding;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobRaiderPathing;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
+import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.BuildingWarRoom;
+import me.lovkar.war.colony.CaravanGuardsModule;
 import me.lovkar.war.colony.Standing;
 import me.lovkar.war.compat.Kingdoms;
 import net.minecraft.core.BlockPos;
@@ -692,10 +694,24 @@ public class Campaigns extends SavedData {
         return entity != null && entity.isAlive() && WorldUtil.isEntityBlockLoaded(entity.level(), entity.blockPosition());
     }
 
-    /** The War Room's guards who are fit to leave, up to {@code wanted} (0 = all of them). */
+    /** Whether this citizen is at home, on his feet and in loaded ground - fit to leave with a warband or a caravan. */
+    public static boolean fitToLeave(final ICitizenData citizen) {
+        try {
+            return citizen != null && citizen.getColony() != null && fit(citizen, citizen.getColony().getTravellingManager());
+        } catch (final Throwable t) {
+            return false;
+        }
+    }
+
+    /** The guards of this hut - the War Room or any other - who are fit to leave, up to {@code wanted} (0 = all of them). */
     private static List<ICitizenData> fitGuards(final IBuilding room, final ITravellingManager travel, final int wanted) {
+        return fitOf(room.getAllAssignedCitizen(), travel, wanted);
+    }
+
+    /** The guards among these who are fit to leave, in their order, up to {@code wanted} (0 = all of them). */
+    private static List<ICitizenData> fitOf(final Iterable<ICitizenData> who, final ITravellingManager travel, final int wanted) {
         final List<ICitizenData> warband = new ArrayList<>();
-        for (final ICitizenData guard : ((BuildingWarRoom) room).getAllAssignedCitizen()) {
+        for (final ICitizenData guard : who) {
             if (!Standing.isGuard(guard) || !fit(guard, travel)) {
                 continue;
             }
@@ -708,8 +724,9 @@ public class Campaigns extends SavedData {
     }
 
     /**
-     * A caravan's escort: up to {@code wanted} of the War Room's guards who are fit to leave right
-     * now, the warband's own rule. Empty when none are wanted or the colony has no War Room.
+     * A caravan's escort in 0.4.0: up to {@code wanted} of the War Room's guards who are fit to leave right
+     * now, the warband's own rule. Empty when none are wanted or the colony has no War Room. A caravan of a
+     * post goes by {@link #escortFor(IColony, BuildingCaravanPost, int)}.
      */
     public static List<ICitizenData> escortFor(final IColony colony, final int wanted) {
         if (colony == null || wanted <= 0) {
@@ -720,6 +737,56 @@ public class Campaigns extends SavedData {
             return new ArrayList<>();
         }
         return fitGuards(room, colony.getTravellingManager(), wanted);
+    }
+
+    /**
+     * The escort of a caravan from this post: up to {@code wanted} of the guards assigned to it in its Guards tab
+     * who are fit to leave right now. Only when the post has no guard assigned at all does the War Room lend its own
+     * fit guards, as in 0.4.0 - and then none who is assigned to a post. The caller caps {@code wanted} at the
+     * post's slots.
+     */
+    public static List<ICitizenData> escortFor(final IColony colony, final BuildingCaravanPost post, final int wanted) {
+        if (colony == null || wanted <= 0) {
+            return new ArrayList<>();
+        }
+        final CaravanGuardsModule guards = CaravanGuardsModule.of(post);
+        final List<ICitizenData> assigned = guards == null ? List.of() : guards.guards();
+        if (!assigned.isEmpty()) {
+            return fitOf(assigned, colony.getTravellingManager(), wanted);
+        }
+        return lent(colony, wanted);
+    }
+
+    /** The War Room's fit guards that are assigned to no Caravan Post, up to {@code wanted} (0 = all of them). */
+    private static List<ICitizenData> lent(final IColony colony, final int wanted) {
+        final IBuilding room = warRoom(colony);
+        if (room == null) {
+            return new ArrayList<>();
+        }
+        final List<ICitizenData> free = new ArrayList<>();
+        for (final ICitizenData guard : room.getAllAssignedCitizen()) {
+            if (guard != null && CaravanGuardsModule.postOf(colony, guard.getId()) == null) {
+                free.add(guard);
+            }
+        }
+        return fitOf(free, colony.getTravellingManager(), wanted);
+    }
+
+    /**
+     * How many guards could ride with a caravan of this post right now: its assigned guards who are fit, or - with
+     * none assigned - the War Room's fit guards it would lend. Not capped at the slots: the bay says both numbers.
+     */
+    public static int escortFit(final IColony colony, final BuildingCaravanPost post) {
+        try {
+            final CaravanGuardsModule guards = CaravanGuardsModule.of(post);
+            final List<ICitizenData> assigned = guards == null ? List.of() : guards.guards();
+            if (!assigned.isEmpty()) {
+                return fitOf(assigned, colony.getTravellingManager(), 0).size();
+            }
+            return lent(colony, 0).size();
+        } catch (final Throwable t) {
+            return 0;
+        }
     }
 
     /** How many of the War Room's guards could leave right now. */
@@ -2519,17 +2586,15 @@ public class Campaigns extends SavedData {
      * <p>MineColonies respawns a traveller invisible and leaves it to the job that sent him to
      * turn him visible again - the Nether Worker does. If this data were ever lost mid-campaign
      * the timer would bring the men back that way and nothing would fix them; so once in a while
-     * every War Room guard who is invisible and in no campaign is made visible.</p>
+     * every guard who is invisible and in no campaign and on no caravan is made visible. Every guard of the
+     * colony, not only the War Room's: since 0.4.1 a guard tower's guard rides with the caravans of the post
+     * he is assigned to, and one whose trip is gone comes back the same way.</p>
      */
     public static void sweep(final ServerLevel level) {
         final Campaigns data = of(level);
         try {
             for (final IColony colony : IColonyManager.getInstance().getColonies(level)) {
-                final IBuilding room = warRoom(colony);
-                if (room == null) {
-                    continue;
-                }
-                for (final ICitizenData guard : ((BuildingWarRoom) room).getAllAssignedCitizen()) {
+                for (final ICitizenData guard : CaravanGuardsModule.colonyGuards(colony)) {
                     if (guard == null || data.inCampaign(colony.getID(), guard.getId()) || data.held(colony.getID(), guard.getId())
                             || Caravans.holds(level, colony.getID(), guard.getId())) {
                         continue;

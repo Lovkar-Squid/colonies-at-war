@@ -231,7 +231,7 @@ public class Warfare {
                             .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
                             .createBuildingEntry());
 
-    /** Where a colony's goods set out for its neighbours: a carter, a pack llama and the guards it spares. */
+    /** Where a colony's goods set out for its neighbours: a carter, a pack llama or a wagon, and the guards assigned to it. */
     public static final DeferredHolder<BuildingEntry, BuildingEntry> CARAVAN_POST =
             BUILDINGS.register(CARAVAN_POST_ID.getPath(),
                     () -> new BuildingEntry.Builder()
@@ -244,6 +244,7 @@ public class Warfare {
                             .addBuildingModuleProducer(CaravanModules.ALLIES)
                             .addBuildingModuleProducer(CaravanModules.MARKET)
                             .addBuildingModuleProducer(CaravanModules.LOFT)
+                            .addBuildingModuleProducer(CaravanModules.GUARDS)
                             .addBuildingModuleProducer(BuildingModules.STATS_MODULE)
                             .createBuildingEntry());
 
