@@ -231,7 +231,7 @@ public final class Ambush {
         final Result result = new Result(driven, bandits, worth, taken, hurt, fell);
         tell(level, mine, t, result, escort.isEmpty());
         Warfare.LOGGER.info("[caravan] {}'s caravan to {} was ambushed: {} bandits against an escort worth {} of {} guard(s): {}, {} item(s) taken, "
-                        + "{} wounded, {} fallen", t.fromName, t.toName, bandits, String.format("%.1f", worth), escort.size(),
+                        + "{} wounded, {} fallen", t.fromName, t.toName, bandits, String.format(java.util.Locale.ROOT, "%.1f", worth), escort.size(),
                 driven ? "driven off" : "lost", taken, hurt.size(), fell.size());
         return result;
     }
@@ -261,7 +261,8 @@ public final class Ambush {
             args = new Object[]{t.toName, hurt, fell};
         } else {
             key = alone ? "com.colonies_at_war.caravan.letter.ambush_alone" : "com.colonies_at_war.caravan.letter.ambush_lost";
-            args = new Object[]{t.toName, Count.arg(Count.Noun.ITEM, r.taken()), Count.arg(Count.Noun.ITEM, t.setOutWith), hurt, fell};
+            // "32 of 64 items taken": the noun once, on the second number
+            args = new Object[]{t.toName, String.valueOf(r.taken()), Count.arg(Count.Noun.ITEM, t.setOutWith), hurt, fell};
         }
         Caravans.notify(level, mine, t.from, t.to, key, true, args);
         // the war log is plain text, like every line of it
