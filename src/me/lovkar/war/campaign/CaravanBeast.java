@@ -212,7 +212,6 @@ public final class CaravanBeast {
         return made;
     }
 
-    /** One animal of the team, not yet placed. */
     /**
      * The dye of the horses' leather armour, or -1 for none: the colony's team colour under the Mantle wagon (its look, decided
      * now on the server), vanilla red for the level 5 team of every other look, nothing below level 5.
@@ -232,6 +231,7 @@ public final class CaravanBeast {
         return rgb == null ? PLAIN : rgb & 0xFFFFFF;
     }
 
+    /** One animal of the team, not yet placed. */
     private static Animal make(final ServerLevel level, final Caravans.Trip trip, final Team team, final int post, final Variant coat,
                                final int index, final int armour) {
         switch (team) {

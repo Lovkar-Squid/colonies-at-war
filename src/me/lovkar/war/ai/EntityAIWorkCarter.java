@@ -240,17 +240,23 @@ public class EntityAIWorkCarter extends AbstractEntityAIBasic<JobCarter, Buildin
      * the wagon being made wherever he gave up (once seen 110 blocks off).
      */
     private void formAtRoad(final Caravans.Trip t, final int within) {
-        if (atPost(worker, building, within)) {
+        bringToRoad(t, worker, building, within);
+    }
+
+    /** {@link #formAtRoad} for any carter and post (the clock's last resort uses it too). */
+    public static void bringToRoad(final Caravans.Trip t, final AbstractEntityCitizen carter, final BuildingCaravanPost post,
+                                   final int within) {
+        if (carter == null || post == null || atPost(carter, post, within)) {
             return;
         }
-        final BlockPos road = building.tag("road");
-        final BlockPos from = worker.blockPosition();
-        final BlockPos stand = world.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, road);
-        final BlockPos to = road.equals(building.getPosition()) || stand.getY() < road.getY() ? road.above() : stand;
-        worker.getNavigation().stop();
-        worker.teleportTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5);
+        final BlockPos road = post.tag("road");
+        final BlockPos from = carter.blockPosition();
+        final BlockPos stand = carter.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, road);
+        final BlockPos to = road.equals(post.getPosition()) || stand.getY() < road.getY() ? road.above() : stand;
+        carter.getNavigation().stop();
+        carter.teleportTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5);
         Warfare.LOGGER.info("[caravan] carter {} could not reach {}'s post ({} blocks off): the caravan forms at its road",
-                worker.getCitizenData().getName(), t.fromName, (int) Math.sqrt(from.distSqr(road)));
+                carter.getCitizenData() == null ? "?" : carter.getCitizenData().getName(), t.fromName, (int) Math.sqrt(from.distSqr(road)));
     }
 
     /** Packing at the loading tag: three seconds of work, then the lid. */

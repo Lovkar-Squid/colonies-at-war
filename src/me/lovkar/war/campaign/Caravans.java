@@ -99,10 +99,13 @@ public final class Caravans extends SavedData {
      */
     public static final int LEAVE_TIMEOUT = 3000;
     /**
-     * The last resort: a caravan still leaving this long after the order goes on paper even with its carter here (ten minutes,
-     * logged as a warning). A carter whose AI runs is on the road long before.
+     * The last resort: a caravan still leaving this long after the order (ten minutes, logged as a warning) has its procession
+     * formed at the post's road by the clock itself, round its carter, and goes after {@link #FORM_SHOW}: never on paper while he
+     * is here. A carter whose AI runs is on the road long before.
      */
     public static final int LEAVE_LIMIT = 4 * LEAVE_TIMEOUT;
+    /** How long a procession the clock formed at the road stands there before it goes: ten seconds. */
+    public static final int FORM_SHOW = 200;
     /** How long a caravan waits for its carter's entity to appear before it leaves without the walk-out: 30 seconds. */
     public static final int CARTER_WAIT = 600;
     /** A caravan mends standing with the same colony at most once in this many hours. */
@@ -234,6 +237,8 @@ public final class Caravans extends SavedData {
 
     /** Transient: trips whose carter has walked them out and that may leave now. */
     private static final Set<Long> READY = ConcurrentHashMap.newKeySet();
+    /** Transient: trips whose procession the clock formed at the road itself (the last resort), and when. */
+    private static final Map<Long, Long> FORMED = new ConcurrentHashMap<>();
     /** Transient: when each message last went to managers, so the same one is not repeated a minute later. */
     private static final Map<String, Long> TOLD = new ConcurrentHashMap<>();
 
@@ -722,6 +727,7 @@ public final class Caravans extends SavedData {
         t.home = t.arrive + Math.max(1, t.travel);
         t.phase = OUT;
         READY.remove(t.id);
+        FORMED.remove(t.id);
         final IColony mine = colony(level, t.from);
         Ambush.decide(t, mine);         // bandits, rarely, on a long road: settled now, played out by the clock
         if (mine != null) {
@@ -1139,10 +1145,17 @@ public final class Caravans extends SavedData {
                             if (READY.contains(t.id) || (!here && !(now - t.sent < CARTER_WAIT && carterComing(server, t)))) {
                                 changed |= leave(server, t, now);
                             } else if (now - t.sent >= LEAVE_LIMIT) {
-                                // the last resort, never reached by a carter whose AI runs: whatever held him, the caravan goes
-                                Warfare.LOGGER.warn("[caravan] {}'s caravan to {} leaves on paper: its carter did not walk it out in {} ticks",
-                                        t.fromName, t.toName, now - t.sent);
-                                changed |= leave(server, t, now);
+                                // the last resort, never reached by a carter whose AI runs: whatever held him, the procession forms
+                                // at the post's road round him, stands there a few seconds and goes; never on paper while he is here
+                                final long formed = FORMED.computeIfAbsent(t.id, k -> now);
+                                if (formed == now) {
+                                    Warfare.LOGGER.warn("[caravan] {}'s caravan to {}: its carter did not walk it out in {} ticks; it forms at the road",
+                                            t.fromName, t.toName, now - t.sent);
+                                }
+                                formAtRoad(levelOf(server, t.dim), t, hand, formed == now);
+                                if (now - formed >= FORM_SHOW) {
+                                    changed |= leave(server, t, now);
+                                }
                             }
                         }
                     }
@@ -1186,6 +1199,24 @@ public final class Caravans extends SavedData {
         // in ground that is not loaded the caravan goes on paper at once, as it always did: nobody can see it
         return mine != null && mine.getCitizenManager().getCivilian(t.carter) != null
                 && WorldUtil.isBlockLoaded(level, BlockPos.of(t.post));
+    }
+
+    /**
+     * The procession of the clock's last resort: the carter brought to the post's road, his animals spawned at his heel and the
+     * wagon made behind them there, as his own walk-out would have; each call only does what is not done yet (after the first he
+     * is brought back only if he strays from the post, not every time the animals jostle him).
+     */
+    private static void formAtRoad(final ServerLevel level, final Trip t, final AbstractEntityCitizen carter, final boolean first) {
+        final IColony mine = colony(level, t.from);
+        final IBuilding b = mine == null ? null : mine.getServerBuildingManager().getBuilding(BlockPos.of(t.post));
+        final BuildingCaravanPost post = b instanceof BuildingCaravanPost p ? p : null;
+        me.lovkar.war.ai.EntityAIWorkCarter.bringToRoad(t, carter, post,
+                first ? me.lovkar.war.ai.EntityAIWorkCarter.HITCH : me.lovkar.war.ai.EntityAIWorkCarter.FORM);
+        CaravanBeast.spawn(t, carter);
+        CaravanBeast.heel(t, carter);
+        if (post != null && me.lovkar.war.ai.EntityAIWorkCarter.atPost(carter, post, me.lovkar.war.ai.EntityAIWorkCarter.HITCH)) {
+            CaravanWagon.ensure(t, carter);
+        }
     }
 
     /** The trip's carter, alive and standing in loaded ground, or null. */
@@ -1804,6 +1835,7 @@ public final class Caravans extends SavedData {
     /** Forgotten when the server stops: the transient maps belong to one run. */
     public static void forget() {
         READY.clear();
+        FORMED.clear();
         TOLD.clear();
         CaravanBeast.forget();
         CaravanWagon.forget();

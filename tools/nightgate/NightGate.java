@@ -86,6 +86,9 @@ import java.util.function.BooleanSupplier;
  * bed, and the caravan walks out.</li>
  * <li>Loaded goods stay in the post: 40 loaves for a 32-loaf line. Forty times over, the couriers' own rule leaves the 32 and
  * takes only the 8 spare; then the carter is made hungry and given two minutes: the 32 are still in the post.</li>
+ * <li>The clock's last resort: a level 4 caravan ten minutes past its order (its send time set back), the carter's own AI
+ * stilled 30 blocks from the post. It does not leave on paper: the clock brings him to the road, the horses and the wagon
+ * appear there, the procession stands a few seconds, and the caravan is on the road with its wagon.</li>
  * </ol>
  */
 @Mod("nightgate")
@@ -442,6 +445,45 @@ public final class NightGate {
                     loadedBread() == 32 && bread() >= 32,
                     bread() + " loaves in the post, line loaded " + loadedBread() + "; the carter carries " + pockets
                             + ", saturation " + round(carter.getSaturation()));
+            in(20, this::lastResort);
+        });
+    }
+
+    // ------------------------------------------------------------------ 6. the clock's last resort
+
+    private void lastResort() {
+        level.setDayTime(MORNING);
+        final AbstractEntityCitizen hand = entity();
+        if (hand == null) {
+            check("6. the carter is in the world for the last resort", false, "no entity");
+            finish();
+            return;
+        }
+        // his own AI stilled and he far from the post: only the clock can bring this caravan out
+        hand.getNavigation().stop();
+        hand.setNoAi(true);
+        final BlockPos at = surface(post.getPosition().getX(), post.getPosition().getZ() + 30);
+        hand.teleportTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        if (!send("6. last resort", 4)) {
+            hand.setNoAi(false);
+            return;
+        }
+        obs.trip.sent = now() - Caravans.LEAVE_LIMIT;
+        LOGGER.info("[nightgate] 6. the carter stands {} blocks from the post, his AI stilled; the caravan is ten minutes late",
+                (int) Math.sqrt(hand.blockPosition().distSqr(post.getPosition())));
+        until(this::gone, Caravans.FORM_SHOW + 300, () -> {
+            final Obs o = obs;
+            hand.setNoAi(false);
+            check("6. last resort: the wagon appears within " + EntityAIWorkCarter.FORM + " blocks of the post's loading spot or road",
+                    o.wagon != null && o.wagonFromPost >= 0 && o.wagonFromPost <= EntityAIWorkCarter.FORM,
+                    o.wagon == null ? "no wagon" : round(o.wagonFromPost) + " blocks, " + round(o.carterAtWagon) + " from the carter");
+            check("6. last resort: the two horses of a level 4 post are there", o.horses == 2, o.horses + " horse(s)");
+            check("6. last resort: the procession stands at the road a few seconds, then goes on the road with its wagon, not on paper",
+                    Caravans.OUT.equals(o.trip.phase) && o.leftAt - o.sentAt >= Caravans.FORM_SHOW - 20 && o.wagon != null
+                            && o.wagon.isRemoved() && CaravanWagon.displayFor(level, o.trip.id) == null,
+                    "phase " + o.trip.phase + " after " + (o.leftAt < 0 ? "-" : String.valueOf(o.leftAt - o.sentAt)) + " ticks, ready "
+                            + o.readySeen);
+            home(o);
             finish();
         });
     }
