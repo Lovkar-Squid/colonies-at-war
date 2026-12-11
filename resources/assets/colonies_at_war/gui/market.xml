@@ -6,7 +6,7 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.market.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
     <button id="pagebuilders" size="50 15" pos="17 25" color="black" textscale="0.8"
@@ -24,14 +24,14 @@
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="50 15"
             label="$(com.colonies_at_war.gui.market.page_propose)"/>
-    <text id="status" size="168 9" pos="11 42" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
+    <text id="status" size="165 9" pos="14 42" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
 
     <!-- what this colony's builders wait for, each with "Ask allies"; a list row is 8 narrower
          than the list (the scrollbar), so everything in a row ends by x 158 -->
     <view id="builderspage" size="190 190" pos="0 52">
-        <text id="buildershint" size="168 14" pos="11 0" color="black" textscale="0.6" wrap="true"
+        <text id="buildershint" size="165 14" pos="14 0" color="black" textscale="0.6" wrap="true"
               label="$(com.colonies_at_war.gui.market.builders_hint)"/>
-        <list id="requests" size="168 168" pos="11 16"
+        <list id="requests" size="165 168" pos="14 16"
               emptytext="$(com.colonies_at_war.gui.market.no_requests)" emptycolor="black">
             <box size="100% 30" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 3"/>
@@ -49,7 +49,7 @@
 
     <!-- every trade, ask and call for help: those waiting for us first -->
     <view id="dealspage" size="190 190" pos="0 52">
-        <list id="deals" size="168 184" pos="11 0"
+        <list id="deals" size="165 184" pos="14 0"
               emptytext="$(com.colonies_at_war.gui.market.no_deals)" emptycolor="black">
             <box size="100% 36" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 3"/>
@@ -70,9 +70,9 @@
 
     <!-- a trade or an ask to one ally: who, what you give, what you want -->
     <view id="proposepage" size="190 190" pos="0 52">
-        <button id="prev" size="14 15" pos="11 0" color="black" label="&lt;"
+        <button id="prev" size="14 15" pos="14 0" color="black" label="&lt;"
                 source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
-        <text id="ally" size="136 9" pos="27 4" color="black" textalign="MIDDLE" textscale="0.85" wrap="true"/>
+        <text id="ally" size="133 9" pos="30 4" color="black" textalign="MIDDLE" textscale="0.85" wrap="true"/>
         <button id="next" size="14 15" pos="165 0" color="black" label="&gt;"
                 source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
         <button id="modetrade" size="56 15" pos="36 17" color="black"
@@ -86,17 +86,17 @@
                 disabledsize="56 15"
                 label="$(com.colonies_at_war.gui.market.mode_ask)"/>
 
-        <view id="giverow" size="168 18" pos="11 35">
+        <view id="giverow" size="165 18" pos="14 35">
             <text id="givelabel" size="32 7" pos="0 6" color="black" textscale="0.6" wrap="true"
                   label="$(com.colonies_at_war.gui.market.you_give)"/>
             <itemicon id="giveicon" size="16 16" pos="33 1"/>
             <text id="givename" size="78 9" pos="51 5" color="black" textscale="0.65" wrap="true"/>
-            <input id="givecount" size="36 14" pos="132 2" maxlength="4"/>
+            <input id="givecount" size="36 14" pos="129 2" maxlength="4"/>
         </view>
-        <text id="wantlabel" size="32 7" pos="11 60" color="black" textscale="0.6" wrap="true"
+        <text id="wantlabel" size="32 7" pos="14 60" color="black" textscale="0.6" wrap="true"
               label="$(com.colonies_at_war.gui.market.you_want)"/>
-        <itemicon id="wanticon" size="16 16" pos="44 55"/>
-        <text id="wantname" size="78 9" pos="62 59" color="black" textscale="0.65" wrap="true"/>
+        <itemicon id="wanticon" size="16 16" pos="47 55"/>
+        <text id="wantname" size="78 9" pos="65 59" color="black" textscale="0.65" wrap="true"/>
         <input id="wantcount" size="36 14" pos="143 56" maxlength="4"/>
 
         <text id="find" size="26 11" pos="15 77" color="black" textscale="0.8"
@@ -105,7 +105,7 @@
         <text id="pickhint" size="58 14" pos="121 75" color="black" textscale="0.55" wrap="true"
               label="$(com.colonies_at_war.gui.market.pick_hint)"/>
 
-        <list id="items" size="168 68" pos="11 91"
+        <list id="items" size="165 68" pos="14 91"
               emptytext="$(com.colonies_at_war.gui.caravan.nothing_found)" emptycolor="black">
             <box size="100% 17" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 0"/>
@@ -119,7 +119,7 @@
             </box>
         </list>
 
-        <text id="why" size="108 20" pos="11 162" color="black" textscale="0.55" wrap="true"/>
+        <text id="why" size="108 20" pos="14 162" color="black" textscale="0.55" wrap="true"/>
         <button id="propose" size="56 17" pos="123 163" color="black"
                 source="minecolonies:textures/gui/builderhut/builder_button_small.png"
                 disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"

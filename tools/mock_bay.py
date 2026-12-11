@@ -13,16 +13,20 @@ import mockwindow as mw
 fill = cf.fill
 
 
-def load_page():
+def load_page(empty=False):
     texts = {
-        "status": (fill("gui.caravan.status", 3, 9, 6), "black"),
+        "status": (fill("gui.caravan.status", 3, cf.stacks(9), cf.guards(6)), "black"),
         "dest": (fill("gui.caravan.dest_ally", "Millbrook"), "black"),
         "destinfo": (fill("gui.caravan.dest_info", 400, 3), "dark_gray"),
-        "loadinfo": (fill("gui.caravan.loaded", 2, 3, "Millbrook"), "black"),
-        "birdinfo": (fill("bird.no.too_much", 160, 3, 16, 2), "dark_gray"),
+        "loadinfo": (fill("gui.caravan.loaded", 2, cf.stacks(3), "Millbrook"), "black"),
+        "birdinfo": (fill("bird.no.too_much", cf.items(160), cf.stacks(3), cf.items(16), cf.stacks(2)), "dark_gray"),
         "escort": (fill("gui.caravan.escort", 2, 6, 4), "black"),
         "why": (fill("caravan.no.loaded", "Millbrook"), "dark_gray"),
     }
+    if empty:
+        texts["loadinfo"] = (fill("gui.caravan.capacity", cf.stacks(6)), "dark_gray")
+        texts["birdinfo"] = ("", "dark_gray")
+        texts["why"] = (fill("gui.caravan.load_first"), "dark_gray")
     lists = {
         "manifest": [
             {"icon": "iron_ingot", "what": ("64 Iron Ingot", "black"), "have": (fill("gui.caravan.here"), "dark_green"),
@@ -36,6 +40,8 @@ def load_page():
             {"icon": "cooked_beef", "name": ("Cooked Beef", "black"), "load": "Load"},
         ],
     }
+    if empty:
+        lists["manifest"] = []
     buttons = {"send": (fill("gui.caravan.send"), False), "sendbird": (fill("gui.caravan.send_bird"), False)}
     return mw.draw("caravanbay.xml", page="loadpage", texts=texts, lists=lists, buttons=buttons,
                    inputs={"search": "bre"}, hide=("roadpage",))
@@ -43,8 +49,8 @@ def load_page():
 
 def road_page():
     texts = {
-        "status": (fill("gui.caravan.status", 3, 9, 6), "black"),
-        "porch": (fill("gui.caravan.porch", 20), "dark_red"),
+        "status": (fill("gui.caravan.status", 3, cf.stacks(9), cf.guards(6)), "black"),
+        "porch": (fill("gui.caravan.porch", cf.items(20)), "dark_red"),
     }
     lists = {
         "carters": [
@@ -53,13 +59,13 @@ def road_page():
         ],
         "trips": [
             {"where": (fill("gui.caravan.trip.out", "Millbrook", 3), "black"),
-             "how": (fill("gui.caravan.trip.load", "2 guards", 90), "dark_gray")},
+             "how": (fill("gui.caravan.trip.load", cf.guards(2), cf.items(90)), "dark_gray")},
             {"where": (fill("gui.caravan.bird.incoming", "pigeon", "Farrow", 20), "black"),
-             "how": (fill("gui.caravan.bird.load", 12), "dark_gray")},
+             "how": (fill("gui.caravan.bird.load", cf.items(12)), "dark_gray")},
             {"where": (fill("gui.caravan.trip.arrived", "Ashgrove"), "black"),
-             "how": (fill("gui.caravan.trip.load_robbed", "no escort", 20, 8, 20), "dark_red")},
+             "how": (fill("gui.caravan.trip.load_robbed", "no escort", cf.items(20), 8, cf.items(20)), "dark_red")},
             {"where": (fill("gui.caravan.trip.back", "Millbrook", 6), "black"),
-             "how": (fill("gui.caravan.trip.load", "10 guards", 128), "dark_gray")},
+             "how": (fill("gui.caravan.trip.load", cf.guards(10), cf.items(128)), "dark_gray")},
         ],
     }
     return mw.draw("caravanbay.xml", page="roadpage", texts=texts, lists=lists,
@@ -68,6 +74,6 @@ def road_page():
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "bay.png"
-    mw.sheet([("Load page", load_page()), ("Road page", road_page())],
+    mw.sheet([("Load page", load_page()), ("Load, nothing loaded", load_page(True)), ("Road page", road_page())],
              "Caravan Post, the bay - layout mock from caravanbay.xml (not a game capture)", out)
     print("wrote", os.path.abspath(out))

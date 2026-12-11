@@ -6,7 +6,7 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.allies.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
     <button id="pagecolonies" size="56 15" pos="36 25" color="black" textscale="0.85"
@@ -19,12 +19,12 @@
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="56 15"
             label="$(com.colonies_at_war.gui.allies.page_letters)"/>
-    <text id="status" size="168 9" pos="11 42" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
+    <text id="status" size="165 9" pos="14 42" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
 
     <!-- every colony around, nearest first: four short lines and the one or two things to do;
          a list row is 8 narrower than the list (the scrollbar), so everything ends by x 158 -->
     <view id="coloniespage" size="190 190" pos="0 52">
-        <list id="colonies" size="168 184" pos="11 0"
+        <list id="colonies" size="165 184" pos="14 0"
               emptytext="$(com.colonies_at_war.gui.allies.alone)" emptycolor="black">
             <box size="100% 46" linewidth="0">
                 <text id="name" size="120 9" pos="2 1" color="black" textscale="0.8" wrap="true"/>
@@ -45,14 +45,14 @@
 
     <!-- the colony's last ten letters, newest first -->
     <view id="letterspage" size="190 190" pos="0 52">
-        <list id="letters" size="168 160" pos="11 0"
+        <list id="letters" size="165 160" pos="14 0"
               emptytext="$(com.colonies_at_war.gui.allies.no_letters)" emptycolor="black">
             <box size="100% 40" linewidth="0">
                 <text id="when" size="156 7" pos="2 1" color="black" textscale="0.55" wrap="true"/>
                 <text id="line" size="156 31" pos="2 8" color="black" textscale="0.6" wrap="true"/>
             </box>
         </list>
-        <text id="unreadinfo" size="104 14" pos="11 165" color="black" textscale="0.6" wrap="true"/>
+        <text id="unreadinfo" size="104 14" pos="14 165" color="black" textscale="0.6" wrap="true"/>
         <button id="markread" size="56 17" pos="123 163" color="black"
                 source="minecolonies:textures/gui/builderhut/builder_button_small.png"
                 disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"

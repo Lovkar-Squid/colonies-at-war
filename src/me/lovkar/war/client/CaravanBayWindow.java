@@ -293,8 +293,8 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text loadInfo = findPaneOfTypeByID("loadinfo", Text.class);
         if (loadInfo != null) {
             if (place == null || moduleView.linesFor(selected).isEmpty()) {
-                loadInfo.setText(Component.translatable("com.colonies_at_war.gui.caravan.nothing", moduleView.cap())
-                        .withStyle(ChatFormatting.DARK_GRAY));
+                loadInfo.setText(Component.translatable("com.colonies_at_war.gui.caravan.capacity",
+                        Count.of(Count.Noun.STACK, moduleView.cap())).withStyle(ChatFormatting.DARK_GRAY));
             } else {
                 final int loaded = moduleView.loadedStacks(selected);
                 final int wanted = moduleView.wantedStacks(selected);
@@ -344,7 +344,7 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
         final Text birdInfo = findPaneOfTypeByID("birdinfo", Text.class);
         if (birdInfo != null) {
             final Component why2 = birdWhyNot(place);
-            birdInfo.setText(why2 == null
+            birdInfo.setText(why2 != null && moduleView.wantedStacks(selected) <= 0 ? Component.empty() : why2 == null
                     ? Component.translatable("com.colonies_at_war.gui.caravan.bird_ready",
                             Component.translatable(Caravans.kindKey(place.bird())), minutes(place.birdTicks()),
                             moduleView.pigeonsHome(), moduleView.eaglesHome()).withStyle(ChatFormatting.DARK_GREEN)
@@ -384,7 +384,7 @@ public class CaravanBayWindow extends AbstractModuleWindow<CaravanBayModuleView>
             return Component.translatable("com.colonies_at_war.caravan.no.carter_busy");
         }
         if (moduleView.wantedStacks(selected) <= 0) {
-            return Component.translatable("com.colonies_at_war.caravan.no.manifest", place.name());
+            return Component.translatable("com.colonies_at_war.gui.caravan.load_first");
         }
         if (moduleView.loadedStacks(selected) <= 0) {
             return Component.translatable("com.colonies_at_war.caravan.no.loaded", place.name());

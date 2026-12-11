@@ -6,14 +6,14 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.wartable.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
-    <text id="state" size="168 10" pos="11 25" color="black" textalign="MIDDLE" textscale="0.8"/>
-    <text id="warband" size="168 14" pos="11 34" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
-    <text id="held" size="168 10" pos="11 48" color="black" textalign="MIDDLE" textscale="0.8"/>
+    <text id="state" size="165 10" pos="14 25" color="black" textalign="MIDDLE" textscale="0.8"/>
+    <text id="warband" size="165 14" pos="14 34" color="black" textalign="MIDDLE" textscale="0.7" wrap="true"/>
+    <text id="held" size="165 10" pos="14 48" color="black" textalign="MIDDLE" textscale="0.8"/>
 
-    <button id="recall" size="38 17" pos="11 58" color="black"
+    <button id="recall" size="38 17" pos="14 58" color="black"
             source="minecolonies:textures/gui/builderhut/builder_button_small.png"
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="38 17"
@@ -33,7 +33,7 @@
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="38 17"/>
 
-    <list id="targets" size="168 116" pos="11 79"
+    <list id="targets" size="165 116" pos="14 79"
           emptytext="$(com.colonies_at_war.gui.wartable.empty)" emptycolor="black">
         <box size="100% 46" linewidth="0">
             <text id="who" size="112 11" pos="3 2" color="black"/>
@@ -52,7 +52,7 @@
         </box>
     </list>
 
-    <list id="log" size="168 40" pos="11 196" emptytext="" emptycolor="black">
+    <list id="log" size="165 40" pos="14 196" emptytext="" emptycolor="black">
         <box size="100% 20" linewidth="0">
             <text id="line" size="156 20" pos="1 0" color="black" textscale="0.7" wrap="true"/>
         </box>

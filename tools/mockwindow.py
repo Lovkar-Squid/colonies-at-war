@@ -230,7 +230,18 @@ def draw(layout, page=None, texts=None, lists=None, buttons=None, inputs=None, h
                             draw_button(img, ax + cx, ry + cy, ccw, cch, cc.attrib.get("source"), cc.attrib.get("disabled"),
                                         label, cscale, enabled)
     pane(root, 0, 0)
+    strip(img)
     return img
+
+
+def strip(img):
+    """The building window's tab strip, drawn over the paper as the game does: the tabs reach x 13 of the window, from
+    y 12 to y 176 (measured in the 0.4.0 in-game test; cf.TAB_STRIP_RIGHT). It is a band of brown with a line at
+    the free paper's left edge, so that a pane drawn under it shows up."""
+    band = Image.new("RGBA", (cf.TAB_STRIP_RIGHT * ZOOM, 164 * ZOOM), (120, 80, 40, 90))
+    img.alpha_composite(band, (0, 12 * ZOOM))
+    d = ImageDraw.Draw(img)
+    d.line((cf.FREE_LEFT * ZOOM, 12 * ZOOM, cf.FREE_LEFT * ZOOM, 176 * ZOOM), fill=(200, 40, 40, 255), width=1)
 
 
 WINDOW_OF = {layout: window for layout, window, _ in cf.WINDOWS}

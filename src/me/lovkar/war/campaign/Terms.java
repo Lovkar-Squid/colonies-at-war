@@ -379,9 +379,9 @@ public final class Terms {
     public static void betrayed(final ServerLevel level, final IColony betrayer, final int victim, final String why,
                                 final Map<Integer, Integer> seen, final List<Integer> victimsAllies) {
         final String them = nameOf(level, victim);
-        final String reason = why == null || why.isBlank() ? "-" : why;
+        final String reason = betrayalWhy(why, false);
         notify(level, Standing.colony(level, victim), victim, betrayer.getID(), "com.colonies_at_war.betrayal.letter.victim",
-                MessageUtils.MessagePriority.IMPORTANT, betrayer.getName(), reason, WarConfig.betrayalMemoryHours());
+                MessageUtils.MessagePriority.IMPORTANT, betrayer.getName(), betrayalWhy(why, true), WarConfig.betrayalMemoryHours());
         final List<String> names = new ArrayList<>();
         for (final Map.Entry<Integer, Integer> e : seen.entrySet()) {
             final String w = nameOf(level, e.getKey());
@@ -397,10 +397,42 @@ public final class Terms {
             notify(level, betrayer, betrayer.getID(), victim, "com.colonies_at_war.betrayal.letter.betrayer",
                     MessageUtils.MessagePriority.IMPORTANT, them, reason, String.join(", ", names));
         }
-        Campaigns.log(level).add(level, betrayer.getID(), victim, betrayer.getName() + " betrayed its ally " + them + " (" + reason + ")"
+        Campaigns.log(level).add(level, betrayer.getID(), victim, betrayer.getName() + " betrayed its ally " + them + " (" + betrayalWords(why) + ")"
                 + (names.isEmpty() ? " - nobody else saw it" : " - seen by " + String.join(", ", names)));
         Campaigns.touch(betrayer);
         Campaigns.touch(Standing.colony(level, victim));
+    }
+
+    /** What a betrayal was, as a word: the reasons CaW and its partner mods pass are listed here; anything else is "other". */
+    private static String betrayalKind(final String why) {
+        final String w = why == null ? "" : why.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (w) {
+            case "convoy", "caravan", "pigeon", "eagle", "bird", "sacked" -> w;
+            case "war declared" -> "war";
+            default -> "other";
+        };
+    }
+
+    /**
+     * A betrayal's reason as a lang key for a letter: "robbed your caravan" to the victim (<code>victim</code>), "robbed
+     * their caravan" to everybody else. An unknown reason gets a general line, never the raw word.
+     */
+    static String betrayalWhy(final String why, final boolean victim) {
+        return reason(KEY + "betrayal.why." + (victim ? "victim." : "other.") + betrayalKind(why));
+    }
+
+    /** The same in English, for the war log. */
+    private static String betrayalWords(final String why) {
+        return switch (betrayalKind(why)) {
+            case "convoy" -> "a convoy was robbed";
+            case "caravan" -> "a caravan was robbed";
+            case "pigeon" -> "a pigeon was taken";
+            case "eagle" -> "an eagle was taken";
+            case "bird" -> "a bird was taken";
+            case "sacked" -> "the colony was sacked";
+            case "war" -> "war was declared";
+            default -> "faith was broken";
+        };
     }
 
     // ------------------------------------------------------------------ gold

@@ -6,22 +6,22 @@
     <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
     <text id="title" size="150 11" pos="20 13" color="black" textalign="MIDDLE"
           label="$(com.colonies_at_war.gui.loft.title)"/>
-    <button id="info" size="17 17" pos="162 10"
+    <button id="info" size="17 17" pos="162 8"
             source="minecolonies:textures/gui/red_wax_information.png"
             tooltip="$(com.minecolonies.core.building.help)"/>
-    <text id="status" size="168 20" pos="11 27" color="black" textalign="MIDDLE" textscale="0.75"/>
+    <text id="status" size="165 20" pos="14 27" color="black" textalign="MIDDLE" textscale="0.75"/>
 
     <!-- the birds the loft keeps: an icon, how many are home, what it takes -->
-    <itemicon id="pigeonicon" size="16 16" pos="11 52"/>
+    <itemicon id="pigeonicon" size="16 16" pos="14 52"/>
     <text id="pigeons" size="140 10" pos="31 52" color="black" textscale="0.85"/>
     <text id="pigeonnote" size="140 16" pos="31 62" color="black" textscale="0.65"/>
-    <itemicon id="eagleicon" size="16 16" pos="11 82"/>
+    <itemicon id="eagleicon" size="16 16" pos="14 82"/>
     <text id="eagles" size="140 10" pos="31 82" color="black" textscale="0.85"/>
     <text id="eaglenote" size="140 24" pos="31 92" color="black" textscale="0.65"/>
 
-    <text id="awayhead" size="168 9" pos="11 119" color="black" textscale="0.8"
+    <text id="awayhead" size="165 9" pos="14 119" color="black" textscale="0.8"
           label="$(com.colonies_at_war.gui.loft.away_head)"/>
-    <list id="away" size="168 104" pos="11 130"
+    <list id="away" size="165 104" pos="14 130"
           emptytext="$(com.colonies_at_war.gui.loft.none_away)" emptycolor="black">
         <box size="100% 20" linewidth="0">
             <text id="where" size="164 9" pos="2 1" color="black" textscale="0.7"/>
