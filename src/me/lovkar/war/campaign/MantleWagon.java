@@ -134,10 +134,15 @@ public final class MantleWagon {
     static final int PER_SECOND = 6;
     /** Players this near see them. */
     static final double SEE = 48.0;
-    /** Chances a tick: a mote (levels 2-3, 4-5), a glyph (4-5). The signal and the spark have their own clocks. */
-    private static final float MOTE_SMALL = 0.15f;
-    private static final float MOTE_BIG = 0.125f;
-    private static final float GLYPH_CHANCE = 0.10f;
+    /**
+     * Every kind on its own clock, a little uneven, so the stream is steady and seldom meets the cap: a mote every 6 to 10
+     * ticks (levels 2-3, about 2.5 a second) or 7 to 11 (4-5, about 2.2), a glyph every 8 to 12 (4-5, about 2), the signal
+     * every 6 to 8 seconds (5), a spark every 7 to 11 seconds (3-5).
+     */
+    private static final int MOTE_SMALL = 6;
+    private static final int MOTE_BIG = 7;
+    private static final int GLYPH_EVERY = 8;
+    private static final int UNEVEN = 5;
     private static final int SIGNAL_EVERY = 120;
     private static final int SIGNAL_SPAN = 41;
     private static final int SPARK_EVERY = 140;
@@ -168,6 +173,8 @@ public final class MantleWagon {
         final int[] recent = new int[PER_SECOND];
         int head;
         int signalNext;
+        int moteNext;
+        int glyphNext;
         int sparkNext;
         int glyphs;
 
@@ -182,6 +189,8 @@ public final class MantleWagon {
             this.screenNext = SCREEN_FIRST + rnd.nextInt(SCREEN_FIRST_SPAN);
             this.signalNext = 30 + rnd.nextInt(SIGNAL_SPAN);
             this.sparkNext = 60 + rnd.nextInt(SPARK_SPAN);
+            this.moteNext = 2 + rnd.nextInt(UNEVEN);
+            this.glyphNext = 4 + rnd.nextInt(UNEVEN);
             java.util.Arrays.fill(recent, -1000);
         }
 
@@ -563,7 +572,8 @@ public final class MantleWagon {
         final double[][] screens = MantleLayout.SCREENS[r.level];
         final RandomSource rnd = r.rnd;
         // a mote drifting up round the hood
-        if (rnd.nextFloat() < (r.level >= 4 ? MOTE_BIG : MOTE_SMALL)) {
+        if (r.age >= r.moteNext) {
+            r.moteNext = r.age + (r.level >= 4 ? MOTE_BIG : MOTE_SMALL) + rnd.nextInt(UNEVEN);
             final double phi = Math.toRadians((rnd.nextDouble() * 2.0 - 1.0) * 100.0);
             final double rad = hood[3] + 1.5 + rnd.nextDouble() * 2.0;
             final double z = hood[0] + 1.0 + rnd.nextDouble() * (hood[1] - hood[0] - 2.0);
@@ -571,7 +581,8 @@ public final class MantleWagon {
             emit(level, r, MOTE, at, turned(yaw, Math.sin(phi) * 0.004, 0.012 + rnd.nextDouble() * 0.008, 0.0));
         }
         // a glyph rising from a side screen: the sides by turns, spread along the whole screen by the golden ratio
-        if (r.level >= 4 && rnd.nextFloat() < GLYPH_CHANCE) {
+        if (r.level >= 4 && r.age >= r.glyphNext) {
+            r.glyphNext = r.age + GLYPH_EVERY + rnd.nextInt(UNEVEN);
             final List<double[]> sides = new ArrayList<>();
             for (final double[] sc : screens) {
                 if (sc[6] != 0.0) {
