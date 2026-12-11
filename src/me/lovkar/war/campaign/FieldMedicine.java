@@ -53,6 +53,8 @@ public final class FieldMedicine {
     public static int pass(final ServerLevel level) {
         int healed = 0;
         final long now = level.getGameTime();
+        // readings of guards who left the posts (or of another world) are dropped, so the map never grows
+        SEEN.values().removeIf(r -> r.at() > now || now - r.at() > KEPT);
         for (final IColony colony : IColonyManager.getInstance().getColonies(level)) {
             final double extra = Math.max(0.0, Math.min(4.0, WarResearch.strength(colony, WarResearch.FIELD_MEDICINE)));
             for (final BuildingCaravanPost post : CaravanGuardsModule.posts(colony)) {
