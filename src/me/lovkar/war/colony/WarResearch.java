@@ -43,6 +43,13 @@ public final class WarResearch {
     /** The loft keeps an eagle from post level 2 rather than 4; read by the loft (0.4.0's birds). */
     public static final ResourceLocation FALCONRY = effect("falconry");
 
+    /** Fraction added to every escort guard's worth in an ambush: 0.25 with Escort Drill (0.4.1). */
+    public static final ResourceLocation ESCORT_DRILL = effect("escort_drill");
+    /** Extra healing of a guard resting at home, as a share of his natural healing: 1.0 (twice as fast) with Field Medicine. */
+    public static final ResourceLocation FIELD_MEDICINE = effect("field_medicine");
+    /** Fraction taken off the chance of an ambush on a long road: 0.30 with Lookouts. */
+    public static final ResourceLocation LOOKOUTS = effect("lookouts");
+
     private WarResearch() {
     }
 
