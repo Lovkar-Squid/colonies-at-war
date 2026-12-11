@@ -25,6 +25,18 @@
     {"predicate":{"custom_model_data":240},"model":"colonies_at_war:item/wagon_s2_l4_p0"},
     {"predicate":{"custom_model_data":241},"model":"colonies_at_war:item/wagon_s2_l4_p1"},
     {"predicate":{"custom_model_data":250},"model":"colonies_at_war:item/wagon_s2_l5_p0"},
-    {"predicate":{"custom_model_data":251},"model":"colonies_at_war:item/wagon_s2_l5_p1"}
+    {"predicate":{"custom_model_data":251},"model":"colonies_at_war:item/wagon_s2_l5_p1"},
+    {"predicate":{"custom_model_data":320},"model":"colonies_at_war:item/wagon_s3_l2_p0"},
+    {"predicate":{"custom_model_data":321},"model":"colonies_at_war:item/wagon_s3_l2_p1"},
+    {"predicate":{"custom_model_data":322},"model":"colonies_at_war:item/wagon_s3_l2_p2"},
+    {"predicate":{"custom_model_data":330},"model":"colonies_at_war:item/wagon_s3_l3_p0"},
+    {"predicate":{"custom_model_data":331},"model":"colonies_at_war:item/wagon_s3_l3_p1"},
+    {"predicate":{"custom_model_data":332},"model":"colonies_at_war:item/wagon_s3_l3_p2"},
+    {"predicate":{"custom_model_data":340},"model":"colonies_at_war:item/wagon_s3_l4_p0"},
+    {"predicate":{"custom_model_data":341},"model":"colonies_at_war:item/wagon_s3_l4_p1"},
+    {"predicate":{"custom_model_data":342},"model":"colonies_at_war:item/wagon_s3_l4_p2"},
+    {"predicate":{"custom_model_data":350},"model":"colonies_at_war:item/wagon_s3_l5_p0"},
+    {"predicate":{"custom_model_data":351},"model":"colonies_at_war:item/wagon_s3_l5_p1"},
+    {"predicate":{"custom_model_data":352},"model":"colonies_at_war:item/wagon_s3_l5_p2"}
   ]
 }

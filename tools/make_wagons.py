@@ -1,25 +1,37 @@
 #!/usr/bin/env python3
-"""The caravan wagons of Colonies at War 0.4.1: item models for the three looks - B "Merchant", A "Country" and C "Painted" - at
-levels 2..5, two wheel poses each.
+"""The caravan wagons of Colonies at War 0.4.1: item models for the four looks - B "Merchant", A "Country", C "Painted" and
+"Mantle" - at levels 2..5, two wheel poses each, and the Mantle wagon's moving parts.
 
     python tools/make_wagons.py            rewrites resources/assets/colonies_at_war/models/item/wagon*.json
     python tools/make_wagons.py --check    exits 1 if the files on disk are not what this script writes now (check-all runs it)
 
 Built from the approved designs: style B (wagon-design/b) is drawn here, with the iron-tyred wheels of wagon-design/a and a
 smaller vanilla lantern; style A is wagon-design/a and style C wagon-design/c, carried over into wagon_a.py and wagon_c.py as
-they were drawn (plus the wheel poses) and turned into the frame below. Every cube sits on a vanilla block texture, so there
-is no new texture file.
+they were drawn (plus the wheel poses) and turned into the frame below. Every cube of B, A and C sits on a vanilla block
+texture. The Mantle wagon (style 3) is wagon-design/mantle-final, carried over into wagon_mantle.py; it has six textures of its
+own (textures/block/mantle_*.png, written by `python tools/wagon_mantle.py --textures`) and three particle types whose sprites
+are textures/particle/mantle_*.png (`python tools/make_mantle_sprites.py`); this script writes the particle definitions and
+checks that the textures are there.
 
 The item is the plain item `colonies_at_war:wagon`; a wagon in the world is an item_display showing it. The model is
 chosen by the stack's custom model data through the overrides list of `item/wagon.json`:
 
     cmd = style * 100 + level * 10 + pose
-    style  0 = B "Merchant" (everyone), 1 = A "Country" and 2 = C "Painted" (supporters), 3 = a later style
+    style  0 = B "Merchant" (everyone), 1 = A "Country", 2 = C "Painted" and 3 = "Mantle" (supporters)
     level  2..5, the level of the Caravan Post
-    pose   0 or 1: the wheels turned 22.5 degrees apart, so swapping the two reads as turning wheels
+    pose   0 or 1: the wheels turned 22.5 degrees apart, so swapping the two reads as turning wheels;
+           2 (Mantle only): the body alone, worn while the moving parts ride on the wagon as displays of their own
 
 so B at level 4 with the wheels in the second pose is 0*100 + 4*10 + 1 = 41. The models are written to
-item/wagon_s<style>_l<level>_p<pose>.json.
+item/wagon_s<style>_l<level>_p<pose>.json. Poses 0 and 1 of the Mantle wagon are the whole wagon standing still (its look with
+caravanWagonEffects=off, and its icon); pose 2 is its body, and every moving part is a model of the plain item
+`colonies_at_war:wagon_part`, chosen the same way:
+
+    part cmd = style * 1000 + level * 100 + part      (part: wagon_mantle.PARTS, 1 = glow ... 12 = eyes_screen_r)
+
+written to item/wagon_part_s3_l<level>_<part>.json and drawn round its own pivot, which is moved to the model centre so that
+the display's transformation turns it about the pivot (CaravanWagon.java places the parts; the pivots, the screens and the
+hood are written for it into MantleLayout.java, which --check compares like the numbers below).
 
 Facing: the designers drew the wagon with its front (the shafts) at +z. An item display turns its model half a round about
 the vertical on its own, so (as with the birds, tools/make_birds.py) a model has to face north, -z, to face the way the entity
@@ -685,15 +697,33 @@ TIP_Z = 32.0                 # the end of the shafts / the pole, in the drawing 
 # is kept to the lanterns of A and the cabin of C alike.
 FRONT_Z = {0: [0, 0, 19.0, 22.0, 24.0, 25.0],        # B "Merchant"
            1: [0, 0, 21.75, 27.25, 28.25, 28.25],    # A "Country": its lanterns hang forward of the seat
-           2: [0, 0, 16.75, 17.0, 15.75, 16.0]}      # C "Painted": the cabin stands further back, the shafts show more
-STYLE_NAMES = {0: "B Merchant", 1: "A Country", 2: "C Painted"}
+           2: [0, 0, 16.75, 17.0, 15.75, 16.0],      # C "Painted": the cabin stands further back, the shafts show more
+           3: [0, 0, 19.0, 17.75, 18.0, 19.5]}       # Mantle: the hood stands back, its tentacles hang under the brim
+STYLE_NAMES = {0: "B Merchant", 1: "A Country", 2: "C Painted", 3: "Mantle"}
+MANTLE = 3
+ASSETS = os.path.join(HERE, "..", "resources", "assets", "colonies_at_war")
+LAYOUT = os.path.join(HERE, "..", "src", "me", "lovkar", "war", "campaign", "MantleLayout.java")
+MANTLE_TEXTURES = ["mantle_cloth_dark", "mantle_cloth_teal", "mantle_eye", "mantle_glow", "mantle_skin", "mantle_screen"]
+SPRITES = {"mantle_mote": 4, "mantle_glyph": 6, "mantle_signal": 6}
 JAVA = os.path.join(HERE, "..", "src", "me", "lovkar", "war", "campaign", "CaravanWagon.java")
+
+
+class MantleModel(RawModel):
+    """A Mantle model: its own texture names (wagon_mantle.TEX), blackstone for the particle."""
+
+    def textures(self):
+        tex = {n: self.tex[n] for n in sorted(self.used())}
+        tex["particle"] = self.tex["doak"]
+        return tex
 
 
 def drawn(style, pose):
     """{level: Model} of this style and wheel pose, in this file's frame (front at +z, before the half turn)."""
     if style == 0:
         return {lv: fn(pose) for lv, fn in LEVELS.items()}
+    if style == MANTLE:
+        import wagon_mantle
+        return {lv: MantleModel(wagon_mantle.still(lv, pose), wagon_mantle.tex()) for lv in LEVELS}
     import wagon_a
     import wagon_c
     made = wagon_a.levels(pose) if style == 1 else wagon_c.levels(pose, turned)
@@ -707,6 +737,109 @@ def cmd(style, level, pose):
 
 def name_of(style, level, pose):
     return f"wagon_s{style}_l{level}_p{pose}"
+
+
+def part_cmd(style, level, part):
+    """The custom model data of a moving part: see the header."""
+    return style * 1000 + level * 100 + part
+
+
+def part_name(style, level, part):
+    return f"wagon_part_s{style}_l{level}_{part}"
+
+
+def jnum(v):
+    """A number as Java writes it (a double literal)."""
+    v = round(float(v), 3)
+    if v == 0:
+        v = 0.0
+    return repr(v)
+
+
+def layout_java():
+    """MantleLayout.java: the pivots, the hood and the screens of the Mantle wagon, by post level, for CaravanWagon.java."""
+    import wagon_mantle as W
+    parts_rows, hood_rows, screen_rows = ["{}", "{}"], ["{}", "{}"], ["{}", "{}"]
+    for lv in LEVELS:
+        rows = []
+        for (name, pv, parent) in W.instances(lv):
+            rows.append("{" + ", ".join([str(W.PART_ID[name])] + [jnum(v) for v in pv] + [str(W.PART_ID[parent]) if parent else "0"]) + "}")
+        parts_rows.append("{" + ", ".join(rows) + "}")
+        hood_rows.append("{" + ", ".join(jnum(v) for v in W.hood_of(lv)) + "}")
+        screen_rows.append("{" + ", ".join("{" + ", ".join(jnum(v) for v in sc) + "}" for sc in W.screens(lv)) + "}")
+    consts = NL.join(f"    static final int {n.upper()} = {i};" for n, i in W.PART_ID.items())
+    ind = NL + "            "
+    return ("package me.lovkar.war.campaign;" + NL + NL
+            + "/**" + NL
+            + " * Where the pieces of the Mantle wagon (style 3) are: written by tools/make_wagons.py from the drawing (tools/wagon_mantle.py)," + NL
+            + " * so do not edit it by hand - change the drawing and run the script, whose --check compares this file." + NL
+            + " *" + NL
+            + " * <p>Drawing units: 16 to the block, x across (centre 8), y up (ground 0), z along the wagon with its front at +z; the wagon" + NL
+            + " * display stands at (8, 8, 8) of the drawing, so a point p of it is (p - 8) / 16 blocks from the display, before the" + NL
+            + " * display's yaw. Every moving part's model is drawn round its pivot (see the script), so a part's display only needs the" + NL
+            + " * pivot and the turn or scale about it.</p>" + NL
+            + " */" + NL
+            + "final class MantleLayout {" + NL
+            + "    private MantleLayout() {" + NL + "    }" + NL + NL
+            + "    /** The parts' numbers: the custom model data of a part is style * 1000 + level * 100 + part. */" + NL
+            + consts + NL + NL
+            + "    /** By post level (0 and 1 have no wagon): every part as it is placed, {part, pivot x, y, z, the part it rides on or 0}. */" + NL
+            + "    static final double[][][] PARTS = {" + ind + ("," + ind).join(parts_rows) + NL + "    };" + NL + NL
+            + "    /** By post level: the cloak, {z from, z to, the centre height and radius of its widest arch, its top}. */" + NL
+            + "    static final double[][] HOOD = {" + ind + ("," + ind).join(hood_rows) + NL + "    };" + NL + NL
+            + "    /** By post level: the lit screens, {centre x, y, z, half size x, y, z, outward normal x, z}. */" + NL
+            + "    static final double[][][] SCREENS = {" + ind + ("," + ind).join(screen_rows) + NL + "    };" + NL + NL
+            + "    /** The wheels' radius, by part. */" + NL
+            + f"    static final double WHEEL_BIG_R = {jnum(W.WHEEL_R['wheel_big'])};" + NL
+            + f"    static final double WHEEL_SMALL_R = {jnum(W.WHEEL_R['wheel_small'])};" + NL
+            + "}" + NL)
+
+
+def extra():
+    """Files outside models/item this script writes: {path: text} - the particle definitions and MantleLayout.java."""
+    out = {}
+    for name, n in SPRITES.items():
+        out[os.path.join(ASSETS, "particles", name + ".json")] = dump({"textures": [f"colonies_at_war:{name}_{i}" for i in range(n)]})
+    out[LAYOUT] = layout_java()
+    return out
+
+
+def png_size(path):
+    """(width, height) of a PNG, read from its header, or None."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(24)
+        if head[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]):
+            return None
+        return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    except OSError:
+        return None
+
+
+def texture_problems():
+    """The Mantle wagon's own textures and sprites: there, PNG, the right size; the screen animated."""
+    bad = []
+    for t in MANTLE_TEXTURES:
+        size = png_size(os.path.join(ASSETS, "textures", "block", t + ".png"))
+        want = (16, 320) if t == "mantle_screen" else (16, 16)
+        if size != want:
+            bad.append(f"textures/block/{t}.png is {size}, not {want}")
+    meta = os.path.join(ASSETS, "textures", "block", "mantle_screen.png.mcmeta")
+    try:
+        frames = json.load(open(meta, encoding="utf-8"))["animation"]["frames"]
+        if sorted({f["index"] for f in frames}) != list(range(20)):
+            bad.append("mantle_screen.png.mcmeta does not show the 20 frames")
+    except (OSError, ValueError, KeyError, TypeError):
+        bad.append("mantle_screen.png.mcmeta is missing or broken")
+    own = [f for f in os.listdir(os.path.join(ASSETS, "textures", "block")) if f.startswith("mantle") and f.endswith(".png")]
+    if len(own) > 6:
+        bad.append(f"more than six Mantle textures: {sorted(own)}")
+    for name, n in SPRITES.items():
+        for i in range(n):
+            size = png_size(os.path.join(ASSETS, "textures", "particle", f"{name}_{i}.png"))
+            if size is None or size[0] > 16 or size[1] > 16:
+                bad.append(f"textures/particle/{name}_{i}.png is {size}")
+    return bad
 
 
 NL = chr(10)
@@ -743,11 +876,28 @@ def build():
                     if e["to"][2] > table + 1.0:
                         assert e["to"][1] <= 15.0, (name, "something above the shafts is in front of FRONT_Z", e["from"], e["to"])
                 files[name + ".json"] = dump(m.to_json(name))
+    import wagon_mantle
+    for lv in LEVELS:
+        # the Mantle body alone (pose 2), worn while its moving parts ride on the wagon
+        files[name_of(MANTLE, lv, 2) + ".json"] = dump(MantleModel(wagon_mantle.body(lv), wagon_mantle.tex()).to_json(name_of(MANTLE, lv, 2)))
     for style in sorted(FRONT_Z):
         for lv in LEVELS:
-            for pose in (0, 1):
+            for pose in ((0, 1, 2) if style == MANTLE else (0, 1)):
                 overrides.append({"predicate": {"custom_model_data": cmd(style, lv, pose)},
                                   "model": "colonies_at_war:item/" + name_of(style, lv, pose)})
+    # the Mantle wagon's moving parts: one model each, drawn round its pivot, chosen by the part item's custom model data
+    part_overrides = []
+    for lv in LEVELS:
+        for name in wagon_mantle.PARTS:
+            els = wagon_mantle.part(lv, name) if name in wagon_mantle.level(lv).parts else []
+            if not els:
+                continue
+            pn = part_name(MANTLE, lv, name)
+            files[pn + ".json"] = dump(MantleModel(els, wagon_mantle.tex()).to_json(pn))
+            part_overrides.append({"predicate": {"custom_model_data": part_cmd(MANTLE, lv, wagon_mantle.PART_ID[name])},
+                                   "model": "colonies_at_war:item/" + pn})
+    files["wagon_part.json"] = dump({"credit": "The Mantle wagon's moving parts: a token for the item displays that ride on a Mantle wagon, see tools/make_wagons.py",
+                                     "parent": "colonies_at_war:item/" + part_name(MANTLE, 5, "eye_r"), "overrides": part_overrides})
     # the plain item: the level 2 cart standing still; the stack's custom model data picks every other model
     base = {"credit": "The caravan wagon item: a token for the item displays of CaravanWagon.java, see tools/make_wagons.py",
             "parent": "colonies_at_war:item/" + name_of(0, 2, 0), "overrides": overrides}
@@ -787,6 +937,10 @@ def main():
                 for lv, m in drawn(style, pose).items():
                     # a swap of the wheels must change only the wheels: the same number of pieces, the same bounds
                     assert len(m.el) == len(drawn(style, 0)[lv].el), (style, lv, "the two poses differ in size")
+        for path, text in extra().items():
+            if not os.path.exists(path) or open(path, encoding="utf-8", newline="").read() != text:
+                bad.append(os.path.relpath(path, os.path.join(HERE, "..")))
+        bad += texture_problems()
         nums = java_numbers()
         want = (TIP_Z, [[float(v) for v in FRONT_Z[st]] for st in sorted(FRONT_Z)])
         if nums is None:
@@ -803,6 +957,12 @@ def main():
     for name, text in files.items():
         with open(os.path.join(OUT, name), "w", encoding="utf-8", newline=NL) as fh:
             fh.write(text)
+    for path, text in extra().items():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline=NL) as fh:
+            fh.write(text)
+    for problem in texture_problems():
+        print("textures:", problem)
     for style in sorted(FRONT_Z):
         print(STYLE_NAMES[style] + ": " + ", ".join(f"level{lv}: {len(m.el)} elements" for lv, m in drawn(style, 0).items()))
     print("written to", os.path.normpath(OUT))
