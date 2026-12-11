@@ -8,10 +8,15 @@ import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.campaign.Caravans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Tuple;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * The Caravan Post: where a colony's goods set out for its neighbours.
@@ -105,6 +110,28 @@ public class BuildingCaravanPost extends AbstractBuilding {
         final int l = level(level);
         final int plain = l >= Math.max(1, WarConfig.eagleLevel()) ? (l >= 5 ? 2 : 1) : 0;
         return falconry && l >= 2 ? Math.max(1, plain) : plain;
+    }
+
+    /**
+     * What the post keeps from the couriers. MineColonies keeps a stack by the first rule on this list that fits it, and the list
+     * is a hash map: for food two rules fit (every building keeps a little food for its workers, the bay keeps its lines' goods),
+     * and whenever the food rule happened to come first a courier took all but a few loaves of a loaded bread line away (0.4.1,
+     * W8). The bay's rules come first here, in order; the rest follow as MineColonies made them.
+     */
+    @Override
+    public Map<Predicate<ItemStack>, Tuple<Integer, Boolean>> getRequiredItemsAndAmount() {
+        final Map<Predicate<ItemStack>, Tuple<Integer, Boolean>> all = super.getRequiredItemsAndAmount();
+        final CaravanBayModule bay = CaravanBayModule.of(this);
+        if (bay == null) {
+            return all;
+        }
+        final Map<Predicate<ItemStack>, Tuple<Integer, Boolean>> first = new LinkedHashMap<>();
+        bay.alterItemsToBeKept((stack, qty, inventory) -> first.put(stack, new Tuple<>(qty, inventory)));
+        if (first.isEmpty()) {
+            return all;
+        }
+        first.putAll(all);
+        return first;
     }
 
     /** The first place the blueprint marks with this tag, or the hut block when it marks none. */
