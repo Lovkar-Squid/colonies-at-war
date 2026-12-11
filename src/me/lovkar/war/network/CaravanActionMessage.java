@@ -325,7 +325,7 @@ public record CaravanActionMessage(BlockPos post, String verb, int colony, long 
                 return yes(Component.translatable("com.colonies_at_war.caravan.done.clear", theirName));
             }
             case SEND -> {
-                final int guards = Math.max(0, Math.min(MOST_GUARDS, number));
+                final int guards = number < 0 ? -1 : Math.min(MOST_GUARDS, number);
                 final String how = what.isEmpty() ? Caravans.BY_CARAVAN : what;
                 final Caravans.Sent sent = Caravans.send(level, mine, postBuilding, colony, guards, how);
                 if (sent.trip() == null) {

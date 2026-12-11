@@ -337,7 +337,7 @@ public final class CaravanCommands {
             return 0;
         }
         final int colony = IntegerArgumentType.getInteger(ctx, "colony");
-        final int escort = guards < 0 ? BuildingCaravanPost.escortMax(post.getBuildingLevel()) : guards;
+        final int escort = guards < 0 ? -1 : guards;
         return answer(src, CaravanActionMessage.act(player, post.getPosition(), CaravanActionMessage.SEND, colony, how, escort));
     }
 

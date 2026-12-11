@@ -56,3 +56,18 @@
 - **Every button has its command.** The Allies tab is `/caravan ally offer|accept|refuse|leave|stay <colony>` and `/caravan letters`; the Market tab is `/caravan trade offer|accept|cancel`, `/caravan ask`, `/caravan asks [accept|cancel <id>]` and `/caravan help list|post|accept|cancel`. Trading, asking and helping need the owner or an officer of the colony; marking letters read needs only the right to see them.
 - Four new server settings under `caravans`: `tradeHours` (48), `askHours` (48), `tradesPerPair` (3) and `asksOpen` (5).
 - Worlds from 0.3.0 and earlier 0.4.0 builds load as they were, with no trades or asks.
+
+## Reading it right (after the first in-game test)
+
+- **Goods read like goods.** Letters and chat lines about caravans, trades, gifts, help and birds say "64 Bread" or "64 Bread and 32 Iron Ingot" with the item's own name, never "64 item(s) - Bread". The war log's convoy lines read the same way.
+- **Right plurals.** "1 item", "1 guard", "1 stack", "A letter came while you were away": every line with a count says it right for one and for many.
+- **Short caravan and bird numbers.** `/caravan trips` and `/caravan loft` show a caravan or bird as `c10`, not a 13-digit number; War Room convoys keep their plain number. Anything that takes one accepts `c10`, `C10`, `#c10` and the old long number.
+- **Betrayal letters say what happened.** "robbed your caravan", "took your pigeon", "declared war on you", and a plain "broke faith" for a reason nobody told us.
+- **The Caravan Post's windows start clear of the tab strip.** The headers ("Carters", "Caravans", "You give") no longer lose their first letter; every pane of the building windows begins at x 14.
+- **The Load tab says "nothing loaded" once**, in one calm line, with the capacity under it.
+- **One confirmation.** The player who ran an alliance or caravan command, or pressed the button, sees the answer once; other managers of the colony still get the letter in chat.
+- **A caravan waits for its carter.** When the post has a carter whose entity is not in the world at that moment (just hired, just home), the caravan waits up to 30 seconds so you see him walk it out; with no carter hired it leaves at once, as before.
+- **The ally letter is true and calm.** It names what an alliance opens in 0.4.0 (caravans, trades and help; convoys still carry three times the goods) and is no longer red.
+- **One distance.** The Load and Allies tabs show the same number of blocks: the one the caravan's travel time is based on.
+- **Builder requests from other mods show their icon** in Market, Builders.
+- **`/caravan send <colony>` without a guards number** sends as many fit guards as the post allows and says "with 4 guards", not "4 of the 6 guards asked for".

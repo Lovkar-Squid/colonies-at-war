@@ -96,6 +96,8 @@ public final class Caravans extends SavedData {
      * of the players, and a carter who is asleep, sheltering or gone still lets the caravan go.
      */
     public static final int LEAVE_TIMEOUT = 3000;
+    /** How long a caravan waits for its carter's entity to appear before it leaves without the walk-out: 30 seconds. */
+    public static final int CARTER_WAIT = 600;
     /** A caravan mends standing with the same colony at most once in this many hours. */
     private static final int STANDING_HOURS = 24;
     /** The same message to the same colony's managers about the same pair, at most once in this long. */
@@ -413,7 +415,11 @@ public final class Caravans extends SavedData {
 
         final Caravans data = of(level);
         final ICitizenData carter = free.get(0);
-        final int wanted = Math.max(0, Math.min(guards, BuildingCaravanPost.escortMax(post.getBuildingLevel())));
+        // a negative number is "no number given": as many fit guards as the post allows, and the letter says "with 4
+        // guards" rather than "4 of the 6 asked for"
+        final boolean anyNumber = guards < 0;
+        final int wanted = anyNumber ? BuildingCaravanPost.escortMax(post.getBuildingLevel())
+                : Math.max(0, Math.min(guards, BuildingCaravanPost.escortMax(post.getBuildingLevel())));
         final List<ICitizenData> escort = new ArrayList<>();
         List<ItemStack> goods = new ArrayList<>();
         try {
@@ -440,7 +446,7 @@ public final class Caravans extends SavedData {
             t.purpose = SEND;
             t.sent = now(level.getServer());
             t.travel = tripTicks(flat(post.getPosition(), dest), post.getBuildingLevel(), roads(mine));
-            t.asked = wanted;
+            t.asked = anyNumber ? 0 : wanted;
             t.fromName = mine.getName();
             t.toName = them.getName();
             t.phase = LEAVING;
@@ -1034,7 +1040,8 @@ public final class Caravans extends SavedData {
                         if (t.isBird()) {
                             launchBird(server, t, now);          // a bird has no one to wait for
                             changed = true;
-                        } else if (READY.contains(t.id) || now - t.sent >= LEAVE_TIMEOUT || !carterHere(server, t)) {
+                        } else if (READY.contains(t.id) || now - t.sent >= LEAVE_TIMEOUT
+                                || (!carterHere(server, t) && !(now - t.sent < CARTER_WAIT && carterComing(server, t)))) {
                             changed |= leave(server, t, now);
                         }
                     }
@@ -1061,6 +1068,17 @@ public final class Caravans extends SavedData {
         if (changed) {
             setDirty();
         }
+    }
+
+    /**
+     * Whether the trip has a carter citizen whose entity is not in the world at this moment (just hired, or just back
+     * home and not spawned yet): worth a short wait, so that he can walk the caravan out. No carter hired at all is
+     * not "coming": that trip leaves at once, as it always did.
+     */
+    private static boolean carterComing(final MinecraftServer server, final Trip t) {
+        final ServerLevel level = levelOf(server, t.dim);
+        final IColony mine = colony(level, t.from);
+        return mine != null && mine.getCitizenManager().getCivilian(t.carter) != null;
     }
 
     /** Whether the trip's carter is standing in loaded ground to walk it out himself. */
