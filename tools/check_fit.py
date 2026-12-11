@@ -51,6 +51,8 @@ BIRDS = [LANG[P + "bird.pigeon"], LANG[P + "bird.eagle"]]
 CARTER = "Gwendolyn Whitfield"                    # a long name for a carter
 SPAN = "45 seconds"                                  # Caravans.span: a bird's time in words
 GOODS = "1024 Cooked Chicken, 640 Bread, 320 Baked Potato and more"  # Plunder.inWords: a load in words, the longest shape
+GUARD_JOBS = ["Knight", "Ranger", "Druid", "Marksman", "Huscarl"]    # MineColonies' guard jobs, as its lang names them
+GUARD_HUTS = ["Guard Tower", "Barracks Tower", "War Room", "Wall Tower"]  # the guard huts a post's guard may work in
 
 
 def font():
@@ -280,7 +282,8 @@ WINDOWS = [
         "who": [(CARTER,)],
         "doing": [("caravan.status." + k, PLACE) for k in ("waiting", "loading", "walking", "escort", "road", "home")]
                  + [("caravan.status." + k,) for k in ("axles", "harness", "pins")],
-        "escort": [("gui.caravan.escort", 10, 10, 12), ("gui.caravan.escort_short", 10, 12), ("gui.caravan.escort_none", 10)],
+        "escort": [("gui.caravan.escort", 10, 10, 12), ("gui.caravan.escort_post", 16, 16, 16), ("gui.caravan.escort_short", 10, 12),
+                   ("gui.caravan.escort_none", 10)],
         "birdinfo": [("gui.caravan.bird_ready", b, 12, 3, 2) for b in BIRDS] + [
             ("bird.no.too_much", items(128), stacks(3), items(16), stacks(2)), ("bird.no.too_much", items(1024), stacks(16), items(16), stacks(2)),
             ("bird.no.birds",), ("bird.no.off",), ("bird.no.away", SPAN),
@@ -342,6 +345,14 @@ WINDOWS = [
         "hint": [("gui.convoy.hint",)],
         "posthint": [("gui.convoy.post_hint",)],
         "have": [("gui.convoy.here",), ("gui.convoy.coming", 128, 128)],
+    }),
+    ("caravanguards.xml", "CaravanGuardsWindow.java", {
+        "status": [("gui.guards.status", 16, 16, 5), ("gui.guards.unbuilt",)],
+        "note": [("gui.guards.hint",), ("gui.guards.none", 16, 16), ("gui.guards.over", 16, 16)],
+        "name": [(CARTER,)],
+        "what": [("gui.guards.what", job, hut, 5) for job in GUARD_JOBS for hut in GUARD_HUTS],
+        "state": [("gui.guards.state." + k,) for k in ("home", "caravan", "wounded", "away")]
+                 + [("gui.guards.state_elsewhere", fill("gui.guards.state." + k)) for k in ("home", "caravan", "wounded", "away")],
     }),
     ("loft.xml", "LoftWindow.java", {
         "status": [("gui.loft.status", 5), ("gui.loft.unbuilt",), ("gui.loft.off",)],

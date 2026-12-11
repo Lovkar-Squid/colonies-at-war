@@ -737,6 +737,7 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
             buf.writeVarInt(0);
             buf.writeVarInt(0);
             buf.writeVarInt(0);
+            buf.writeBoolean(false);
             buf.writeVarInt(0);
             buf.writeBoolean(false);
             buf.writeVarInt(0);
@@ -756,8 +757,12 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         final List<Caravans.Trip> trips = Caravans.involving(level, mine.getID());
         buf.writeVarInt(building.getBuildingLevel());
         buf.writeVarInt(BuildingCaravanPost.stacks(building));
-        buf.writeVarInt(BuildingCaravanPost.escortMax(building.getBuildingLevel()));
-        buf.writeVarInt(Campaigns.guardsAtHome(mine));
+        final BuildingCaravanPost here = building instanceof BuildingCaravanPost post ? post : null;
+        final CaravanGuardsModule assigned = CaravanGuardsModule.of(here);
+        buf.writeVarInt(BuildingCaravanPost.slots(building.getBuildingLevel()));
+        buf.writeVarInt(Campaigns.escortFit(mine, here));
+        // whether those are the post's own assigned guards, or the War Room's it would borrow
+        buf.writeBoolean(assigned != null && assigned.count() > 0);
         buf.writeVarInt(Plunder.count(Caravans.porch(level, mine.getID())));
         buf.writeBoolean(WarConfig.caravans());
         final BuildingCaravanPost loft = building instanceof BuildingCaravanPost post ? post : null;
