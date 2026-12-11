@@ -18,17 +18,17 @@
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="38 17"
             label="$(com.colonies_at_war.gui.wartable.recall)"/>
-    <button id="ransom" size="38 17" pos="53 58" color="black"
+    <button id="ransom" size="38 17" pos="56 58" color="black"
             source="minecolonies:textures/gui/builderhut/builder_button_small.png"
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="38 17"
             label="$(com.colonies_at_war.gui.wartable.ransom)"/>
-    <button id="hire" size="38 17" pos="95 58" color="black"
+    <button id="hire" size="38 17" pos="98 58" color="black"
             source="minecolonies:textures/gui/builderhut/builder_button_small.png"
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="38 17"
             label="$(com.colonies_at_war.gui.wartable.hire)"/>
-    <button id="guards" size="38 17" pos="137 58" color="black"
+    <button id="guards" size="38 17" pos="140 58" color="black"
             source="minecolonies:textures/gui/builderhut/builder_button_small.png"
             disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
             disabledsize="38 17"/>

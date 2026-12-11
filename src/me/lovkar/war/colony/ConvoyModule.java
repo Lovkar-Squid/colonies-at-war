@@ -260,8 +260,9 @@ public class ConvoyModule extends AbstractBuildingModule implements IPersistentM
                 final int short_ = line.getCount() - loaded(line);
                 final IRequest<? extends Stack> request = matching(open, line);
                 if (short_ > 0 && request == null) {
-                    final Stack ask = new Stack(line.copyWithCount(Math.min(short_, line.getMaxStackSize())), false, true,
-                            ItemStackUtils.EMPTY, short_, 1);
+                    // one stack to a request: MineColonies refuses more, and the next one is asked for when this is brought
+                    final int one = Math.min(short_, Math.max(1, line.getMaxStackSize()));
+                    final Stack ask = new Stack(line.copyWithCount(one), false, true, ItemStackUtils.EMPTY, one, 1);
                     final IToken<?> token = building.createRequest(ask, true);
                     Warfare.LOGGER.info("[convoy] {}'s War Room asks the couriers for {} x{} for the manifest{}",
                             colony.getName(), line.getHoverName().getString(), short_, token == null ? " - refused" : "");

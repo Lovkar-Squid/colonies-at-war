@@ -204,6 +204,28 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
         return items;
     }
 
+    /** The gift lines for {@code to}, in items: how much of the manifest has reached the post. */
+    public int loadedItems(final int to) {
+        int items = 0;
+        for (final Line line : lines) {
+            if (line.to == to && gift(line)) {
+                items += loaded(line);
+            }
+        }
+        return items;
+    }
+
+    /** How many of a kind are on the manifest for {@code to} as gifts, all its lines added up. */
+    public int countFor(final int to, final ItemStack kind) {
+        int items = 0;
+        for (final Line line : lines) {
+            if (line.to == to && gift(line) && sameKind(line.kind, kind)) {
+                items += line.count;
+            }
+        }
+        return items;
+    }
+
     public int loadedStacks(final int to) {
         int stacks = 0;
         for (final Line line : lines) {
@@ -517,11 +539,13 @@ public class CaravanBayModule extends AbstractBuildingModule implements IPersist
                 final int short_ = wanted - inPost(kind, wanted);
                 final IRequest<? extends Stack> request = matching(open, kind);
                 if (short_ > 0 && request == null) {
-                    final Stack ask = new Stack(kind.copyWithCount(Math.min(short_, kind.getMaxStackSize())), false, true,
-                            ItemStackUtils.EMPTY, short_, 1);
+                    // MineColonies takes one stack to a request (a count past the stack size is refused with a warning):
+                    // one stack now, and the next one when this is brought, until the line is here
+                    final int stack = Math.min(short_, Math.max(1, kind.getMaxStackSize()));
+                    final Stack ask = new Stack(kind.copyWithCount(stack), false, true, ItemStackUtils.EMPTY, stack, 1);
                     final IToken<?> token = building.createRequest(ask, true);
                     Warfare.LOGGER.info("[caravan] {}'s Caravan Post asks the couriers for {} x{}{}",
-                            colony.getName(), kind.getHoverName().getString(), short_, token == null ? " - refused" : "");
+                            colony.getName(), kind.getHoverName().getString(), stack, token == null ? " - refused" : "");
                 } else if (short_ <= 0 && request != null) {
                     colony.getRequestManager().updateRequestState(request.getId(), RequestState.CANCELLED);
                 }

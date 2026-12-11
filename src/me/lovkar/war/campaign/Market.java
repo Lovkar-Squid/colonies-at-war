@@ -1079,6 +1079,8 @@ public final class Market extends SavedData {
     static int deliver(final ServerLevel level, final IColony them, final Caravans.Trip t, final List<ItemStack> goods) {
         final Market data = of(level);
         final String what = what(goods);
+        // the server log reads plain text, not the lang key that `what` is for letters
+        final String said = Plunder.describe(goods);
         switch (t.purpose) {
             case HELP -> {
                 final Ask a = data.ask(t.ref);
@@ -1109,14 +1111,14 @@ public final class Market extends SavedData {
                         tell(level, t.from, t.to, "com.colonies_at_war.market.letter.help_out_late", false, t.toName, what, a.who);
                     }
                     Warfare.LOGGER.info("[market] help #{} for {}'s builder {} arrived with {} - path: {} ({} into the builder's hut)",
-                            a.id, t.toName, a.who, what, switch (filled.path()) {
+                            a.id, t.toName, a.who, said, switch (filled.path()) {
                                 case BUILDER -> "builder";
                                 case WAITING -> "still waiting, the hut out of reach - to the stores";
                                 default -> "gone, to the stores";
                             }, filled.given());
                     return filled.path() == BuilderRequests.Path.BUILDER ? 3 : where;
                 }
-                return plain(level, them, t, goods, what);
+                return plain(level, them, t, goods, said);
             }
             case ASK -> {
                 final Ask a = data.ask(t.ref);
@@ -1132,7 +1134,7 @@ public final class Market extends SavedData {
                     default -> "com.colonies_at_war.market.letter.ask_in.warehouse";
                 }, true, t.fromName, what);
                 tell(level, t.from, t.to, "com.colonies_at_war.market.letter.ask_out", false, t.toName, what);
-                Warfare.LOGGER.info("[market] ask #{}: {} reached {}", t.ref, what, t.toName);
+                Warfare.LOGGER.info("[market] ask #{}: {} reached {}", t.ref, said, t.toName);
                 return where;
             }
             case TRADE -> {
@@ -1147,11 +1149,11 @@ public final class Market extends SavedData {
                 if (tr != null) {
                     data.landed(level, tr, t.from);
                 }
-                Warfare.LOGGER.info("[market] trade #{}: {}'s half reached {} with {}", t.ref, t.fromName, t.toName, what);
+                Warfare.LOGGER.info("[market] trade #{}: {}'s half reached {} with {}", t.ref, t.fromName, t.toName, said);
                 return where;
             }
             default -> {
-                return plain(level, them, t, goods, what);
+                return plain(level, them, t, goods, said);
             }
         }
     }

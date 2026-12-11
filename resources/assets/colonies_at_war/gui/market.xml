@@ -51,11 +51,11 @@
     <view id="dealspage" size="190 190" pos="0 52">
         <list id="deals" size="165 184" pos="14 0"
               emptytext="$(com.colonies_at_war.gui.market.no_deals)" emptycolor="black">
-            <box size="100% 36" linewidth="0">
+            <box size="100% 44" linewidth="0">
                 <itemicon id="icon" size="16 16" pos="1 3"/>
-                <text id="title" size="102 9" pos="20 1" color="black" textscale="0.75" wrap="true"/>
-                <text id="what" size="102 12" pos="20 10" color="black" textscale="0.6" wrap="true"/>
-                <text id="state" size="102 12" pos="20 22" color="black" textscale="0.55" wrap="true"/>
+                <text id="title" size="102 16" pos="20 1" color="black" textscale="0.75" wrap="true"/>
+                <text id="what" size="102 12" pos="20 18" color="black" textscale="0.6" wrap="true"/>
+                <text id="state" size="102 12" pos="20 31" color="black" textscale="0.55" wrap="true"/>
                 <button id="yes" size="34 14" pos="124 2" color="black" textscale="0.7"
                         source="minecolonies:textures/gui/builderhut/builder_button_small.png"
                         disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"
