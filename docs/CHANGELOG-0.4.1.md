@@ -50,7 +50,7 @@ Each in the Technology branch and needing a Caravan Post of level 3:
 - **Moving parts.** The tentacles sway; every 17 to 24 seconds the right front one (levels 4 and 5) reaches out and up, looks round and draws back with a quiet click; the eyes breathe and blink one after the other; the wheels turn with the distance rolled. Each part is a display of its own riding on the wagon, so no client code is needed for it.
 - **Three particles of the mod's own**, drawn by a small client-only provider that a dedicated server never loads: `mantle_mote` (mint motes drifting round the hood, every level), `mantle_glyph` (code glyphs rising from the screens, levels 4 and 5) and `mantle_signal` (a thin ring rising and widening above the hood every 6 to 8 seconds, level 5), with now and then a spark at a screen. At most six a second per wagon, shown only to players near it.
 - **`caravanWagonEffects`** (`all`): `calm` keeps the moving parts and sends no particles or sounds; `off` makes the wagon one still model. Other wagons are not affected.
-- **The colony's colour on the horses.** The horses that pull a Mantle wagon wear leather horse armour dyed in the colony's team colour; their coats stay as they were. A level 2 donkey wears none, and the other looks keep red armour at level 5 only.
+- **The colony's colour on the horses.** The horses that pull a Mantle wagon wear leather horse armour dyed in the colony's team colour at every level; the horses of the other looks wear it at post level 5 (they wore red armour there before). Their coats stay as they were, and a level 2 donkey wears none.
 
 ![The Mantle wagon, levels 2 to 5](renders/wagon-mantle-sheet.png)
 ![The Mantle wagon at night](renders/wagon-mantle-night.png)

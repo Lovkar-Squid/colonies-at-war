@@ -62,7 +62,6 @@ public final class CaravanBeast {
     /** Coats that go with a dark oak wagon, one for a whole team. */
     private static final List<Variant> COATS = List.of(Variant.CHESTNUT, Variant.BROWN, Variant.DARK_BROWN, Variant.BLACK, Variant.GRAY);
     /** The red of vanilla's red dye, for the level 5 team's armour. */
-    private static final int RED = 0xB02E26;
     /** The armour of the Mantle wagon's horses when the colony has no colour of its own (white, MineColonies' default team colour). */
     private static final int PLAIN = 0xFFFFFF;
     /** Past this many blocks from the carter an animal is brought to heel rather than let the lead snap. */
@@ -214,13 +213,13 @@ public final class CaravanBeast {
 
     /**
      * The dye of the horses' leather armour, or -1 for none: the colony's team colour under the Mantle wagon (its look, decided
-     * now on the server), vanilla red for the level 5 team of every other look, nothing below level 5.
+     * now on the server, every level), the same colour for the level 5 team of every other look, nothing below level 5.
      */
     public static int armourOf(final AbstractEntityCitizen carter, final int post) {
         if (styleOf(carter) == MantleWagon.STYLE) {
             return colonyColour(carter);
         }
-        return post >= 5 ? RED : -1;
+        return post >= 5 ? colonyColour(carter) : -1;
     }
 
     /** The colony's team colour as RGB (its {@code ChatFormatting} colour), white when it has none. */
