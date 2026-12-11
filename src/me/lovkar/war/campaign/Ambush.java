@@ -29,7 +29,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * random, one more for every full {@value #BLOCKS_PER_EXTRA} blocks of route. The escort is worth the sum over its
  * guards of {@code 1 + combat / 10}, where {@code combat} is the mean of the guard's Adaptability and the better of
  * his Strength and Agility (the skill levels MineColonies keeps for him, so a guard who is away counts like one at
- * home; {@link #strength}). A recruit counts about 1, a veteran of level 40 counts 5.</p>
+ * home; {@link #strength}). A recruit counts about 1, a veteran of level 40 counts 5. With the Escort Drill research
+ * every guard counts a quarter more (times 1.25); with Lookouts the chance of an ambush is 30 percent lower (times
+ * 0.7). Both are read from the sending colony's research at the moment they apply.</p>
  *
  * <p>An escort at least as strong as the bandits drives them off: nothing is lost, and each guard has one chance in
  * five to come home wounded. Otherwise (a weaker escort, or none) the bandits take goods by the robbery's own rule
@@ -106,13 +108,22 @@ public final class Ambush {
      * @return whether the trip will be ambushed
      */
     public static boolean decide(final Caravans.Trip t) {
+        return decide(t, null);
+    }
+
+    /**
+     * {@link #decide(Caravans.Trip)} for the colony that sends the trip: the Lookouts research takes a share off the
+     * chance that is rolled ({@link Caravans#lookouts}); nothing else about the ambush changes. {@code null} (or a
+     * colony without the research) rolls the plain {@code caravanAmbushChance}.
+     */
+    public static boolean decide(final Caravans.Trip t, final IColony sender) {
         t.ambushAt = 0L;
         t.ambush = NONE;
         if (!eligible(t)) {
             return false;
         }
         final double r = chanceRollForTests != null ? chanceRollForTests : roll();
-        if (r * 100.0 >= WarConfig.caravanAmbushChance()) {
+        if (r * 100.0 >= chance(sender)) {
             return false;
         }
         final double where = whereForTests != null ? whereForTests : EARLIEST + (LATEST - EARLIEST) * roll();
@@ -121,10 +132,26 @@ public final class Ambush {
         return true;
     }
 
+    /**
+     * The chance, in percent, that a trip of this colony is ambushed: {@code caravanAmbushChance} times
+     * {@code 1 - Lookouts} (0.7 with the research).
+     */
+    public static double chance(final IColony sender) {
+        return WarConfig.caravanAmbushChance() * (1.0 - Caravans.lookouts(sender));
+    }
+
     // ------------------------------------------------------------------ the fight
 
     /** One guard's worth in the escort: {@code 1 + combat / 10}, with {@code combat} read from his skills (no entity needed). */
     public static double strength(final ICitizenData guard) {
+        return strength(guard, null);
+    }
+
+    /**
+     * One guard's worth for the colony that sends him: {@link #strength(ICitizenData)} times {@code 1 + Escort Drill}
+     * (1.25 with the research).
+     */
+    public static double strength(final ICitizenData guard, final IColony sender) {
         int combat = 0;
         try {
             final int adapt = guard.getCitizenSkillHandler().getLevel(Skill.Adaptability);
@@ -134,7 +161,7 @@ public final class Ambush {
         } catch (final Throwable ignored) {
             // a guard whose skills cannot be read fights as a recruit
         }
-        return 1.0 + combat / 10.0;
+        return (1.0 + combat / 10.0) * (1.0 + Caravans.escortDrill(sender));
     }
 
     /** The bandits: 2 to 5 at random, one more for every full 1,000 blocks of route. */
@@ -171,7 +198,7 @@ public final class Ambush {
             final ICitizenData guard = mine.getCitizenManager().getCivilian(id);
             if (guard != null) {
                 escort.add(guard);
-                worth += strength(guard);
+                worth += strength(guard, mine);
             }
         }
         final int bandits = bandits(t);

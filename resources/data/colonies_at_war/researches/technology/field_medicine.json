@@ -1,0 +1,31 @@
+{
+  "branch": "minecolonies:technology",
+  "parentResearch": "colonies_at_war:technology/escort_drill",
+  "researchLevel": 3,
+  "sortOrder": 1,
+  "subtitle": "com.colonies_at_war.research.technology.field_medicine.subtitle",
+  "requirements": [
+    {
+      "type": "minecolonies:single-building",
+      "building": "colonies_at_war:caravanpost",
+      "level": 3
+    }
+  ],
+  "costs": [
+    {
+      "count": 16,
+      "item": "minecraft:paper"
+    },
+    {
+      "count": 8,
+      "item": "minecraft:glistering_melon_slice"
+    }
+  ],
+  "effects": [
+    {
+      "id": "colonies_at_war:effects/field_medicine",
+      "level": 1
+    }
+  ],
+  "icon": "minecraft:glistering_melon_slice"
+}

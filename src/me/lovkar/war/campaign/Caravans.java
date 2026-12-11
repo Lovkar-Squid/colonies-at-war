@@ -304,6 +304,16 @@ public final class Caravans extends SavedData {
         return Math.max(0, Math.min(4, (int) Math.round(WarResearch.strength(colony, WarResearch.AXLES))));
     }
 
+    /** What the Escort Drill research adds to every guard's worth in an ambush: 0 or 0.25 (a quarter more). */
+    public static double escortDrill(final IColony colony) {
+        return Math.max(0.0, Math.min(1.0, WarResearch.strength(colony, WarResearch.ESCORT_DRILL)));
+    }
+
+    /** What the Lookouts research takes off the chance of an ambush: 0 or 0.30 (nearly a third less). */
+    public static double lookouts(final IColony colony) {
+        return Math.max(0.0, Math.min(0.9, WarResearch.strength(colony, WarResearch.LOOKOUTS)));
+    }
+
     /** Flat distance, the way every road in this mod is measured: height is not the road's business. */
     private static double flat(final BlockPos a, final BlockPos b) {
         final double dx = a.getX() - b.getX();
@@ -705,8 +715,8 @@ public final class Caravans extends SavedData {
         t.home = t.arrive + Math.max(1, t.travel);
         t.phase = OUT;
         READY.remove(t.id);
-        Ambush.decide(t);               // bandits, rarely, on a long road: settled now, played out by the clock
         final IColony mine = colony(level, t.from);
+        Ambush.decide(t, mine);         // bandits, rarely, on a long road: settled now, played out by the clock
         if (mine != null) {
             final ITravellingManager travel = mine.getTravellingManager();
             final BlockPos post = BlockPos.of(t.post);
@@ -1466,6 +1476,11 @@ public final class Caravans extends SavedData {
                 CaravanGuardsModule.prune(level);
             } catch (final Throwable t) {
                 Warfare.LOGGER.debug("[caravan] guard lists: {}", t.toString());
+            }
+            try {
+                FieldMedicine.pass(level);               // the Field Medicine research: wounded guards at rest heal twice as fast
+            } catch (final Throwable t) {
+                Warfare.LOGGER.debug("[caravan] field medicine: {}", t.toString());
             }
             try {
                 BirdFlight.sweep(level);

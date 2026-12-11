@@ -1,0 +1,31 @@
+{
+  "branch": "minecolonies:technology",
+  "parentResearch": "colonies_at_war:technology/roadcraft",
+  "researchLevel": 2,
+  "sortOrder": 3,
+  "subtitle": "com.colonies_at_war.research.technology.escort_drill.subtitle",
+  "requirements": [
+    {
+      "type": "minecolonies:single-building",
+      "building": "colonies_at_war:caravanpost",
+      "level": 3
+    }
+  ],
+  "costs": [
+    {
+      "count": 4,
+      "item": "minecraft:shield"
+    },
+    {
+      "count": 32,
+      "item": "minecraft:arrow"
+    }
+  ],
+  "effects": [
+    {
+      "id": "colonies_at_war:effects/escort_drill",
+      "level": 1
+    }
+  ],
+  "icon": "minecraft:shield"
+}
