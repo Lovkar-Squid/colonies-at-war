@@ -261,14 +261,27 @@ public class CaravanGuardsModule extends AbstractBuildingModule implements IPers
 
     // ------------------------------------------------------------------ what the tab shows
 
+    /**
+     * Whether this guard is wounded: his entity is in the world and below half of his health. The wound of an ambush
+     * ({@code Ambush.WOUNDED_HEALTH}, 40 %) shows as this until he has healed past half by himself; a wounded guard
+     * does not ride with the next caravan, he rests.
+     */
+    public static boolean wounded(final ICitizenData guard) {
+        try {
+            final AbstractEntityCitizen entity = guard == null ? null : guard.getEntity().orElse(null);
+            return entity != null && entity.isAlive() && entity.getHealth() < entity.getMaxHealth() * WOUNDED_BELOW;
+        } catch (final Throwable t) {
+            return false;
+        }
+    }
+
     /** What this guard is doing now: on a caravan, wounded, at home and fit to ride, or away (a warband, unloaded ground). */
     public static int state(final ServerLevel level, final IColony colony, final ICitizenData guard) {
         try {
             if (Caravans.holds(level, colony.getID(), guard.getId())) {
                 return CARAVAN;
             }
-            final AbstractEntityCitizen entity = guard.getEntity().orElse(null);
-            if (entity != null && entity.isAlive() && entity.getHealth() < entity.getMaxHealth() * WOUNDED_BELOW) {
+            if (wounded(guard)) {
                 return WOUNDED;
             }
             return Campaigns.fitToLeave(guard) ? HOME : AWAY;

@@ -20,7 +20,14 @@ public final class WarLog {
     /** Lines kept per world; the oldest go first. */
     private static final int KEEP = 200;
 
-    public record Entry(long day, int a, int b, String text) {
+    /** What kind of line: "" for the war's own, {@link #AMBUSH} for bandits on a caravan's road. Old saves have none. */
+    public static final String AMBUSH = "ambush";
+
+    public record Entry(long day, int a, int b, String kind, String text) {
+        public Entry(final long day, final int a, final int b, final String text) {
+            this(day, a, b, "", text);
+        }
+
         public boolean involves(final int colony) {
             return a == colony || b == colony;
         }
@@ -33,8 +40,12 @@ public final class WarLog {
     private final List<Entry> entries = new ArrayList<>();
 
     public void add(final Level level, final int a, final int b, final String text) {
+        add(level, a, b, "", text);
+    }
+
+    public void add(final Level level, final int a, final int b, final String kind, final String text) {
         final long day = level == null ? 0 : level.getGameTime() / 24000L;
-        entries.add(new Entry(day, a, b, text));
+        entries.add(new Entry(day, a, b, kind == null ? "" : kind, text));
         while (entries.size() > KEEP) {
             entries.remove(0);
         }
@@ -59,7 +70,8 @@ public final class WarLog {
         entries.clear();
         for (final Tag t : tag.getList(TAG_LOG, Tag.TAG_COMPOUND)) {
             final CompoundTag one = (CompoundTag) t;
-            entries.add(new Entry(one.getLong("day"), one.getInt("a"), one.getInt("b"), one.getString("text")));
+            entries.add(new Entry(one.getLong("day"), one.getInt("a"), one.getInt("b"), one.getString("kind"),
+                    one.getString("text")));
         }
     }
 
@@ -70,6 +82,9 @@ public final class WarLog {
             one.putLong("day", e.day());
             one.putInt("a", e.a());
             one.putInt("b", e.b());
+            if (!e.kind().isEmpty()) {
+                one.putString("kind", e.kind());
+            }
             one.putString("text", e.text());
             list.add(one);
         }

@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-or-later"
+[[mods]]
+modId="ambushgate"
+version="1.0.0"
+displayName="Colonies at War - ambush gate"
+description="Headless test: bandits on a long caravan road. Decided once at leave and saved; a short trip, a bird or ambushes off is never ambushed; a strong escort drives them off and loses nothing; a weak or no escort loses at most half and its guards come home wounded; with caravanGuardsCanDie a guard dies cleanly; wounds wait for the entity; letters and the war log."
+[[dependencies.ambushgate]]
+modId="colonies_at_war"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"
+[[dependencies.ambushgate]]
+modId="minecolonies"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"

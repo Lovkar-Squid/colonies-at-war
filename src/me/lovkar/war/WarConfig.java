@@ -86,6 +86,9 @@ public final class WarConfig {
     private static final ModConfigSpec.IntValue CARAVAN_WALK_OUT;
     private static final ModConfigSpec.BooleanValue CARAVAN_BEAST;
     private static final ModConfigSpec.BooleanValue CARAVAN_WAGONS;
+    private static final ModConfigSpec.DoubleValue CARAVAN_AMBUSH_MIN_MINUTES;
+    private static final ModConfigSpec.IntValue CARAVAN_AMBUSH_CHANCE;
+    private static final ModConfigSpec.BooleanValue CARAVAN_GUARDS_CAN_DIE;
     private static final ModConfigSpec.IntValue CARAVAN_STANDING;
     private static final ModConfigSpec.BooleanValue CARAVANS_TO_NON_ALLIES;
     private static final ModConfigSpec.IntValue TRADE_HOURS;
@@ -346,6 +349,19 @@ public final class WarConfig {
                         "0.4.0 at every level. The wagon is for the eye only, like the llama. It needs caravanBeast on;",
                         "on a server with animals off the carter draws the wagon himself.")
                 .define("caravanWagons", true);
+        CARAVAN_AMBUSH_MIN_MINUTES = builder
+                .comment("Only a caravan whose trip takes at least this many minutes one way can be ambushed by bandits on",
+                        "the road. 0 turns ambushes off. Never a bird.")
+                .defineInRange("caravanAmbushMinMinutes", 6.0, 0.0, 60.0);
+        CARAVAN_AMBUSH_CHANCE = builder
+                .comment("Percent of the trips long enough (see caravanAmbushMinMinutes) that are ambushed. The escort decides",
+                        "how it ends: a strong one drives the bandits off, a weak one or none loses up to half of the goods",
+                        "and its guards come home wounded.")
+                .defineInRange("caravanAmbushChance", 8, 0, 100);
+        CARAVAN_GUARDS_CAN_DIE = builder
+                .comment("Whether a guard of an escort that lost an ambush may die (one chance in four) instead of coming",
+                        "home wounded. Off: no guard is ever lost to bandits.")
+                .define("caravanGuardsCanDie", false);
         CARAVAN_STANDING = builder
                 .comment("Standing a caravan that arrives earns with the colony it went to, at most once a day",
                         "(24 hours of server time) between the same two colonies.")
@@ -1024,6 +1040,51 @@ public final class WarConfig {
             return CARAVAN_WAGONS.get();
         } catch (final Throwable t) {
             return true;
+        }
+    }
+
+    /** Set only by the rig probe: forces {@link #caravanAmbushMinMinutes()}; null reads the config. */
+    public static Double caravanAmbushMinMinutesForTests = null;
+
+    /** The one-way minutes from which a caravan can be ambushed; 0 means never. */
+    public static double caravanAmbushMinMinutes() {
+        if (caravanAmbushMinMinutesForTests != null) {
+            return caravanAmbushMinMinutesForTests;
+        }
+        try {
+            return CARAVAN_AMBUSH_MIN_MINUTES.get();
+        } catch (final Throwable t) {
+            return 6.0;
+        }
+    }
+
+    /** Set only by the rig probe: forces {@link #caravanAmbushChance()}; null reads the config. */
+    public static Integer caravanAmbushChanceForTests = null;
+
+    /** Percent of the long enough trips that are ambushed. */
+    public static int caravanAmbushChance() {
+        if (caravanAmbushChanceForTests != null) {
+            return caravanAmbushChanceForTests;
+        }
+        try {
+            return CARAVAN_AMBUSH_CHANCE.get();
+        } catch (final Throwable t) {
+            return 8;
+        }
+    }
+
+    /** Set only by the rig probe: forces {@link #caravanGuardsCanDie()}; null reads the config. */
+    public static Boolean caravanGuardsCanDieForTests = null;
+
+    /** Whether a guard of a lost ambush may die. */
+    public static boolean caravanGuardsCanDie() {
+        if (caravanGuardsCanDieForTests != null) {
+            return caravanGuardsCanDieForTests;
+        }
+        try {
+            return CARAVAN_GUARDS_CAN_DIE.get();
+        } catch (final Throwable t) {
+            return false;
         }
     }
 
