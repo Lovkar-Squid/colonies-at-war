@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-or-later"
+[[mods]]
+modId="mantlegate"
+version="1.0.0"
+displayName="Colonies at War - Mantle gate"
+description="Headless test: the Mantle wagon - who may choose it, its moving parts, their motion, its particles, the effects switch, and the clean-up."
+[[dependencies.mantlegate]]
+modId="colonies_at_war"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"
+[[dependencies.mantlegate]]
+modId="minecolonies"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"

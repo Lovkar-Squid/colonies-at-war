@@ -333,6 +333,8 @@ public final class MantleWagon {
                 if (Math.abs(Mth.wrapDegrees(d.getYRot() - yaw)) > 0.05f) {
                     d.setYRot(yaw);
                 }
+                // where the wagon is now (it was moved after the parts rode this tick)
+                wagon.positionRider(d);
                 found.add(d);
             } else {
                 found.add(null);
@@ -686,12 +688,21 @@ public final class MantleWagon {
         return shown.is(Warfare.WAGON_PART.get()) ? WagonItem.cmdOf(shown) % 100 : -1;
     }
 
-    /** The part numbers of the eyes, a swaying tentacle, the reaching one and a wheel: for the rig. */
+    /** Part numbers for the rig: the eyes, a swaying tentacle, the reaching one and its tip, a wheel, the glow, the screen eyes. */
     public static final int EYE = MantleLayout.EYE_L;
+    public static final int EYE_RIGHT = MantleLayout.EYE_R;
     public static final int SWAYING = MantleLayout.TENT_C;
     public static final int REACHING = MantleLayout.TENT_A;
+    public static final int TIP = MantleLayout.TENT_A_TIP;
     public static final int WHEEL = MantleLayout.WHEEL_BIG;
     public static final int GLOWING = MantleLayout.GLOW;
+    public static final int SCREEN_EYES_LEFT = MantleLayout.EYES_SCREEN_L;
+    public static final int SCREEN_EYES_RIGHT = MantleLayout.EYES_SCREEN_R;
+
+    /** Whether this part is drawn at full brightness. */
+    public static boolean brightPart(final int part) {
+        return bright(part);
+    }
 
     /** A display's transformation as it stands (what the client is told). */
     public static Transformation transformationOf(final Display.ItemDisplay d) {

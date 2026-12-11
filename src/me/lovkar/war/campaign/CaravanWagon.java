@@ -345,7 +345,7 @@ public final class CaravanWagon {
         }
         display.moveTo(h.x, h.y + LIFT, h.z, h.yaw, 0f);
         if (h.rigged) {
-            MantleWagon.step(level, display, h.yaw, h.speed);
+            MantleWagon.step(level, display, h.yaw, h.speed > STANDING ? h.speed : 0.0);
         }
         // harnessed animals that stand turn to face the way the wagon points, so a team never stands crosswise to its wagon
         for (final Animal beast : CaravanBeast.animals(level, h.trip)) {
