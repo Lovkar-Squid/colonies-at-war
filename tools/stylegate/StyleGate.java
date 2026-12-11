@@ -302,6 +302,25 @@ public final class StyleGate {
                 a2.text().getString());
         final CaravanActionMessage.Answer c2 = ask(2);
         check("and C", c2.ok() && module.chosen() == 2 && CaravanLookModule.styleOf(post) == 2, c2.text().getString());
+
+        // who may press the button: the packet's own Rights check refuses a player of another colony
+        CaravanActionMessage.resetRateForTests();
+        final FakePlayer outsider = fake("millbrook_owner", millbrook.getCenter());
+        check("the window's verb is refused on the server for the owner of another colony, allowed for this one's",
+                !CaravanActionMessage.allowed(outsider, post.getPosition(), CaravanActionMessage.WAGON_STYLE)
+                        && CaravanActionMessage.allowed(owner, post.getPosition(), CaravanActionMessage.WAGON_STYLE), "");
+        // the command twin does the same, with the same tier check
+        final int byName = as(owner, "caravan wagon country");
+        final int chosenByName = module.chosen();
+        final int byNumber = as(owner, "caravan wagon 2");
+        check("/caravan wagon <look> chooses a look by name and by number", byName > 0 && chosenByName == 1 && byNumber > 0 && module.chosen() == 2,
+                byName + " " + chosenByName + " " + byNumber + " " + module.chosen());
+        check("/caravan wagon lists the post's look", as(owner, "caravan wagon") > 0, "");
+        Supporters.listingForTests = new Supporters.Listing(SALT, Map.of());
+        check("/caravan wagon country is refused for a non-supporter's colony and the choice stays", as(owner, "caravan wagon country") == 0 && module.chosen() == 2,
+                module.chosen());
+        Supporters.listingForTests = listing(ownerId, 1);
+        CaravanActionMessage.resetRateForTests();
         check("the style a wagon wears is the saved choice when the tier opens it, else B",
                 WagonStyles.effective(ownerId, 2) == 2 && WagonStyles.effective(nobody, 2) == 0 && WagonStyles.effective(null, 1) == 0,
                 WagonStyles.effective(ownerId, 2) + " " + WagonStyles.effective(nobody, 2));
@@ -499,6 +518,18 @@ public final class StyleGate {
     private BlockPos surface(final int x, final int z) {
         level.getChunk(x >> 4, z >> 4);
         return new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
+    }
+
+    /** Runs a command as this player, as he would type it; the command's result, 0 when it failed or was refused. */
+    private int as(final FakePlayer player, final String command) {
+        try {
+            final int result = server.getCommands().getDispatcher().execute(command, player.createCommandSourceStack());
+            LOGGER.info("[stylegate] /{} -> {}", command, result);
+            return result;
+        } catch (final com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            LOGGER.info("[stylegate] /{} -> refused: {}", command, e.getMessage());
+            return 0;
+        }
     }
 
     private FakePlayer fake(final String name, final BlockPos at) {

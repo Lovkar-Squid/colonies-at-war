@@ -59,7 +59,7 @@ public class CaravanLookModuleView extends AbstractBuildingModuleView {
         return looksOn;
     }
 
-    /** The colony owner's supporter rank: 0 for none, 1 Waker, 2 Colossus, 3 Titan. */
+    /** 1 when the colony owner is a listed supporter (the server does not say which tier), else 0. */
     public int ownerRank() {
         return ownerRank;
     }

@@ -128,7 +128,9 @@ public class CaravanLookModule extends AbstractBuildingModule implements IPersis
         buf.writeVarInt(style);
         buf.writeVarInt(WagonStyles.effective(owner, style));
         buf.writeBoolean(WarConfig.supporterLooks());
-        buf.writeVarInt(WagonStyles.rankOf(owner));
+        // only whether the owner is a supporter at all (which the unlocked looks below show anyway), never which tier:
+        // the window needs no more, and nothing more about the supporter list leaves the server
+        buf.writeVarInt(Math.min(1, WagonStyles.rankOf(owner)));
         buf.writeVarInt(WagonStyles.TABLE.size());
         for (final WagonStyles.Style row : WagonStyles.TABLE) {
             buf.writeVarInt(row.id());
