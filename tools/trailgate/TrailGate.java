@@ -32,6 +32,7 @@ import net.minecraft.server.dedicated.DedicatedServerProperties;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -73,6 +74,9 @@ import java.util.UUID;
  * <ul>
  * <li>open ground: nothing built; the Merchant wagon stays on the path its animals walked (its centre within 0.6 block of the line of
  * their recorded middles), is never hidden, no puff is sent once the caravan has left the post's yard;</li>
+ * <li>a hop on open ground: out of the yard the animals jump once with their own strength (as a horse does at the post's hut block);
+ * from then on the wagon's wheels stay within 1.3 blocks of the animals' height, as wagongate asks, so the hop is never played back
+ * on the flat road behind them, and it ends on the road;</li>
  * <li>an L-shaped lane, 5 wide and 3 high, that the walk-out must turn in: the same, with the animals seen to turn, and a wagon whose
  * box (measured here on its own, point by point) never stands in a block while it is shown;</li>
  * <li>a low beam across a lane the animals and the carter fit under (2 blocks of air): the wagon is hidden before its box reaches the
@@ -106,9 +110,12 @@ public final class TrailGate {
     private static final int BEAM_X = 10;
     private static final int BEAM_END = 12;
     private static final int HEEL = 7;
+    /** The hop: made this far east of the post (out of the yard), and the most the wagon's wheels may be off the animals' height (wagongate's rule). */
+    private static final int HOP_FROM = 6;
+    private static final double HOP_NEAR = 1.3;
 
     private enum Kind {
-        OPEN, L_LANE, BEAM, CATCH, MANTLE_BEAM
+        OPEN, HOP, L_LANE, BEAM, CATCH, MANTLE_BEAM
     }
 
     /** One caravan to send. */
@@ -117,6 +124,7 @@ public final class TrailGate {
 
     private static final List<Scenario> SCENARIOS = List.of(
             new Scenario("open ground", Kind.OPEN, 0),
+            new Scenario("a hop on open ground", Kind.HOP, 0),
             new Scenario("an L-shaped lane", Kind.L_LANE, 0),
             new Scenario("a low beam", Kind.BEAM, 0),
             new Scenario("catch-up", Kind.CATCH, 0),
@@ -187,6 +195,12 @@ public final class TrailGate {
         int lastSent;
         boolean lastHidden;
         int partsShownMax;
+        /** The hop: whether the animals were made to jump, how high their middle rose, and the wagon's height off theirs from then on. */
+        boolean hopped;
+        double hopTop;
+        double hopWorst;
+        int hopSamples;
+        double hopLastFoot = Double.NaN;
     }
 
     public TrailGate(final IEventBus bus) {
@@ -483,6 +497,9 @@ public final class TrailGate {
         if (visible != v.shown()) {
             o.mismatch++;
         }
+        if (sc.kind == Kind.HOP) {
+            hop(o, beasts, v, visible);
+        }
         final double off = v.trailed() ? distToLine(o.line, display.getX(), display.getZ()) : 0.0;
         if (visible) {
             o.shownTicks++;
@@ -520,6 +537,40 @@ public final class TrailGate {
         o.lastTrailed = v.trailed();
         if (sc.kind == Kind.MANTLE_BEAM) {
             mantleParts(o, display, visible);
+        }
+    }
+
+    /**
+     * The hop: once the wagon has stood on its trail a while and the animals are out of the yard and on the ground, every one of them
+     * jumps with its own strength, all in the same tick; from then on, while the wagon is shown, how far its wheels are from the
+     * animals' height (their middle, as wagongate measures it).
+     */
+    private void hop(final Obs o, final List<Animal> beasts, final CaravanWagon.View v, final boolean visible) {
+        double cy = 0;
+        boolean grounded = true;
+        for (final Animal a : beasts) {
+            cy += a.getY();
+            grounded &= a.onGround();
+        }
+        cy /= beasts.size();
+        if (!o.hopped) {
+            if (visible && v.trailed() && o.shownTrailed >= 20 && grounded && o.lastMid != null
+                    && o.lastMid[0] >= post.getPosition().getX() + HOP_FROM) {
+                for (final Animal a : beasts) {
+                    final Vec3 m = a.getDeltaMovement();
+                    a.setDeltaMovement(m.x, a.getAttributeValue(Attributes.JUMP_STRENGTH), m.z);
+                }
+                o.hopped = true;
+                LOGGER.info("[trailgate] {}: the animals hop at tick {}, {} blocks east of the post", sc.name, tick,
+                        round(o.lastMid[0] - post.getPosition().getX()));
+            }
+            return;
+        }
+        o.hopTop = Math.max(o.hopTop, cy - post.getPosition().getY());
+        if (visible) {
+            o.hopSamples++;
+            o.hopWorst = Math.max(o.hopWorst, Math.abs(v.foot() - cy));
+            o.hopLastFoot = v.foot();
         }
     }
 
@@ -659,6 +710,15 @@ public final class TrailGate {
         switch (sc.kind) {
             case OPEN -> {
                 check(n + ": the wagon is never hidden and no puff is sent", o.hiddenTicks == 0 && o.puffs == 0, o.hiddenTicks + " hidden ticks, " + o.puffs + " puffs");
+            }
+            case HOP -> {
+                check(n + ": the animals hopped on the open road (their middle rose 2 blocks or more)", o.hopped && o.hopTop >= 2.0,
+                        "hopped " + o.hopped + ", rose " + round(o.hopTop));
+                check(n + ": from the hop on the wagon's wheels stay within " + HOP_NEAR + " blocks of the animals' height (the hop is never played"
+                                + " back behind them), and it ends on the road",
+                        o.hopSamples >= 40 && o.hopWorst < HOP_NEAR && Math.abs(o.hopLastFoot - post.getPosition().getY()) < 0.05,
+                        o.hopSamples + " shown samples, worst " + round(o.hopWorst) + ", last foot " + round(o.hopLastFoot - post.getPosition().getY())
+                                + " above the road");
             }
             case L_LANE -> {
                 check(n + ": the animals were turned by the lane (north, then east)", o.north >= 20 && o.east >= 20, "north " + o.north + ", east " + o.east);

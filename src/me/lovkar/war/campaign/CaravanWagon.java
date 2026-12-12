@@ -156,7 +156,10 @@ public final class CaravanWagon {
         final WagonBox.Box box;
         /** The hut block of the post it leaves, which is no obstacle to it (it stands in the yard the wagon is made in); null if unknown. */
         BlockPos hut;
-        /** The middle of the animals as it was, oldest first: {x, y, z}, a point every {@link #TRAIL_STEP}; memory only, never saved. */
+        /**
+         * The middle of the animals as it was, oldest first: {x, z}, a point every {@link #TRAIL_STEP}; memory only, never saved. Flat: the
+         * wagon's height follows the animals as it always has, so a hop of theirs is never played back behind them.
+         */
         final List<double[]> trail = new ArrayList<>();
         /** Whether it stood on its trail at its last step (else on the straight link, while the trail is short). */
         boolean trailed;
@@ -372,7 +375,6 @@ public final class CaravanWagon {
         final double dx = anchor.at.x - h.x;
         final double dz = anchor.at.z - h.z;
         final double dist = Math.sqrt(dx * dx + dz * dz);
-        double ground = anchor.at.y;
         if (dist > link + 4.5) {
             // the animals were brought to heel across the yard: the wagon is hitched up where they are, on a new trail
             h.yaw = anchor.yaw;
@@ -390,13 +392,11 @@ public final class CaravanWagon {
             final double[] on = place(h, anchor.at, link);
             if (on != null) {
                 h.trailed = true;
-                if (!Double.isNaN(on[3])) {
-                    h.yaw = Mth.approachDegrees(h.yaw, (float) on[3], TRAIL_TURN);
+                if (!Double.isNaN(on[2])) {
+                    h.yaw = Mth.approachDegrees(h.yaw, (float) on[2], TRAIL_TURN);
                 }
                 h.x = on[0];
-                h.z = on[2];
-                ground = on[1];
-                h.y = Mth.approach((float) h.y, (float) ground, (float) SETTLE);
+                h.z = on[1];
             } else {
                 h.trailed = false;
                 if (dist > 0.05) {
@@ -405,15 +405,17 @@ public final class CaravanWagon {
                 final Vec3 fwd = ahead(h.yaw);
                 h.x = anchor.at.x - fwd.x * link;
                 h.z = anchor.at.z - fwd.z * link;
-                h.y = Mth.approach((float) h.y, (float) anchor.at.y, (float) SETTLE);
             }
+            // its height settles towards the animals' own, on the trail as off it (as in 0.4.1): the height they had where the trail
+            // passed would play a hop of theirs back on the flat road behind them
+            h.y = Mth.approach((float) h.y, (float) anchor.at.y, (float) SETTLE);
             final double mx = h.x - ox;
             final double mz = h.z - oz;
             h.speed = Math.sqrt(mx * mx + mz * mz);
         }
         // room: where it is about to be drawn, a block in its way hides it (before it is drawn there), and it comes back when its box is clear
         // and the ground under it solid for a while
-        final boolean blocked = WagonBox.hits(level, h.box, h.x, ground, h.z, h.yaw, h.hut);
+        final boolean blocked = WagonBox.hits(level, h.box, h.x, h.y, h.z, h.yaw, h.hut);
         if (!h.hidden) {
             if (blocked) {
                 puff(level, h, ox, oy, oz, oyaw);
@@ -424,7 +426,7 @@ public final class CaravanWagon {
                     MantleWagon.hide(level, h.entity, true);
                 }
             }
-        } else if (blocked || !WagonBox.grounded(level, h.box, h.x, ground, h.z, h.yaw)) {
+        } else if (blocked || !WagonBox.grounded(level, h.box, h.x, h.y, h.z, h.yaw)) {
             h.clear = 0;
         } else if (++h.clear >= BACK_AFTER) {
             h.hidden = false;
@@ -470,7 +472,7 @@ public final class CaravanWagon {
     private static void record(final Haul h, final Vec3 at) {
         if (!h.trail.isEmpty()) {
             final double[] last = h.trail.get(h.trail.size() - 1);
-            final double moved = Math.hypot(at.x - last[0], at.z - last[2]);
+            final double moved = Math.hypot(at.x - last[0], at.z - last[1]);
             if (moved > TRAIL_JUMP) {
                 h.trail.clear();
                 h.trailed = false;
@@ -478,47 +480,44 @@ public final class CaravanWagon {
                 return;
             }
         }
-        h.trail.add(new double[] {at.x, at.y, at.z});
+        h.trail.add(new double[] {at.x, at.z});
     }
 
     /**
-     * The place on the trail {@code link} blocks behind the animals, measured along it, as {x, y, z, yaw towards the trail one wagon
+     * The place on the trail {@code link} blocks behind the animals, measured along it, as {x, z, yaw towards the trail one wagon
      * length ahead of it (NaN when that is too near to tell)}; null while the trail is shorter than that. The part of the trail
      * behind the place is dropped, so the trail is never longer than the link.
      */
     private static double[] place(final Haul h, final Vec3 at, final double link) {
         final List<double[]> t = h.trail;
         final double lookAt = Math.max(0.0, link - WAGON_LENGTH);
-        double[] look = lookAt <= 0.0 ? new double[] {at.x, at.y, at.z} : null;
+        double[] look = lookAt <= 0.0 ? new double[] {at.x, at.z} : null;
         double px = at.x;
-        double py = at.y;
         double pz = at.z;
         double walked = 0.0;
         for (int i = t.size() - 1; i >= 0; i--) {
             final double[] q = t.get(i);
-            final double len = Math.hypot(q[0] - px, q[2] - pz);
+            final double len = Math.hypot(q[0] - px, q[1] - pz);
             if (len > 1.0e-6) {
                 if (look == null && walked + len >= lookAt) {
                     final double f = (lookAt - walked) / len;
-                    look = new double[] {px + (q[0] - px) * f, py + (q[1] - py) * f, pz + (q[2] - pz) * f};
+                    look = new double[] {px + (q[0] - px) * f, pz + (q[1] - pz) * f};
                 }
                 if (walked + len >= link) {
                     final double f = (link - walked) / len;
                     final double cx = px + (q[0] - px) * f;
-                    final double cy = py + (q[1] - py) * f;
-                    final double cz = pz + (q[2] - pz) * f;
+                    final double cz = pz + (q[1] - pz) * f;
                     if (i > 0) {
                         t.subList(0, i).clear();
                     }
-                    final double[] to = look != null ? look : new double[] {at.x, at.y, at.z};
+                    final double[] to = look != null ? look : new double[] {at.x, at.z};
                     final double lx = to[0] - cx;
-                    final double lz = to[2] - cz;
-                    return new double[] {cx, cy, cz, lx * lx + lz * lz < 0.0025 ? Double.NaN : yawOf(lx, lz)};
+                    final double lz = to[1] - cz;
+                    return new double[] {cx, cz, lx * lx + lz * lz < 0.0025 ? Double.NaN : yawOf(lx, lz)};
                 }
                 walked += len;
                 px = q[0];
-                py = q[1];
-                pz = q[2];
+                pz = q[1];
             }
         }
         return null;
