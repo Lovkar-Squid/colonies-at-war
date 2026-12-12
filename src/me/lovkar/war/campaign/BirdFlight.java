@@ -1,8 +1,11 @@
 package me.lovkar.war.campaign;
 
+import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.colony.BuildingCaravanPost;
+import me.lovkar.war.colony.CaravanLookModule;
 import com.minecolonies.api.colony.IColony;
+import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -11,6 +14,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A messenger bird, as it looks to anyone standing near the post: a pigeon or an eagle that hops off
@@ -46,7 +51,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * code is involved. If a display entity cannot be made, a puff of feathers and a wing sound are all
  * there is.</p>
  *
- * <p>Every bird display carries the mark {@link #TAG}. One that is not a flight this run knows of - after a
+ * <p>The bird wears the caravan look of the post that sent it ({@link CaravanLookModule#styleOf}, the same choice and tier
+ * check as its wagons; {@link BirdLooks} has the numbers), also when it lands at the other colony's post and on its way
+ * home. Nothing about the look is saved with the trip: it is read from the sending post each time a bird is shown. A Mantle
+ * bird is two displays: the ink-black body, and riding on it a second display with the glowing eyes and wax seal at full
+ * brightness, turned with the bird every tick and taken away with it. On {@code caravanWagonEffects=all} a Mantle bird
+ * leaves a short trail of the Mantle wagon's motes in the first second of its climb.</p>
+ *
+ * <p>Every bird display (the glow too) carries the mark {@link #TAG}. One that is not a flight this run knows of - after a
  * restart, a crash, a chunk saved in mid-air - is taken away by the slow pass when it is loaded and
  * when its chunk loads, the way the pack llama's strays are.</p>
  */
@@ -56,8 +68,8 @@ public final class BirdFlight {
 
     /** The mark in a bird display's persistent data and its tags: the id of the trip it flies for. */
     public static final String TAG = "colonies_at_war:bird";
-    /** The custom model data of the wings-down pose; the plain token is wings up. */
-    public static final int WINGS_DOWN = 1;
+    /** The custom model data of the Merchant bird's wings-down pose; the plain token is wings up. The looks: {@link BirdLooks}. */
+    public static final int WINGS_DOWN = BirdLooks.MERCHANT_DOWN;
 
     /** Where a flight is: leaving a perch, coming in to one, or sitting on it a moment after. */
     private enum Phase {
@@ -70,6 +82,10 @@ public final class BirdFlight {
         final long trip;
         final String kind;
         final boolean eagle;
+        /** The caravan look it wears ({@link BirdLooks}). */
+        final int look;
+        /** The Mantle bird's glow display riding on it, or null (no glow: another look, or it could not be made). */
+        UUID glow;
         final Vec3 perch;
         /** The direction it flies in, flat and of length one. */
         final double dx;
@@ -84,13 +100,14 @@ public final class BirdFlight {
         float yaw;
         float pitch;
 
-        Flight(final UUID entity, final ResourceKey<Level> dim, final long trip, final String kind, final Vec3 perch,
+        Flight(final UUID entity, final ResourceKey<Level> dim, final long trip, final String kind, final int look, final Vec3 perch,
                final double dx, final double dz, final Phase phase) {
             this.entity = entity;
             this.dim = dim;
             this.trip = trip;
             this.kind = kind;
             this.eagle = Caravans.KIND_EAGLE.equals(kind);
+            this.look = look;
             this.perch = perch;
             this.dx = dx;
             this.dz = dz;
@@ -119,8 +136,16 @@ public final class BirdFlight {
     /** Ticks the final flare of a landing lasts, wings held up. */
     private static final int FLARE = 12;
 
+    /** Ticks into a Mantle bird's climb that its trail of motes lasts, and the ticks between two motes. */
+    private static final int TRAIL = 20;
+    private static final int TRAIL_EVERY = 3;
+
     /** Transient: every flight in the air or on a perch this run, by the display's uuid. */
     private static final Map<UUID, Flight> ACTIVE = new ConcurrentHashMap<>();
+    /** Transient: every glow display of this run, and the bird it rides on. */
+    private static final Map<UUID, UUID> GLOWS = new ConcurrentHashMap<>();
+    /** For the rig: trail motes sent since the server started. */
+    private static final AtomicInteger TRAILS = new AtomicInteger();
 
     // ------------------------------------------------------------------ starting a flight
 
@@ -165,6 +190,24 @@ public final class BirdFlight {
         return post;
     }
 
+    /**
+     * The look this trip's bird wears: the sending post's wagon look ({@link CaravanLookModule#styleOf}, so bird and wagon agree,
+     * the owner's tier checked now), Merchant when the post or its colony cannot be found or the birds have no such look.
+     */
+    public static int lookOf(final ServerLevel level, final Caravans.Trip trip) {
+        try {
+            final IColony from = Caravans.colony(level, trip.from);
+            if (from == null) {
+                return BirdLooks.MERCHANT;
+            }
+            final IBuilding at = from.getServerBuildingManager().getBuilding(BlockPos.of(trip.post));
+            final BuildingCaravanPost post = at instanceof BuildingCaravanPost p ? p : BuildingCaravanPost.of(from);
+            return BirdLooks.known(CaravanLookModule.styleOf(post));
+        } catch (final Throwable t) {
+            return BirdLooks.MERCHANT;
+        }
+    }
+
     /** The perch this trip's bird uses: one of the blueprint's {@code perch} cells by the trip's id, else the top of the hut. */
     private static Vec3 perchOf(final BuildingCaravanPost post, final long trip) {
         final List<BlockPos> perches = post.tags("perch");
@@ -194,6 +237,7 @@ public final class BirdFlight {
         final boolean eagle = Caravans.KIND_EAGLE.equals(trip.kind);
         final Vec3 start = phase == Phase.TAKEOFF ? onPerch(perch, eagle) : offset(perch, way[0], way[1], eagle, Phase.LANDING, 0, 0, 0);
         final float yaw = yawOf(way[0], way[1]);
+        final int look = lookOf(level, trip);
         final Flight flight;
         try {
             final Display.ItemDisplay display = EntityType.ITEM_DISPLAY.create(level);
@@ -205,12 +249,12 @@ public final class BirdFlight {
             data.putString("item_display", "fixed");
             data.putFloat("view_range", 3.0f);
             display.load(data);
-            display.getSlot(0).set(stackOf(eagle, true));
+            display.getSlot(0).set(stackOf(eagle, look, true, look == BirdLooks.MANTLE));
             display.moveTo(start.x, start.y, start.z, yaw, 0f);
             display.setInvulnerable(true);
             display.addTag(TAG);
             display.getPersistentData().putLong(TAG, trip.id);
-            flight = new Flight(display.getUUID(), level.dimension(), trip.id, trip.kind, perch, way[0], way[1], phase);
+            flight = new Flight(display.getUUID(), level.dimension(), trip.id, trip.kind, look, perch, way[0], way[1], phase);
             flight.yaw = yaw;
             flight.last = start;
             flight.nextBeat = phase == Phase.TAKEOFF ? 6 : 0;
@@ -219,6 +263,9 @@ public final class BirdFlight {
             if (!level.addFreshEntity(display)) {
                 ACTIVE.remove(display.getUUID());
                 throw new IllegalStateException("the level refused the display");
+            }
+            if (look == BirdLooks.MANTLE) {
+                glow(level, display, flight);
             }
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[bird] no display for the {}: {} - feathers and a wing sound instead", trip.kind, t.toString());
@@ -229,19 +276,77 @@ public final class BirdFlight {
         wings(level, start, eagle, phase == Phase.TAKEOFF);
     }
 
-    /** The token item in one of its two poses: wings up is the plain item, wings down has custom model data. */
-    private static ItemStack stackOf(final boolean eagle, final boolean down) {
+    /**
+     * Puts the glow on a Mantle bird that has just joined the level: a second display at full brightness with the eyes and the
+     * seal, riding on the bird. If it cannot be made the bird wears its whole model, and flies on.
+     */
+    private static void glow(final ServerLevel level, final Display.ItemDisplay bird, final Flight flight) {
+        Display.ItemDisplay glow = null;
+        try {
+            glow = EntityType.ITEM_DISPLAY.create(level);
+            if (glow == null) {
+                throw new IllegalStateException("no item display");
+            }
+            final CompoundTag data = new CompoundTag();
+            data.putInt("teleport_duration", 3);
+            data.putString("item_display", "fixed");
+            data.putFloat("view_range", 3.0f);
+            final CompoundTag full = new CompoundTag();
+            full.putInt("block", 15);
+            full.putInt("sky", 15);
+            data.put("brightness", full);
+            glow.load(data);
+            final ItemStack stack = new ItemStack(flight.eagle ? Warfare.EAGLE.get() : Warfare.PIGEON.get());
+            stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(BirdLooks.MANTLE_GLOW));
+            glow.getSlot(0).set(stack);
+            glow.moveTo(bird.getX(), bird.getY(), bird.getZ(), bird.getYRot(), bird.getXRot());
+            glow.setInvulnerable(true);
+            glow.addTag(TAG);
+            glow.getPersistentData().putLong(TAG, flight.trip);
+            // known before it joins, so the join check lets exactly this one in
+            GLOWS.put(glow.getUUID(), bird.getUUID());
+            if (!level.addFreshEntity(glow)) {
+                throw new IllegalStateException("the level refused the glow");
+            }
+            if (!glow.startRiding(bird, true)) {
+                throw new IllegalStateException("the glow would not ride on the bird");
+            }
+            flight.glow = glow.getUUID();
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[bird] the Mantle {} flies without its glow: {}", flight.kind, t.toString());
+            if (glow != null) {
+                GLOWS.remove(glow.getUUID());
+                glow.discard();
+            }
+            flight.glow = null;
+            bird.getSlot(0).set(stackOf(flight, true));
+        }
+    }
+
+    /** The token item of this look in one of its two poses; Merchant wings up is the plain item, as in 0.4.0. */
+    private static ItemStack stackOf(final boolean eagle, final int look, final boolean down, final boolean apart) {
         final ItemStack stack = new ItemStack(eagle ? Warfare.EAGLE.get() : Warfare.PIGEON.get());
-        if (down) {
-            stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(WINGS_DOWN));
+        final int cmd = BirdLooks.cmd(look, down, apart);
+        if (cmd != BirdLooks.MERCHANT_UP) {
+            stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(cmd));
         }
         return stack;
     }
 
-    /** Whether this stack shows the wings-down pose: for the rig. */
-    public static boolean wingsDown(final ItemStack stack) {
+    /** The token of this flight in one of its poses: a Mantle bird without its glow wears the whole model. */
+    private static ItemStack stackOf(final Flight f, final boolean down) {
+        return stackOf(f.eagle, f.look, down, f.glow != null);
+    }
+
+    /** The custom model data a stack carries, 0 for none. */
+    public static int cmdOf(final ItemStack stack) {
         final CustomModelData data = stack == null ? null : stack.get(DataComponents.CUSTOM_MODEL_DATA);
-        return data != null && data.value() == WINGS_DOWN;
+        return data == null ? 0 : data.value();
+    }
+
+    /** Whether this stack shows a wings-down pose, of any look: for the rig. */
+    public static boolean wingsDown(final ItemStack stack) {
+        return BirdLooks.down(cmdOf(stack));
     }
 
     // ------------------------------------------------------------------ the path
@@ -312,6 +417,7 @@ public final class BirdFlight {
         final Entity found = level == null ? null : level.getEntity(f.entity);
         if (!(found instanceof Display.ItemDisplay display) || display.isRemoved()) {
             ACTIVE.remove(f.entity);                       // its chunk went away, or something removed it
+            unglow(level, f);
             return;
         }
         f.age++;
@@ -319,10 +425,11 @@ public final class BirdFlight {
             if (f.age >= SIT) {
                 end(server, f, true);
             } else if (f.age == SIT / 2) {
-                display.getSlot(0).set(stackOf(f.eagle, false));       // a ruffle of the wings, once
+                display.getSlot(0).set(stackOf(f, false));             // a ruffle of the wings, once
             } else if (f.age == SIT / 2 + 3) {
-                display.getSlot(0).set(stackOf(f.eagle, true));
+                display.getSlot(0).set(stackOf(f, true));
             }
+            follow(level, display, f);
             return;
         }
         final double u = f.age / (double) f.duration;
@@ -335,14 +442,16 @@ public final class BirdFlight {
                 f.up = true;                                              // an eagle glides now and then
                 f.nextBeat = f.age + 14;
                 f.beats++;
-                display.getSlot(0).set(stackOf(true, false));
+                display.getSlot(0).set(stackOf(f, false));
                 move(level, display, f, beat);
+                follow(level, display, f);
+                trail(level, display, f);
                 return;
             } else {
                 f.up = !f.up;
             }
             f.beats++;
-            display.getSlot(0).set(stackOf(f.eagle, !f.up));
+            display.getSlot(0).set(stackOf(f, !f.up));
             if (!f.up && f.age < 70 && f.beats % 2 == 0) {
                 level.playSound(null, display.getX(), display.getY(), display.getZ(), SoundEvents.PARROT_FLY, SoundSource.NEUTRAL,
                         f.eagle ? 0.35f : 0.22f, f.eagle ? 0.7f : 1.5f);
@@ -350,6 +459,8 @@ public final class BirdFlight {
             f.nextBeat = f.age + beat;
         }
         move(level, display, f, beat);
+        follow(level, display, f);
+        trail(level, display, f);
         if (f.age >= f.duration) {
             if (f.phase == Phase.TAKEOFF) {
                 end(server, f, false);
@@ -358,8 +469,9 @@ public final class BirdFlight {
             // touched down: wings in, a soft landing sound, and a moment on the perch
             f.phase = Phase.PERCHED;
             f.age = 0;
-            display.getSlot(0).set(stackOf(f.eagle, true));
+            display.getSlot(0).set(stackOf(f, true));
             display.setXRot(0f);
+            follow(level, display, f);
             level.playSound(null, display.getX(), display.getY(), display.getZ(), f.eagle ? SoundEvents.PHANTOM_FLAP : SoundEvents.BAT_TAKEOFF,
                     SoundSource.NEUTRAL, f.eagle ? 0.4f : 0.3f, f.eagle ? 1.9f : 1.7f);
             level.sendParticles(ParticleTypes.CLOUD, display.getX(), f.perch.y + 0.1, display.getZ(), 2, 0.12, 0.02, 0.12, 0.005);
@@ -394,9 +506,65 @@ public final class BirdFlight {
         f.last = at;
     }
 
+    /**
+     * The glow keeps to the bird: on it, at its place, turned as it is turned (yaw and pitch), every tick. If the glow went
+     * missing the bird wears its whole model from now on.
+     */
+    private static void follow(final ServerLevel level, final Display.ItemDisplay bird, final Flight f) {
+        if (f.glow == null) {
+            return;
+        }
+        final Entity e = level.getEntity(f.glow);
+        if (!(e instanceof Display.ItemDisplay glow) || glow.isRemoved()) {
+            GLOWS.remove(f.glow);
+            f.glow = null;
+            bird.getSlot(0).set(stackOf(f, wingsDown(bird.getSlot(0).get())));
+            return;
+        }
+        if (glow.getVehicle() != bird) {
+            glow.startRiding(bird, true);
+        }
+        glow.setYRot(bird.getYRot());
+        glow.setXRot(bird.getXRot());
+        bird.positionRider(glow);
+    }
+
+    /** The Mantle bird's trail: a mote now and then behind it in the first second of its climb, on {@code caravanWagonEffects=all}. */
+    private static void trail(final ServerLevel level, final Display.ItemDisplay bird, final Flight f) {
+        if (f.look != BirdLooks.MANTLE || f.phase != Phase.TAKEOFF || f.age > TRAIL || f.age % TRAIL_EVERY != 1
+                || !"all".equals(WarConfig.caravanWagonEffects())) {
+            return;
+        }
+        final double back = f.eagle ? 0.45 : 0.3;
+        final Vec3 at = new Vec3(bird.getX() - f.dx * back, bird.getY() + 0.05, bird.getZ() - f.dz * back);
+        TRAILS.incrementAndGet();
+        for (final ServerPlayer p : level.players()) {
+            if (p.distanceToSqr(at) <= MantleWagon.SEE * MantleWagon.SEE) {
+                final boolean modded = p.connection == null || p.connection.getConnectionType().isNeoForge();
+                level.sendParticles(p, MantleWagon.particleFor(MantleWagon.MOTE, modded), false, at.x, at.y, at.z, 0,
+                        -f.dx * 0.01, 0.012, -f.dz * 0.01, 1.0);
+            }
+        }
+    }
+
+    /** The flight's glow goes with it. */
+    private static void unglow(final ServerLevel level, final Flight f) {
+        if (f.glow == null) {
+            return;
+        }
+        GLOWS.remove(f.glow);
+        final Entity g = level == null ? null : level.getEntity(f.glow);
+        if (g != null) {
+            g.stopRiding();
+            g.discard();
+        }
+        f.glow = null;
+    }
+
     private static void end(final MinecraftServer server, final Flight f, final boolean sat) {
         ACTIVE.remove(f.entity);
         final ServerLevel level = server.getLevel(f.dim);
+        unglow(level, f);
         final Entity e = level == null ? null : level.getEntity(f.entity);
         if (e != null) {
             if (sat) {
@@ -426,16 +594,48 @@ public final class BirdFlight {
         return null;
     }
 
+    /** The glow display riding on this trip's Mantle bird, or null. */
+    public static Display.ItemDisplay glowFor(final ServerLevel level, final long trip) {
+        for (final Flight f : ACTIVE.values()) {
+            final UUID g = f.glow;
+            if (f.trip == trip && g != null && f.dim.equals(level.dimension()) && level.getEntity(g) instanceof Display.ItemDisplay d) {
+                return d;
+            }
+        }
+        return null;
+    }
+
     /** How many flights are in the air or on a perch right now. */
     public static int flying() {
         return ACTIVE.size();
     }
 
-    /** Every marked display in this level that is no flight of this run is taken away. */
+    /** How many glow displays this run knows of now. */
+    public static int glowing() {
+        return GLOWS.size();
+    }
+
+    /** For the rig: how many trail motes Mantle birds have sent since the server started. */
+    public static int trailsSent() {
+        return TRAILS.get();
+    }
+
+    /** Whether this display is one this run flies: the bird of a flight, or the glow riding on one. */
+    private static boolean ours(final UUID id) {
+        if (ACTIVE.containsKey(id)) {
+            return true;
+        }
+        final UUID bird = GLOWS.get(id);
+        return bird != null && ACTIVE.containsKey(bird);
+    }
+
+    /** Every marked display in this level (a bird or a glow) that is no flight of this run is taken away. */
     public static int sweep(final ServerLevel level) {
         int gone = 0;
         for (final Display.ItemDisplay display : level.getEntities(EntityType.ITEM_DISPLAY, e -> e.getPersistentData().contains(TAG))) {
-            if (!ACTIVE.containsKey(display.getUUID())) {
+            if (!ours(display.getUUID())) {
+                GLOWS.remove(display.getUUID());
+                display.stopRiding();
                 display.discard();
                 gone++;
             }
@@ -454,7 +654,7 @@ public final class BirdFlight {
         if (!display.getPersistentData().contains(TAG)) {
             return;
         }
-        if (!ACTIVE.containsKey(display.getUUID())) {
+        if (!ours(display.getUUID())) {
             event.setCanceled(true);
             Warfare.LOGGER.info("[bird] a bird from an old flight was turned away as its chunk loaded");
         }
@@ -462,5 +662,6 @@ public final class BirdFlight {
 
     public static void forget() {
         ACTIVE.clear();
+        GLOWS.clear();
     }
 }

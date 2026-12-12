@@ -1,0 +1,301 @@
+{
+  "credit": "Cubes on vanilla textures, written by tools/make_birds.py",
+  "textures": {
+    "particle": "minecraft:block/verdant_froglight_top",
+    "oxidized_copper": "minecraft:block/oxidized_copper",
+    "verdant_froglight_top": "minecraft:block/verdant_froglight_top"
+  },
+  "elements": [
+    {
+      "from": [
+        5.95,
+        12.3,
+        1.45
+      ],
+      "to": [
+        6.9,
+        12.95,
+        3.3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "east": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "south": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "west": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "up": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "down": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        }
+      }
+    },
+    {
+      "from": [
+        9.1,
+        12.3,
+        1.45
+      ],
+      "to": [
+        10.05,
+        12.95,
+        3.3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "east": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "south": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "west": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "up": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        },
+        "down": {
+          "uv": [
+            8,
+            0,
+            10,
+            1
+          ],
+          "texture": "#verdant_froglight_top"
+        }
+      }
+    },
+    {
+      "from": [
+        7.55,
+        1.6,
+        5.65
+      ],
+      "to": [
+        8.45,
+        2.5,
+        5.95
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            1,
+            12
+          ],
+          "texture": "#oxidized_copper"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            1,
+            12
+          ],
+          "texture": "#oxidized_copper"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            1,
+            12
+          ],
+          "texture": "#oxidized_copper"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            1,
+            12
+          ],
+          "texture": "#oxidized_copper"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            1,
+            12
+          ],
+          "texture": "#oxidized_copper"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            1,
+            12
+          ],
+          "texture": "#oxidized_copper"
+        }
+      }
+    }
+  ],
+  "display": {
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.72,
+        0.72
+      ]
+    },
+    "gui": {
+      "rotation": [
+        28,
+        215,
+        0
+      ],
+      "translation": [
+        0,
+        -0.5,
+        0
+      ],
+      "scale": [
+        0.648,
+        0.648,
+        0.648
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.432,
+        0.432,
+        0.432
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        1
+      ],
+      "scale": [
+        0.432,
+        0.432,
+        0.432
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        160,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        1
+      ],
+      "scale": [
+        0.432,
+        0.432,
+        0.432
+      ]
+    }
+  }
+}
