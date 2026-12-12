@@ -11,7 +11,7 @@
             tooltip="$(com.minecolonies.core.building.help)"/>
     <!-- "Guards 2/4" and what the slots mean right now -->
     <text id="status" size="165 9" pos="14 27" color="black" textalign="MIDDLE" textscale="0.8"/>
-    <text id="note" size="165 20" pos="12 37" color="black" textalign="MIDDLE" textscale="0.6"/>
+    <text id="note" size="158 20" pos="16 37" color="black" textalign="MIDDLE" textscale="0.6"/>
 
     <!-- every guard of the colony, the ones assigned here first: three short lines and one button;
          a list row is 8 narrower than the list (the scrollbar), so everything ends by x 158 -->
