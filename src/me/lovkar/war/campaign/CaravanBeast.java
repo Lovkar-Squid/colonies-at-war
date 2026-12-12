@@ -206,7 +206,7 @@ public final class CaravanBeast {
             return List.of();
         }
         level.playSound(null, ground, team == Team.LLAMA ? SoundEvents.LLAMA_CHEST : SoundEvents.HORSE_SADDLE, SoundSource.NEUTRAL, 1.0f, 1.0f);
-        Warfare.LOGGER.info("[caravan] {} {} walk out with {}'s caravan to {}", made.size(), team.name().toLowerCase(java.util.Locale.ROOT),
+        Warfare.LOGGER.info("[caravan] {} animal(s) ({}) walk out with {}'s caravan to {}", made.size(), team.name().toLowerCase(java.util.Locale.ROOT),
                 trip.fromName, trip.toName);
         return made;
     }
