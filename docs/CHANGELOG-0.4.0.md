@@ -1,4 +1,6 @@
-# Colonies at War 0.4.0 (unreleased)
+# Colonies at War 0.4.0 (released with 0.4.1, 12 Dec 2026)
+
+0.4.0 was not released on its own: everything below shipped in Colonies at War 0.4.1.
 
 Colonies can now ally by agreement, send each other goods by caravan and bird, trade with their allies and call on them for help. Worlds from 0.3.0 load as they were: an alliance made in 0.3.0 is still an alliance, with no notice running and nothing remembered against anybody; a War Room convoy already on the road finishes as it did; there are no caravans, birds, trades or asks until somebody makes them.
 

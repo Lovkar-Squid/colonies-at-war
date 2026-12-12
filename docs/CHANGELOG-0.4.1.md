@@ -1,4 +1,4 @@
-# Colonies at War 0.4.1 (unreleased)
+# Colonies at War 0.4.1 (12 Dec 2026)
 
 Caravans get better with the post: from level 2 they leave town as a real wagon, the guards that ride with them are the ones you assign, bandits may stop a caravan on a long road, and supporters of Lovkar's mods can give their colony's wagons another look. Worlds from 0.4.0 and 0.3.0 load as they were: every new setting and saved value has a default, a caravan already on the road finishes as it set out, and a post with no guard assigned sends the War Room's guards as before.
 
