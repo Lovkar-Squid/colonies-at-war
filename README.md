@@ -393,7 +393,9 @@ or with `/caravan wagon <look>`.
 
 A Discord server booster counts as Waker. The colony owner's tier is the one that counts. The server
 checks it when the choice is made and again every time a wagon is made: if the owner is no longer
-listed, the wagons are Merchant wagons again and the choice is kept for when they are.
+listed, the wagons are Merchant wagons again and the choice is kept for when they are. The post's
+messenger birds wear the same look as its wagons: a wood pigeon and a golden eagle for Country, a
+white dove and a Steller's sea eagle for Painted, and ink-black birds with glowing eyes for Mantle.
 
 ![The Country wagon](docs/renders/wagon-a-sheet.png)
 ![The Painted wagon](docs/renders/wagon-c-sheet.png)

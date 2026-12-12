@@ -39,6 +39,7 @@ Each in the Technology branch and needing a Caravan Post of level 3:
 ## Supporter looks
 
 - **Three more looks for the wagon**, cosmetic only: Country and Painted for supporters of Waker tier and up (a Discord booster counts as Waker), and Mantle for Colossus and up. Everyone else has the Merchant wagon. The colony owner's tier counts; the server checks it when the choice is made and every time a wagon is made, and a lapsed supporter's wagons are Merchant again with the choice kept. Pick it on the post's new **Wagon** tab or with `/caravan wagon <look>`.
+- **The messenger birds follow the look.** The pigeon and the eagle a post sends wear its wagon look, on the way out, at the other colony's post and on the way home: Country a wood pigeon with a leather letter tube and a golden eagle, Painted a white dove and a Steller's sea eagle with a scroll tied in red, Mantle an ink-black pigeon and a hooded eagle whose eyes and wax seal glow (with a short trail of Mantle motes as they climb when `caravanWagonEffects` is `all`). The same tier check as the wagon; everyone else, and a bird of 0.4.0, is the Merchant bird as before.
 - **What is read.** With `supporterLooks` on, the server asks supporters.lovkarsquid.com for its list when it starts and every 10 minutes, off the game thread. The list holds a salted hash of each UUID and a tier, never a name. Nothing is sent to players but which look the server picked. If the service is down nobody is a supporter and nothing breaks. `supporterLooks` off reads nothing.
 
 ![The Country wagon](renders/wagon-a-sheet.png)
