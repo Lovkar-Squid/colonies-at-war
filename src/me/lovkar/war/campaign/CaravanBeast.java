@@ -25,10 +25,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -341,30 +343,31 @@ public final class CaravanBeast {
      * Where an animal that lags past {@link #HEEL} is put (W10): the spot behind the carter it has always been put on, if its own
      * bounding box is free of blocks there and there is ground under it; else the nearest free one round that spot within a few blocks,
      * behind the carter first, then beside him, then round the carter himself; null when there is none (it walks, and is tried again).
-     * A spot is never more than {@link #LEVEL_BAND} above or below the carter's feet, so never on a roof.
+     * A spot is never more than {@link #LEVEL_BAND} above or below the carter's feet, so never on a roof, and the carter can see it, so
+     * never behind a wall.
      */
     static Vec3 heelSpot(final ServerLevel level, final Animal animal, final AbstractEntityCitizen carter, final double side) {
         final Vec3 back = ahead(carter.getYRot()).scale(-1.0);
         final Vec3 across = across(carter.getYRot());
         final double bx = carter.getX() + back.x * BACK + across.x * side;
         final double bz = carter.getZ() + back.z * BACK + across.z * side;
-        Vec3 spot = standAt(level, animal, bx, bz, carter.getY());
+        Vec3 spot = standAt(level, animal, carter, bx, bz);
         if (spot != null) {
             return spot;
         }
-        spot = around(level, animal, bx, bz, back, 0.0, carter.getY());
-        return spot != null ? spot : around(level, animal, carter.getX(), carter.getZ(), back, 0.5, carter.getY());
+        spot = around(level, animal, carter, bx, bz, back, 0.0);
+        return spot != null ? spot : around(level, animal, carter, carter.getX(), carter.getZ(), back, 0.5);
     }
 
     /** The first free spot on the rings round (x, z), the turns measured from {@code back}; the rings start {@code extra} blocks further out. */
-    private static Vec3 around(final ServerLevel level, final Animal animal, final double x, final double z, final Vec3 back, final double extra,
-                               final double carterY) {
+    private static Vec3 around(final ServerLevel level, final Animal animal, final AbstractEntityCitizen carter, final double x, final double z,
+                               final Vec3 back, final double extra) {
         for (final double ring : RINGS) {
             for (final double swing : SWINGS) {
                 final double r = Math.toRadians(swing);
                 final double dx = back.x * Math.cos(r) - back.z * Math.sin(r);
                 final double dz = back.x * Math.sin(r) + back.z * Math.cos(r);
-                final Vec3 spot = standAt(level, animal, x + dx * (ring + extra), z + dz * (ring + extra), carterY);
+                final Vec3 spot = standAt(level, animal, carter, x + dx * (ring + extra), z + dz * (ring + extra));
                 if (spot != null) {
                     return spot;
                 }
@@ -375,10 +378,11 @@ public final class CaravanBeast {
 
     /**
      * Where an animal could stand at this column: at the carter's own height first, then a block up, then one and two down (never
-     * more than {@link #LEVEL_BAND} from his feet), where its bounding box is free of blocks and fluid and the ground under it is
-     * solid; null if there is none.
+     * more than {@link #LEVEL_BAND} from his feet), where its bounding box is free of blocks and fluid, the ground under it is solid
+     * and the carter can see it (no block between his eyes and the spot, so never on the far side of a wall); null if there is none.
      */
-    private static Vec3 standAt(final ServerLevel level, final Animal animal, final double x, final double z, final double carterY) {
+    private static Vec3 standAt(final ServerLevel level, final Animal animal, final AbstractEntityCitizen carter, final double x, final double z) {
+        final double carterY = carter.getY();
         if (!level.hasChunkAt(BlockPos.containing(x, carterY, z))) {
             return null;
         }
@@ -392,7 +396,12 @@ public final class CaravanBeast {
                 continue;
             }
             final AABB box = animal.getDimensions(animal.getPose()).makeBoundingBox(x, top, z);
-            if (!level.getBlockCollisions(animal, box).iterator().hasNext() && level.getFluidState(BlockPos.containing(x, top + 0.1, z)).isEmpty()) {
+            if (level.getBlockCollisions(animal, box).iterator().hasNext() || !level.getFluidState(BlockPos.containing(x, top + 0.1, z)).isEmpty()) {
+                continue;
+            }
+            final Vec3 seen = new Vec3(x, top + 0.9, z);
+            if (level.clip(new ClipContext(carter.getEyePosition(), seen, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, carter)).getType()
+                    == HitResult.Type.MISS) {
                 return new Vec3(x, top, z);
             }
         }

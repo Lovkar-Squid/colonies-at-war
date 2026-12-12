@@ -377,6 +377,7 @@ public final class MantleWagon {
         }
         r.rolled += Math.min(speed, 1.0);
         animate(r, found);
+        // hidden in a puff of dust (W10): it rides on unseen, and sends no particle and no sound
         if (lively() && !r.hidden) {
             particles(level, r, wagon, yaw);
         }

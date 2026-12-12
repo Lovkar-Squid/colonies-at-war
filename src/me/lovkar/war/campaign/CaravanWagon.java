@@ -154,6 +154,8 @@ public final class CaravanWagon {
         boolean rigged;
         /** The wagon's box, fixed with its look and level. */
         final WagonBox.Box box;
+        /** The hut block of the post it leaves, which is no obstacle to it (it stands in the yard the wagon is made in); null if unknown. */
+        BlockPos hut;
         /** The middle of the animals as it was, oldest first: {x, y, z}, a point every {@link #TRAIL_STEP}; memory only, never saved. */
         final List<double[]> trail = new ArrayList<>();
         /** Whether it stood on its trail at its last step (else on the straight link, while the trail is short). */
@@ -242,6 +244,8 @@ public final class CaravanWagon {
             display.getSlot(0).set(stackOf(style, post, rigged ? MantleWagon.BODY : 0));
             final Haul made = new Haul(display.getUUID(), level.dimension(), trip.id, post, style, carter.getUUID());
             made.rigged = rigged;
+            made.hut = carter.getCitizenData() != null && carter.getCitizenData().getWorkBuilding() != null
+                    ? carter.getCitizenData().getWorkBuilding().getPosition() : null;
             made.yaw = anchor.yaw;
             final Vec3 fwd = ahead(made.yaw);
             made.x = anchor.at.x - fwd.x * (TIP + anchor.behind);
@@ -400,7 +404,7 @@ public final class CaravanWagon {
         }
         // room: where it is about to be drawn, a block in its way hides it (before it is drawn there), and it comes back when its box is clear
         // and the ground under it solid for a while
-        final boolean blocked = WagonBox.hits(level, h.box, h.x, ground, h.z, h.yaw);
+        final boolean blocked = WagonBox.hits(level, h.box, h.x, ground, h.z, h.yaw, h.hut);
         if (!h.hidden) {
             if (blocked) {
                 puff(level, h, ox, oy, oz, oyaw);

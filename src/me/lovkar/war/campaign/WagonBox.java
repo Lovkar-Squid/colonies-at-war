@@ -44,9 +44,11 @@ final class WagonBox {
     /**
      * Whether a block stands in the way of this box, its display at (cx, foot + 0.5, cz) turned to this yaw: any block whose collision
      * shape reaches into the shrunk box between a curb above the foot and the roof (and a hand of air). Blocks in a chunk that is
-     * not loaded count as air. Only the blocks the box can touch are looked at.
+     * not loaded count as air. Only the blocks the box can touch are looked at. {@code ignore} is a block that is no obstacle (the
+     * hut block of the post the wagon leaves, which stands in the very yard it is made in), or null.
      */
-    static boolean hits(final Level level, final Box b, final double cx, final double foot, final double cz, final float yaw) {
+    static boolean hits(final Level level, final Box b, final double cx, final double foot, final double cz, final float yaw,
+                        final BlockPos ignore) {
         final double r = Math.toRadians(yaw);
         final double fx = -Math.sin(r);
         final double fz = Math.cos(r);
@@ -87,7 +89,7 @@ final class WagonBox {
             for (int z = bz0; z <= bz1; z++) {
                 for (int y = by0; y <= by1; y++) {
                     p.set(x, y, z);
-                    if (!level.hasChunkAt(p)) {
+                    if (!level.hasChunkAt(p) || p.equals(ignore)) {
                         continue;
                     }
                     final BlockState state = level.getBlockState(p);
