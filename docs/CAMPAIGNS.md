@@ -703,8 +703,10 @@ Letters at both ends say bird, not caravan, and the strings the Market shares ar
 
 **What is seen.** `BirdFlight`: a vanilla `item_display` entity with the stack of the token item
 `colonies_at_war:pigeon` or `:eagle` - never in anyone's inventory or the creative tab - whose model
-is cubes on vanilla concrete textures. It has two poses, wings up (the plain model) and wings down
-(custom model data 1), which the flight swaps so the wings beat - every three or four ticks for a
+is cubes on vanilla block textures. The Merchant bird has two poses, wings up (the plain model) and wings
+down (custom model data 1); every other caravan look has its own pair and the Mantle bird a glow model too, all numbered
+in `BirdLooks`. The bird wears the sending post's look (`CaravanLookModule.styleOf`) on the way out, at the landing and
+on the way home. The flight swaps the two poses so the wings beat - every three or four ticks for a
 pigeon, four or five for an eagle (a tick slower over the last sixth of the climb), which also glides
 for 14 ticks on every fifth beat on the way out, and both slow to a flutter as they come in. A pigeon
 flies 100 ticks and an eagle 130, longer than the plan's 60 so that the arc can be seen. It hops off
