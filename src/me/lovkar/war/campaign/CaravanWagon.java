@@ -4,6 +4,8 @@ import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.item.WagonItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -16,6 +18,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -26,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The wagon of a caravan from a Caravan Post of level 2 or more, as it looks while the caravan leaves town: one item display
@@ -38,6 +43,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link #TURN} degrees a tick. The wheels are two poses of the same model, swapped as the wagon rolls (faster as it goes faster) and left alone
  * when it stands. With {@code spawn-animals=false} there are no animals and the carter draws the wagon himself; with
  * {@code caravanBeast=false} there is no wagon (nor animals), with {@code caravanWagons=false} a llama and no wagon.</p>
+ *
+ * <p>The wagon keeps to the path its animals took (W10): it records the middle of the animals as a trail of points and stands on
+ * that trail, {@code link} blocks behind them measured along it, turned along it, so it takes the corners they took instead of cutting
+ * them. Where its box ({@link WagonBox}) would stand in a wall, a beam or a corner it is hidden in a puff of dust, and it comes back,
+ * in another, once there is room and ground under it for {@link #BACK_AFTER} ticks; the Mantle wagon's parts go and come with it.</p>
  *
  * <p>The Mantle wagon (style 3) is the one that moves: its body is this display, its eyes, tentacles, wheels and glow are
  * displays of their own riding on it, see {@link MantleWagon}.</p>
@@ -72,6 +82,17 @@ public final class CaravanWagon {
             {0, 0, 19, 17.75, 18, 19.5}
     };
 
+    /**
+     * The wagon's box by style, then by post level (0 and 1 have no wagon), the drawing's units as for FRONT_Z: {x from, x to, z from,
+     * top y} of every element of the model (see {@link WagonBox}). tools/make_wagons.py writes the same numbers; its --check compares.
+     */
+    static final double[][][] BOX = {
+            {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {-2.5, 18.5, -10.0, 32.0}, {-3.5, 19.5, -15.0, 31.5}, {-4.75, 20.75, -15.0, 32.0}, {-4.75, 22.0, -15.25, 32.0}},
+            {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {-4.0, 20.0, -7.75, 27.5}, {-4.75, 20.75, -11.5, 32.0}, {-10.0, 20.75, -13.0, 32.0}, {-8.5, 20.75, -16.0, 32.0}},
+            {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {-4.25, 20.25, -10.75, 25.0}, {-7.0, 21.25, -16.0, 29.5}, {-7.75, 21.5, -15.75, 31.75}, {-8.25, 24.25, -16.0, 32.0}},
+            {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {-2.5, 18.5, -9.0, 26.75}, {-3.5, 19.5, -15.0, 28.75}, {-4.75, 20.75, -15.0, 29.5}, {-4.75, 20.75, -15.0, 32.0}}
+    };
+
     /** The shaft tip, blocks in front of the display. */
     static final double TIP = (TIP_Z - 8.0) / 16.0;
     /** How far behind an animal's middle its rump ends: a horse's body, a donkey's (a donkey is 87 % of a horse). */
@@ -97,6 +118,19 @@ public final class CaravanWagon {
     private static final int LOST = 100;
     /** The display sits half a block above the ground: the model's centre is 8 units above its wheels' foot. */
     private static final double LIFT = 0.5;
+    /** A new point of the trail every time the middle of the animals has moved this far (blocks). */
+    private static final double TRAIL_STEP = 0.25;
+    /** The middle of the animals moved this far in one tick (blocks): they were put somewhere, so the trail starts again. */
+    private static final double TRAIL_JUMP = 2.5;
+    /** A wagon's length (blocks): its yaw is taken towards the trail this far ahead of its centre, or towards the animals if that is nearer. */
+    private static final double WAGON_LENGTH = 2.5;
+    /** The most a wagon on its trail turns in a tick, degrees: more than the old link's, since it follows corners the animals took. */
+    private static final float TRAIL_TURN = 20f;
+    /** The ticks in a row the wagon's box must be clear, on solid ground, before a hidden wagon comes back. */
+    static final int BACK_AFTER = 10;
+    /** The block dust of a puff, and its poofs. */
+    private static final int DUST = 16;
+    private static final int POOFS = 4;
 
     private static final class Haul {
         final UUID entity;
@@ -118,6 +152,15 @@ public final class CaravanWagon {
         double speed;
         /** A Mantle wagon whose moving parts ride on it ({@link MantleWagon}): it wears its body and its wheels turn on their own. */
         boolean rigged;
+        /** The wagon's box, fixed with its look and level. */
+        final WagonBox.Box box;
+        /** The middle of the animals as it was, oldest first: {x, y, z}, a point every {@link #TRAIL_STEP}; memory only, never saved. */
+        final List<double[]> trail = new ArrayList<>();
+        /** Whether it stood on its trail at its last step (else on the straight link, while the trail is short). */
+        boolean trailed;
+        /** Hidden in a puff of dust, its box in the way; the ticks its box has been clear and on solid ground since. */
+        boolean hidden;
+        int clear;
 
         Haul(final UUID entity, final ResourceKey<Level> dim, final long trip, final int level, final int style, final UUID carter) {
             this.entity = entity;
@@ -126,6 +169,7 @@ public final class CaravanWagon {
             this.level = level;
             this.style = style;
             this.carter = carter;
+            this.box = WagonBox.of(style, level);
         }
     }
 
@@ -133,6 +177,8 @@ public final class CaravanWagon {
     private static final Map<UUID, Haul> ACTIVE = new ConcurrentHashMap<>();
     /** Transient: the leaving trips that have had their one go at a wagon. */
     private static final Set<Long> TRIED = ConcurrentHashMap.newKeySet();
+    /** For the rig: the puffs of dust sent (a wagon hiding or coming back) since the last reset. */
+    private static final AtomicInteger PUFFS = new AtomicInteger();
 
     /** What a wagon follows: the middle of its animals (or the carter), where they face (only to start it off), and how far behind that middle the shaft tip is held. */
     private record Anchor(Vec3 at, float yaw, double behind) {
@@ -302,15 +348,20 @@ public final class CaravanWagon {
             return;
         }
         h.lost = 0;
-        // a trailer on a link of fixed length behind the middle of the animals: the link points at them, whichever way they face
+        // it stands on the path its animals took, link blocks behind them along it; while that path is shorter than the link (the first
+        // moments, or after a hitching up) it is a trailer on a link of fixed length behind the middle of the animals, which points at
+        // them whichever way they face
         final double link = TIP + anchor.behind;
         final double ox = h.x;
+        final double oy = h.y;
         final double oz = h.z;
+        final float oyaw = h.yaw;
         final double dx = anchor.at.x - h.x;
         final double dz = anchor.at.z - h.z;
         final double dist = Math.sqrt(dx * dx + dz * dz);
+        double ground = anchor.at.y;
         if (dist > link + 4.5) {
-            // the animals were brought to heel across the yard: the wagon is hitched up where they are
+            // the animals were brought to heel across the yard: the wagon is hitched up where they are, on a new trail
             h.yaw = anchor.yaw;
             final Vec3 fwd = ahead(h.yaw);
             h.x = anchor.at.x - fwd.x * link;
@@ -318,26 +369,67 @@ public final class CaravanWagon {
             h.y = anchor.at.y;
             h.rolled = 0;
             h.speed = 0;
+            h.trail.clear();
+            h.trailed = false;
+            record(h, anchor.at);
         } else {
-            if (dist > 0.05) {
-                h.yaw = Mth.approachDegrees(h.yaw, yawOf(dx / dist, dz / dist), TURN);
+            record(h, anchor.at);
+            final double[] on = place(h, anchor.at, link);
+            if (on != null) {
+                h.trailed = true;
+                if (!Double.isNaN(on[3])) {
+                    h.yaw = Mth.approachDegrees(h.yaw, (float) on[3], TRAIL_TURN);
+                }
+                h.x = on[0];
+                h.z = on[2];
+                ground = on[1];
+                h.y = Mth.approach((float) h.y, (float) ground, (float) SETTLE);
+            } else {
+                h.trailed = false;
+                if (dist > 0.05) {
+                    h.yaw = Mth.approachDegrees(h.yaw, yawOf(dx / dist, dz / dist), TURN);
+                }
+                final Vec3 fwd = ahead(h.yaw);
+                h.x = anchor.at.x - fwd.x * link;
+                h.z = anchor.at.z - fwd.z * link;
+                h.y = Mth.approach((float) h.y, (float) anchor.at.y, (float) SETTLE);
             }
-            final Vec3 fwd = ahead(h.yaw);
-            h.x = anchor.at.x - fwd.x * link;
-            h.z = anchor.at.z - fwd.z * link;
-            h.y = Mth.approach((float) h.y, (float) anchor.at.y, (float) SETTLE);
             final double mx = h.x - ox;
             final double mz = h.z - oz;
             h.speed = Math.sqrt(mx * mx + mz * mz);
         }
-        // the wheels: swapped as it rolls, faster as it goes faster, still when it stands
+        // room: where it is about to be drawn, a block in its way hides it (before it is drawn there), and it comes back when its box is clear
+        // and the ground under it solid for a while
+        final boolean blocked = WagonBox.hits(level, h.box, h.x, ground, h.z, h.yaw);
+        if (!h.hidden) {
+            if (blocked) {
+                puff(level, h, ox, oy, oz, oyaw);
+                h.hidden = true;
+                h.clear = 0;
+                display.getSlot(0).set(ItemStack.EMPTY);
+                if (h.rigged) {
+                    MantleWagon.hide(level, h.entity, true);
+                }
+            }
+        } else if (blocked || !WagonBox.grounded(level, h.box, h.x, ground, h.z, h.yaw)) {
+            h.clear = 0;
+        } else if (++h.clear >= BACK_AFTER) {
+            h.hidden = false;
+            h.clear = 0;
+            display.getSlot(0).set(stackOf(h.style, h.level, h.rigged ? MantleWagon.BODY : h.pose));
+            if (h.rigged) {
+                MantleWagon.hide(level, h.entity, false);
+            }
+            puff(level, h, h.x, h.y, h.z, h.yaw);
+        }
+        // the wheels: swapped as it rolls, faster as it goes faster, still when it stands (and not while it is hidden)
         h.since++;
         if (h.speed > STANDING) {
             h.rolled += h.speed;
         } else {
             h.rolled = 0;
         }
-        if (!h.rigged && h.rolled >= STEP && h.since >= SWAP_EVERY) {
+        if (!h.rigged && !h.hidden && h.rolled >= STEP && h.since >= SWAP_EVERY) {
             h.pose ^= 1;
             h.since = 0;
             h.rolled = Math.min(h.rolled - STEP, STEP);
@@ -357,6 +449,94 @@ public final class CaravanWagon {
                 beast.setYHeadRot(to);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ the trail
+
+    /** Adds the middle of the animals to the trail when it has moved a step from the last point; a jump starts the trail again. */
+    private static void record(final Haul h, final Vec3 at) {
+        if (!h.trail.isEmpty()) {
+            final double[] last = h.trail.get(h.trail.size() - 1);
+            final double moved = Math.hypot(at.x - last[0], at.z - last[2]);
+            if (moved > TRAIL_JUMP) {
+                h.trail.clear();
+                h.trailed = false;
+            } else if (moved < TRAIL_STEP) {
+                return;
+            }
+        }
+        h.trail.add(new double[] {at.x, at.y, at.z});
+    }
+
+    /**
+     * The place on the trail {@code link} blocks behind the animals, measured along it, as {x, y, z, yaw towards the trail one wagon
+     * length ahead of it (NaN when that is too near to tell)}; null while the trail is shorter than that. The part of the trail
+     * behind the place is dropped, so the trail is never longer than the link.
+     */
+    private static double[] place(final Haul h, final Vec3 at, final double link) {
+        final List<double[]> t = h.trail;
+        final double lookAt = Math.max(0.0, link - WAGON_LENGTH);
+        double[] look = lookAt <= 0.0 ? new double[] {at.x, at.y, at.z} : null;
+        double px = at.x;
+        double py = at.y;
+        double pz = at.z;
+        double walked = 0.0;
+        for (int i = t.size() - 1; i >= 0; i--) {
+            final double[] q = t.get(i);
+            final double len = Math.hypot(q[0] - px, q[2] - pz);
+            if (len > 1.0e-6) {
+                if (look == null && walked + len >= lookAt) {
+                    final double f = (lookAt - walked) / len;
+                    look = new double[] {px + (q[0] - px) * f, py + (q[1] - py) * f, pz + (q[2] - pz) * f};
+                }
+                if (walked + len >= link) {
+                    final double f = (link - walked) / len;
+                    final double cx = px + (q[0] - px) * f;
+                    final double cy = py + (q[1] - py) * f;
+                    final double cz = pz + (q[2] - pz) * f;
+                    if (i > 0) {
+                        t.subList(0, i).clear();
+                    }
+                    final double[] to = look != null ? look : new double[] {at.x, at.y, at.z};
+                    final double lx = to[0] - cx;
+                    final double lz = to[2] - cz;
+                    return new double[] {cx, cy, cz, lx * lx + lz * lz < 0.0025 ? Double.NaN : yawOf(lx, lz)};
+                }
+                walked += len;
+                px = q[0];
+                py = q[1];
+                pz = q[2];
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ the dust
+
+    /**
+     * A puff of dust over the wagon's box where it stood (or stands): block dust of the block under its wheels (dirt where there is
+     * none), spread over the box, and a few poofs. No sound.
+     */
+    private static void puff(final ServerLevel level, final Haul h, final double x, final double foot, final double z, final float yaw) {
+        PUFFS.incrementAndGet();
+        final WagonBox.Box b = h.box;
+        BlockState under = level.hasChunkAt(BlockPos.containing(x, foot - 0.1, z)) ? level.getBlockState(BlockPos.containing(x, foot - 0.1, z)) : Blocks.DIRT.defaultBlockState();
+        if (under.isAir() || under.getRenderShape() == net.minecraft.world.level.block.RenderShape.INVISIBLE) {
+            under = Blocks.DIRT.defaultBlockState();
+        }
+        final BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, under);
+        final Vec3 fwd = ahead(yaw);
+        final double r = Math.toRadians(yaw);
+        final double lx = Math.cos(r);
+        final double lz = Math.sin(r);
+        final var rnd = level.getRandom();
+        for (int i = 0; i < DUST; i++) {
+            final double u = -b.right() + rnd.nextDouble() * (b.left() + b.right());
+            final double v = -b.back() + rnd.nextDouble() * (b.front() + b.back());
+            level.sendParticles(dust, x + lx * u + fwd.x * v, foot + 0.1 + rnd.nextDouble() * 0.8, z + lz * u + fwd.z * v, 1, 0.05, 0.05, 0.05, 0.05);
+        }
+        level.sendParticles(ParticleTypes.POOF, x + fwd.x * (b.front() - b.back()) / 2.0, foot + 0.6, z + fwd.z * (b.front() - b.back()) / 2.0,
+                POOFS, (b.left() + b.right()) / 4.0, 0.3, (b.front() + b.back()) / 4.0, 0.01);
     }
 
     /** The caravan is on the road: the wagon goes, in a puff of dust. */
@@ -393,6 +573,35 @@ public final class CaravanWagon {
         for (final Haul h : ACTIVE.values()) {
             if (h.trip == trip && h.dim.equals(level.dimension()) && level.getEntity(h.entity) instanceof Display.ItemDisplay d) {
                 return d;
+            }
+        }
+        return null;
+    }
+
+    /** For the rig: the puffs of dust sent (hiding and coming back) since the last reset. */
+    public static int puffs() {
+        return PUFFS.get();
+    }
+
+    public static void resetPuffsForTests() {
+        PUFFS.set(0);
+    }
+
+    /**
+     * For the rig: how a trip's wagon stands, blocks and degrees: whether it is shown (not hidden in dust), whether it stands on its
+     * trail, where the wheels' foot is under the display's centre, and its box (left, right, front, back from the centre, height).
+     */
+    public record View(boolean shown, boolean trailed, double x, double foot, double z, float yaw, int style, int level, double left, double right,
+                       double front, double back, double height) {
+    }
+
+    /** The view of this trip's wagon, or null when it has none. */
+    public static View viewOf(final ServerLevel level, final long trip) {
+        for (final Haul h : ACTIVE.values()) {
+            if (h.trip == trip && h.dim.equals(level.dimension()) && level.getEntity(h.entity) instanceof Display.ItemDisplay d) {
+                final WagonBox.Box b = h.box;
+                return new View(!h.hidden, h.trailed, d.getX(), d.getY() - LIFT, d.getZ(), d.getYRot(), h.style, h.level, b.left(), b.right(), b.front(),
+                        b.back(), b.height() + WagonBox.HEAD);
             }
         }
         return null;
