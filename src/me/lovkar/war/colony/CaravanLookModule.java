@@ -4,6 +4,7 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.modules.AbstractBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
+import com.minecolonies.api.colony.buildings.modules.ITickingModule;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.campaign.Terms;
@@ -24,7 +25,7 @@ import java.util.UUID;
  * ({@link #choose}) and again every time a wagon is made ({@link #styleOf}): when the owner's tier no longer unlocks the
  * chosen look the wagon is a Merchant wagon and the choice stays, so it comes back with the tier.</p>
  */
-public class CaravanLookModule extends AbstractBuildingModule implements IPersistentModule {
+public class CaravanLookModule extends AbstractBuildingModule implements IPersistentModule, ITickingModule {
 
     /** The save key: the chosen style's number. New in 0.4.1; missing means Merchant. */
     static final String TAG = "caravanWagonStyle";
@@ -93,6 +94,28 @@ public class CaravanLookModule extends AbstractBuildingModule implements IPersis
                     post.getColony().getName(), row.key());
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------ the window kept current
+
+    /** What the window was last told about the owner's looks (-1: nothing yet); not saved. */
+    private int seen = -1;
+
+    /**
+     * The supporter list is fetched in the background and may change while nothing else touches the post: when the owner's
+     * rank or the looks switch changes, the window is told again, so a new supporter sees the looks unlocked at once.
+     */
+    @Override
+    public void onColonyTick(final @NotNull IColony colony) {
+        final int now = (WarConfig.supporterLooks() ? 1 : 0) | (WagonStyles.rankOf(ownerOf(colony)) << 1);
+        if (now != seen) {
+            final boolean first = seen < 0;
+            seen = now;
+            if (!first && building != null) {
+                markDirty();
+                building.markDirty();
+            }
+        }
     }
 
     // ------------------------------------------------------------------ saved
