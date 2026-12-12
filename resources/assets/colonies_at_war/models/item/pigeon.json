@@ -1919,6 +1919,60 @@
         "custom_model_data": 1
       },
       "model": "colonies_at_war:item/pigeon_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 10
+      },
+      "model": "colonies_at_war:item/country_pigeon"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 11
+      },
+      "model": "colonies_at_war:item/country_pigeon_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 20
+      },
+      "model": "colonies_at_war:item/painted_pigeon"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 21
+      },
+      "model": "colonies_at_war:item/painted_pigeon_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 30
+      },
+      "model": "colonies_at_war:item/mantle_pigeon_body"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 31
+      },
+      "model": "colonies_at_war:item/mantle_pigeon_body_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 32
+      },
+      "model": "colonies_at_war:item/mantle_pigeon_glow"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 33
+      },
+      "model": "colonies_at_war:item/mantle_pigeon"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 34
+      },
+      "model": "colonies_at_war:item/mantle_pigeon_down"
     }
   ]
 }

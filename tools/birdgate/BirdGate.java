@@ -15,13 +15,17 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import me.lovkar.war.WarConfig;
 import me.lovkar.war.Warfare;
 import me.lovkar.war.campaign.BirdFlight;
+import me.lovkar.war.campaign.BirdLooks;
 import me.lovkar.war.campaign.Caravans;
+import me.lovkar.war.campaign.MantleWagon;
 import me.lovkar.war.campaign.Market;
 import me.lovkar.war.campaign.Plunder;
 import me.lovkar.war.campaign.Terms;
 import me.lovkar.war.colony.AlliesModuleView;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanBayModule;
+import me.lovkar.war.colony.CaravanLookModule;
+import me.lovkar.war.supporters.Supporters;
 import me.lovkar.war.colony.Letters;
 import me.lovkar.war.colony.Standing;
 import me.lovkar.war.network.CaravanActionMessage;
@@ -101,6 +105,8 @@ public final class BirdGate {
     private long watched = 0L;
     private final List<double[]> samples = new ArrayList<>();
     private final List<Boolean> poses = new ArrayList<>();
+    private final List<Integer> cmds = new ArrayList<>();
+    private int glowsSeen;
     private Caravans.Trip pigeon;
     private Caravans.Trip eagle;
     private int breadBefore;
@@ -153,6 +159,7 @@ public final class BirdGate {
                 return;
             }
             sample();
+            lookSample();
             final Runnable step = later.remove(tick);
             if (step != null) {
                 step.run();
@@ -172,6 +179,9 @@ public final class BirdGate {
             WarConfig.helpByBirdForTests = null;
             Caravans.falconryForTests = null;
             Caravans.roadsForTests = null;
+            WarConfig.supporterLooksForTests = null;
+            WarConfig.caravanWagonEffectsForTests = null;
+            Supporters.listingForTests = null;
             CaravanActionMessage.resetRateForTests();
             for (final long[] chunk : forced) {
                 level.setChunkForced((int) chunk[0], (int) chunk[1], false);
@@ -562,6 +572,55 @@ public final class BirdGate {
         down.set(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA, new net.minecraft.world.item.component.CustomModelData(1));
         check("a stack with custom model data 1 is the wings-down pose, the plain one is wings up",
                 BirdFlight.wingsDown(down) && !BirdFlight.wingsDown(new ItemStack(Warfare.PIGEON.get())), "");
+        lookModels();
+    }
+
+    /** The numbers of every look and pose, ascending, as BirdLooks has them. */
+    private static final int[] OVERRIDES = {BirdLooks.MERCHANT_DOWN, BirdLooks.COUNTRY_UP, BirdLooks.COUNTRY_DOWN, BirdLooks.PAINTED_UP,
+            BirdLooks.PAINTED_DOWN, BirdLooks.MANTLE_UP, BirdLooks.MANTLE_DOWN, BirdLooks.MANTLE_GLOW, BirdLooks.MANTLE_WHOLE_UP,
+            BirdLooks.MANTLE_WHOLE_DOWN};
+
+    /** W9: each bird item's model lists every look's pose in ascending order, each a cube model of vanilla textures. */
+    private void lookModels() throws Exception {
+        final StringBuilder said = new StringBuilder();
+        boolean good = BirdLooks.cmd(BirdLooks.MERCHANT, false, false) == 0 && BirdLooks.cmd(BirdLooks.MERCHANT, true, false) == 1
+                && BirdLooks.cmd(7, true, true) == 1;
+        for (final String bird : new String[] {"pigeon", "eagle"}) {
+            final JsonObject item = json("/assets/colonies_at_war/models/item/" + bird + ".json");
+            final JsonArray overrides = item == null ? new JsonArray() : item.getAsJsonArray("overrides");
+            final String[] want = {bird + "_down", "country_" + bird, "country_" + bird + "_down", "painted_" + bird,
+                    "painted_" + bird + "_down", "mantle_" + bird + "_body", "mantle_" + bird + "_body_down", "mantle_" + bird + "_glow",
+                    "mantle_" + bird, "mantle_" + bird + "_down"};
+            good &= overrides != null && overrides.size() == OVERRIDES.length;
+            for (int i = 0; overrides != null && i < Math.min(overrides.size(), OVERRIDES.length); i++) {
+                final JsonObject o = overrides.get(i).getAsJsonObject();
+                final int n = o.getAsJsonObject("predicate").get("custom_model_data").getAsInt();
+                final String model = o.get("model").getAsString();
+                final JsonObject target = json("/assets/colonies_at_war/models/item/" + want[i] + ".json");
+                final int cubes = target == null ? 0 : target.getAsJsonArray("elements").size();
+                boolean vanilla = target != null;
+                if (target != null) {
+                    for (final Map.Entry<String, com.google.gson.JsonElement> t : target.getAsJsonObject("textures").entrySet()) {
+                        vanilla &= t.getValue().getAsString().startsWith("minecraft:block/");
+                    }
+                }
+                final boolean one = n == OVERRIDES[i] && model.equals("colonies_at_war:item/" + want[i]) && vanilla
+                        && (want[i].endsWith("_glow") ? cubes == 3 : cubes >= 20);
+                good &= one;
+                if (!one) {
+                    said.append(bird).append(" #").append(i).append(' ').append(n).append("->").append(model).append(' ').append(cubes)
+                            .append(" cubes; ");
+                }
+            }
+        }
+        check("W9. each bird's model lists the looks' poses in ascending order (1, 10, 11, 20, 21, 30-34), each a cube model on vanilla"
+                + " textures; Merchant keeps 0 and 1", good, said.length() == 0 ? java.util.Arrays.toString(OVERRIDES) : said);
+    }
+
+    private static JsonObject json(final String path) throws Exception {
+        try (java.io.InputStream in = BirdFlight.class.getResourceAsStream(path)) {
+            return in == null ? null : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
     }
 
     // ------------------------------------------------------------------ 2, 3, 4: a pigeon sent
@@ -648,6 +707,8 @@ public final class BirdGate {
         watched = t.id;
         samples.clear();
         poses.clear();
+        cmds.clear();
+        glowsSeen = 0;
         final Display.ItemDisplay d = BirdFlight.displayFor(level, t.id);
         check("6. a pigeon's display entity is in the world at take-off, showing the pigeon token, wings down on the perch",
                 d != null && d.getSlot(0).get().is(Warfare.PIGEON.get()) && BirdFlight.wingsDown(d.getSlot(0).get())
@@ -671,6 +732,8 @@ public final class BirdGate {
         }
         samples.add(new double[] {samples.size(), d.getX(), d.getY(), d.getZ(), d.getYRot(), d.getXRot()});
         poses.add(BirdFlight.wingsDown(d.getSlot(0).get()));
+        cmds.add(BirdFlight.cmdOf(d.getSlot(0).get()));
+        glowsSeen = Math.max(glowsSeen, BirdFlight.glowing());
     }
 
     private void sweepDuringFlight() {
@@ -705,6 +768,9 @@ public final class BirdGate {
                         + ", yaw " + String.format("%.0f", yaw));
         check("6. at the end of its flight the display is gone and no flight is left", BirdFlight.displayFor(level, watched) == null
                 && BirdFlight.flying() == 0, samples.size() + " ticks in the air, flying " + BirdFlight.flying());
+        check("W9. a Merchant pigeon (an owner who is no supporter) flies on 0.4.0's numbers only, 0 and 1, and has no glow",
+                !cmds.isEmpty() && cmds.stream().allMatch(c -> c == 0 || c == 1) && cmds.contains(0) && cmds.contains(1) && glowsSeen == 0,
+                new java.util.TreeSet<>(cmds) + ", glows " + glowsSeen);
         watched = 0L;
         orphans();
         arrival();
@@ -973,7 +1039,204 @@ public final class BirdGate {
             everyoneHome();
             check("3. the eagle is home again", Caravans.birdsAtHome(level, oakPost, "eagle") == 1 && Caravans.birdsAway(level, oakford.getID(), "eagle") == 0,
                     "eagles at home " + Caravans.birdsAtHome(level, oakPost, "eagle"));
-            in(180, this::finish);
+            in(180, () -> looks(0));
+        });
+    }
+
+    // ------------------------------------------------------------------ W9: the birds wear the post's caravan look
+
+    private static final String SALT = "birdgate-salt";
+    private static final int[] LOOKS = {BirdLooks.COUNTRY, BirdLooks.PAINTED, BirdLooks.MANTLE};
+    private static final String[] LOOK_NAMES = {"merchant", "country", "painted", "mantle"};
+
+    /** The flights of the look being watched: the cmds each bird wore, the glows' gaps, the most glows and marked displays seen. */
+    private boolean lookWatch;
+    private final java.util.Set<Integer> pigeonCmds = new java.util.TreeSet<>();
+    private final java.util.Set<Integer> eagleCmds = new java.util.TreeSet<>();
+    private double glowGap;
+    private int glowRideFaults;
+    private int lookGlowsMax;
+    private int lookMarkedMax;
+
+    private static Supporters.Listing listing(final UUID who, final int rank) {
+        return rank <= 0 ? new Supporters.Listing(SALT, Map.of()) : new Supporters.Listing(SALT, Map.of(Supporters.hash(SALT, who), rank));
+    }
+
+    private int marked() {
+        return level.getEntities(EntityType.ITEM_DISPLAY, e -> e.getPersistentData().contains(BirdFlight.TAG)).size();
+    }
+
+    /** One look: the two birds take off from Oakford, then land at Millbrook, and every pose wears the look's numbers. */
+    private void looks(final int i) {
+        if (i >= LOOKS.length) {
+            tiers();
+            return;
+        }
+        final int look = LOOKS[i];
+        final String name = LOOK_NAMES[look];
+        final boolean mantle = look == BirdLooks.MANTLE;
+        WarConfig.supporterLooksForTests = true;
+        WarConfig.caravanWagonEffectsForTests = "all";
+        Supporters.listingForTests = listing(oakOwner.getUUID(), 2);
+        final String chosen = CaravanLookModule.choose(oakPost, look);
+        final int trails = BirdFlight.trailsSent();
+        BirdFlight.takeOff(level, pigeon);
+        BirdFlight.takeOff(level, eagle);
+        final Display.ItemDisplay p = BirdFlight.displayFor(level, pigeon.id);
+        final Display.ItemDisplay e = BirdFlight.displayFor(level, eagle.id);
+        final int down = BirdLooks.cmd(look, true, true);
+        final int up = BirdLooks.cmd(look, false, true);
+        check("W9. " + name + ": a Colossus owner's post on the " + name + " look sends a pigeon and an eagle that take off in it (" + down + ")",
+                chosen == null && CaravanLookModule.styleOf(oakPost) == look && BirdFlight.lookOf(level, pigeon) == look
+                        && p != null && e != null && p.getSlot(0).get().is(Warfare.PIGEON.get()) && e.getSlot(0).get().is(Warfare.EAGLE.get())
+                        && BirdFlight.cmdOf(p.getSlot(0).get()) == down && BirdFlight.cmdOf(e.getSlot(0).get()) == down,
+                "chosen " + why(chosen) + ", pigeon " + (p == null ? "none" : BirdFlight.cmdOf(p.getSlot(0).get())) + ", eagle "
+                        + (e == null ? "none" : BirdFlight.cmdOf(e.getSlot(0).get())));
+        if (mantle) {
+            final Display.ItemDisplay gp = BirdFlight.glowFor(level, pigeon.id);
+            final Display.ItemDisplay ge = BirdFlight.glowFor(level, eagle.id);
+            check("W9. mantle: each bird has one glow display riding on it, the glow model (" + BirdLooks.MANTLE_GLOW + ") at brightness 15,"
+                            + " marked as a bird",
+                    gp != null && ge != null && gp != ge && gp.getVehicle() == p && ge.getVehicle() == e && BirdFlight.glowing() == 2
+                            && BirdFlight.cmdOf(gp.getSlot(0).get()) == BirdLooks.MANTLE_GLOW && gp.getSlot(0).get().is(Warfare.PIGEON.get())
+                            && BirdFlight.cmdOf(ge.getSlot(0).get()) == BirdLooks.MANTLE_GLOW && ge.getSlot(0).get().is(Warfare.EAGLE.get())
+                            && MantleWagon.brightnessOf(gp) == 15 && MantleWagon.brightnessOf(ge) == 15
+                            && gp.getPersistentData().contains(BirdFlight.TAG) && marked() == 4,
+                    "glows " + BirdFlight.glowing() + ", marked " + marked() + ", pigeon glow "
+                            + (gp == null ? "none" : BirdFlight.cmdOf(gp.getSlot(0).get()) + " light " + MantleWagon.brightnessOf(gp)));
+        }
+        startLookWatch();
+        in(25, () -> {
+            final int sent = BirdFlight.trailsSent() - trails;
+            check("W9. " + name + ": " + (mantle ? "a short trail of Mantle motes in the first second of the climb (two birds, at most 7 each)"
+                    : "no trail of motes"), mantle ? sent > 0 && sent <= 14 : sent == 0, sent + " motes");
+        });
+        in(140, () -> {
+            final int sent = BirdFlight.trailsSent() - trails;
+            lookWatch = false;
+            check("W9. " + name + ": in the air the pigeon and the eagle wear only the look's two poses (" + up + ", " + down + ")",
+                    pigeonCmds.equals(java.util.Set.of(up, down)) && eagleCmds.equals(java.util.Set.of(up, down)),
+                    "pigeon " + pigeonCmds + ", eagle " + eagleCmds);
+            if (mantle) {
+                check("W9. mantle: the glow keeps to its bird the whole climb (same place, yaw and pitch, riding on it), the trail only in"
+                                + " the first second, and glow and bird are gone together",
+                        glowGap < 1.0e-6 && glowRideFaults == 0 && lookGlowsMax == 2 && lookMarkedMax == 4 && sent <= 14
+                                && BirdFlight.flying() == 0 && BirdFlight.glowing() == 0 && marked() == 0,
+                        String.format(java.util.Locale.ROOT, "gap %.6f, ride faults %d, glows max %d, marked max %d, motes %d, now flying %d glows %d marked %d",
+                                glowGap, glowRideFaults, lookGlowsMax, lookMarkedMax, sent, BirdFlight.flying(), BirdFlight.glowing(), marked()));
+            }
+            landLook(i, look, name, up, down);
+        });
+    }
+
+    private void startLookWatch() {
+        lookWatch = true;
+        pigeonCmds.clear();
+        eagleCmds.clear();
+        glowGap = 0;
+        glowRideFaults = 0;
+        lookGlowsMax = 0;
+        lookMarkedMax = 0;
+    }
+
+    /** Every tick while a look is watched: the numbers the birds wear and how close each glow keeps. */
+    private void lookSample() {
+        if (!lookWatch) {
+            return;
+        }
+        for (final Caravans.Trip t : new Caravans.Trip[] {pigeon, eagle}) {
+            final Display.ItemDisplay d = BirdFlight.displayFor(level, t.id);
+            if (d == null) {
+                continue;
+            }
+            (t == pigeon ? pigeonCmds : eagleCmds).add(BirdFlight.cmdOf(d.getSlot(0).get()));
+            final Display.ItemDisplay g = BirdFlight.glowFor(level, t.id);
+            if (g != null) {
+                glowGap = Math.max(glowGap, g.position().distanceTo(d.position()));
+                glowGap = Math.max(glowGap, Math.abs(g.getYRot() - d.getYRot()) + Math.abs(g.getXRot() - d.getXRot()));
+                glowRideFaults += g.getVehicle() == d && !g.isRemoved() ? 0 : 1;
+            }
+        }
+        lookGlowsMax = Math.max(lookGlowsMax, BirdFlight.glowing());
+        lookMarkedMax = Math.max(lookMarkedMax, marked());
+    }
+
+    /** The same birds come in to land at Millbrook (a Merchant post): they wear Oakford's look, the sender's, on the way and the perch. */
+    private void landLook(final int i, final int look, final String name, final int up, final int down) {
+        final boolean mantle = look == BirdLooks.MANTLE;
+        BirdFlight.land(level, pigeon, false);
+        BirdFlight.land(level, eagle, false);
+        startLookWatch();
+        in(135, () -> {
+            final Display.ItemDisplay p = BirdFlight.displayFor(level, pigeon.id);
+            final Display.ItemDisplay e = BirdFlight.displayFor(level, eagle.id);
+            final double off = p == null ? -1 : Math.hypot(p.getX() - millPost.getPosition().getX(), p.getZ() - millPost.getPosition().getZ());
+            final Display.ItemDisplay gp = BirdFlight.glowFor(level, pigeon.id);
+            check("W9. " + name + ": the birds that land at Millbrook (a Merchant post) wear Oakford's look, the sender's, on the way in and"
+                            + " on the perch (" + down + ")" + (mantle ? ", the glow still on each" : ""),
+                    p != null && e != null && off >= 0 && off < 3.5 && BirdFlight.cmdOf(p.getSlot(0).get()) == down
+                            && BirdFlight.cmdOf(e.getSlot(0).get()) == down && pigeonCmds.equals(java.util.Set.of(up, down))
+                            && eagleCmds.equals(java.util.Set.of(up, down)) && CaravanLookModule.styleOf(millPost) == BirdLooks.MERCHANT
+                            && (!mantle || gp != null && gp.getVehicle() == p && gp.position().distanceTo(p.position()) < 1.0e-6
+                                    && BirdFlight.glowFor(level, eagle.id) != null && glowGap < 1.0e-6 && glowRideFaults == 0),
+                    "pigeon " + (p == null ? "none" : BirdFlight.cmdOf(p.getSlot(0).get()) + String.format(java.util.Locale.ROOT, " %.1f blocks from the post", off))
+                            + ", eagle " + (e == null ? "none" : BirdFlight.cmdOf(e.getSlot(0).get())) + ", in the air " + pigeonCmds + " / " + eagleCmds
+                            + (mantle ? String.format(java.util.Locale.ROOT, ", glow gap %.6f, faults %d", glowGap, glowRideFaults) : ""));
+        });
+        in(185, () -> {
+            lookWatch = false;
+            check("W9. " + name + ": the landed birds sit and are gone" + (mantle ? ", their glows with them" : ""),
+                    BirdFlight.flying() == 0 && BirdFlight.glowing() == 0 && marked() == 0,
+                    "flying " + BirdFlight.flying() + ", glows " + BirdFlight.glowing() + ", marked " + marked());
+            looks(i + 1);
+        });
+    }
+
+    /** An owner whose tier does not open the look, and an unreadable supporter list: Merchant birds; then the start-up sweep. */
+    private void tiers() {
+        // Mantle is chosen; a Waker owner does not open it
+        Supporters.listingForTests = listing(oakOwner.getUUID(), 1);
+        final int wakerMantle = BirdFlight.lookOf(level, pigeon);
+        BirdFlight.takeOff(level, pigeon);
+        final Display.ItemDisplay p = BirdFlight.displayFor(level, pigeon.id);
+        // Country is open to a Waker; with the list unreadable (nobody listed) it is Merchant
+        final String country = CaravanLookModule.choose(oakPost, BirdLooks.COUNTRY);
+        final int wakerCountry = BirdFlight.lookOf(level, eagle);
+        Supporters.listingForTests = new Supporters.Listing(SALT, Map.of());
+        final int unread = BirdFlight.lookOf(level, eagle);
+        BirdFlight.takeOff(level, eagle);
+        final Display.ItemDisplay e = BirdFlight.displayFor(level, eagle.id);
+        check("W9. Mantle chosen and the owner only a Waker: the pigeon takes off a Merchant pigeon (1), no glow",
+                wakerMantle == BirdLooks.MERCHANT && p != null && BirdFlight.cmdOf(p.getSlot(0).get()) == BirdLooks.MERCHANT_DOWN
+                        && BirdFlight.glowFor(level, pigeon.id) == null,
+                "look " + wakerMantle + ", stack " + (p == null ? "none" : BirdFlight.cmdOf(p.getSlot(0).get())));
+        check("W9. Country chosen by a Waker is Country; with the supporter list unreadable the eagle takes off a Merchant eagle (1)",
+                country == null && wakerCountry == BirdLooks.COUNTRY && unread == BirdLooks.MERCHANT && e != null
+                        && BirdFlight.cmdOf(e.getSlot(0).get()) == BirdLooks.MERCHANT_DOWN && BirdFlight.glowing() == 0,
+                "waker " + wakerCountry + ", unreadable " + unread + ", stack " + (e == null ? "none" : BirdFlight.cmdOf(e.getSlot(0).get())));
+        in(150, this::calmAndSweep);
+    }
+
+    /** caravanWagonEffects=calm: a Mantle bird keeps its glow and sends no motes. A restart forgets it: the sweep takes bird and glow. */
+    private void calmAndSweep() {
+        Supporters.listingForTests = listing(oakOwner.getUUID(), 3);
+        CaravanLookModule.choose(oakPost, BirdLooks.MANTLE);
+        WarConfig.caravanWagonEffectsForTests = "calm";
+        final int trails = BirdFlight.trailsSent();
+        final int before = BirdFlight.flying();
+        BirdFlight.takeOff(level, eagle);
+        in(12, () -> {
+            final Display.ItemDisplay e = BirdFlight.displayFor(level, eagle.id);
+            final Display.ItemDisplay g = BirdFlight.glowFor(level, eagle.id);
+            check("W9. on calm a Mantle eagle (a Titan owner) flies with its glow and sends no motes",
+                    before == 0 && e != null && g != null && BirdFlight.cmdOf(e.getSlot(0).get()) / 10 == 3 && BirdFlight.trailsSent() == trails,
+                    "motes " + (BirdFlight.trailsSent() - trails) + ", glow " + (g != null));
+            // as after a restart: the run knows no flight, and the start-up sweep finds the bird and its glow
+            BirdFlight.forget();
+            final int swept = BirdFlight.sweep(level);
+            check("W9. after a restart the sweep takes the orphaned Mantle bird and its glow: two displays, none left",
+                    swept == 2 && marked() == 0 && e.isRemoved() && g != null && g.isRemoved(), "swept " + swept + ", marked " + marked());
+            in(20, this::finish);
         });
     }
 }

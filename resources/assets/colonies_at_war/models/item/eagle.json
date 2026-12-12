@@ -2925,6 +2925,60 @@
         "custom_model_data": 1
       },
       "model": "colonies_at_war:item/eagle_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 10
+      },
+      "model": "colonies_at_war:item/country_eagle"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 11
+      },
+      "model": "colonies_at_war:item/country_eagle_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 20
+      },
+      "model": "colonies_at_war:item/painted_eagle"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 21
+      },
+      "model": "colonies_at_war:item/painted_eagle_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 30
+      },
+      "model": "colonies_at_war:item/mantle_eagle_body"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 31
+      },
+      "model": "colonies_at_war:item/mantle_eagle_body_down"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 32
+      },
+      "model": "colonies_at_war:item/mantle_eagle_glow"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 33
+      },
+      "model": "colonies_at_war:item/mantle_eagle"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 34
+      },
+      "model": "colonies_at_war:item/mantle_eagle_down"
     }
   ]
 }
