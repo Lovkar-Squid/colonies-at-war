@@ -251,6 +251,12 @@ public final class CaravanWagon {
             made.x = anchor.at.x - fwd.x * (TIP + anchor.behind);
             made.z = anchor.at.z - fwd.z * (TIP + anchor.behind);
             made.y = anchor.at.y;
+            // made where its box stands in a block (a wall of the yard): it is made hidden, so it is never drawn there, and comes back
+            // as any hidden wagon does
+            made.hidden = WagonBox.hits(level, made.box, made.x, made.y, made.z, made.yaw, made.hut);
+            if (made.hidden) {
+                display.getSlot(0).set(ItemStack.EMPTY);
+            }
             display.moveTo(made.x, made.y + LIFT, made.z, made.yaw, 0f);
             display.setInvulnerable(true);
             display.addTag(TAG);
@@ -261,9 +267,12 @@ public final class CaravanWagon {
                 ACTIVE.remove(display.getUUID());
                 throw new IllegalStateException("the level refused the display");
             }
-            if (rigged && !MantleWagon.dress(level, display, trip.id, post)) {
+            if (rigged && !MantleWagon.dress(level, display, trip.id, post, made.hidden)) {
                 made.rigged = false;
-                display.getSlot(0).set(stackOf(style, post, 0));
+                display.getSlot(0).set(made.hidden ? ItemStack.EMPTY : stackOf(style, post, 0));
+            }
+            if (made.hidden) {
+                puff(level, made, made.x, made.y, made.z, made.yaw);
             }
             Warfare.LOGGER.info("[caravan] a level {} wagon is hitched for {}'s caravan", post, trip.fromName);
             return display;

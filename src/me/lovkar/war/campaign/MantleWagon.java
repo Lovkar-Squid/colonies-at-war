@@ -255,11 +255,13 @@ public final class MantleWagon {
      * Puts the moving parts on a Mantle wagon that has just joined the level. False (and nothing made) when the parts are off or
      * could not be made: the wagon then wears its still model.
      */
-    static boolean dress(final ServerLevel level, final Display.ItemDisplay wagon, final long trip, final int post) {
+    static boolean dress(final ServerLevel level, final Display.ItemDisplay wagon, final long trip, final int post, final boolean hidden) {
         if (!moves() || post < 2 || post >= MantleLayout.PARTS.length) {
             return false;
         }
         final Rig rig = new Rig(wagon.getUUID(), level.dimension(), trip, post);
+        // a wagon made hidden (its box in a block, W10) gets its parts hidden too, from the first tick they are seen
+        rig.hidden = hidden;
         RIGS.put(wagon.getUUID(), rig);
         try {
             for (final double[] row : MantleLayout.PARTS[post]) {
@@ -284,7 +286,7 @@ public final class MantleWagon {
                     data.put(Display.TAG_TRANSFORMATION, rest);
                 }
                 d.load(data);
-                d.getSlot(0).set(partStack(post, kind));
+                d.getSlot(0).set(hidden ? ItemStack.EMPTY : partStack(post, kind));
                 d.moveTo(wagon.getX(), wagon.getY(), wagon.getZ(), wagon.getYRot(), 0f);
                 d.setInvulnerable(true);
                 d.addTag(TAG);
