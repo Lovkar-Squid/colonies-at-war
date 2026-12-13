@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-or-later"
+[[mods]]
+modId="recipegate"
+version="1.0.0"
+displayName="Colonies at War - crafter recipe gate"
+description="Headless test: which MineColonies crafter learns each Colonies at War recipe (the teach path), and a worker crafting one for a builder's request."
+[[dependencies.recipegate]]
+modId="colonies_at_war"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"
+[[dependencies.recipegate]]
+modId="minecolonies"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"
