@@ -4,14 +4,17 @@
   "key": {
     "L": {
       "tag": "minecraft:logs"
+    },
+    "S": {
+      "item": "minecraft:stick"
     }
   },
   "pattern": [
-    "LL",
-    "LL"
+    "LSL",
+    "LSL"
   ],
   "result": {
-    "count": 4,
+    "count": 6,
     "id": "colonies_at_war:palisade"
   }
 }

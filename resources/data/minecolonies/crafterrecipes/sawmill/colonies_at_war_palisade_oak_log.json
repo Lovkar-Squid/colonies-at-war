@@ -5,11 +5,15 @@
     {
       "count": 4,
       "id": "minecraft:oak_log"
+    },
+    {
+      "count": 2,
+      "id": "minecraft:stick"
     }
   ],
   "intermediate": "minecraft:air",
   "result": {
-    "count": 4,
+    "count": 6,
     "id": "colonies_at_war:palisade"
   }
 }

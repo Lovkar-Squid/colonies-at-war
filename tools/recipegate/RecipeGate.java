@@ -7,6 +7,7 @@ import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.requestsystem.manager.IRequestManager;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
 import com.minecolonies.api.colony.requestsystem.request.RequestState;
+import com.minecolonies.api.colony.requestsystem.requestable.IDeliverable;
 import com.minecolonies.api.colony.requestsystem.requestable.Stack;
 import com.minecolonies.api.colony.requestsystem.resolver.IRequestResolver;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
@@ -26,6 +27,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -84,6 +86,12 @@ import java.util.UUID;
  * checks that those recipes take none of the hut's recipe slots, and then lets the builder ask for each item in two
  * rounds (palisade + ramparts from raw materials, then the three parapets): every ask must go to the right crafter's
  * resolver and the worker must craft it out of the materials put in his hut, with no recipe taught.</p>
+ *
+ * <p>Recipes commit (0.4.3, third): the palisade is now {@code L S L / L S L} (any log, stick) -> 6 at a crafting table, and
+ * the sawmill knows only the oak palisade (4 oak logs + 2 sticks -> 6) untaught. The gate checks the crafting table
+ * ({@code craftingTable}): four logs in a 2x2 give vanilla's wood again, the new grid gives 6 palisades, and nothing of
+ * Colonies at War sits in the 2x2 log grid; and an empty sawmill's ask for palisades ({@link Phase#EMPTY}) must ask for oak
+ * logs and sticks, no other log kind.</p>
  */
 @Mod("recipegate")
 public final class RecipeGate {
@@ -92,12 +100,14 @@ public final class RecipeGate {
     private static final int HIRE = 70;
     /** Ticks MineColonies gets to hand the fresh huts their always-known recipes (polled every 20). */
     private static final int KNOWN_WAIT = 1200;
+    /** Ticks the empty-hut ask may take to show its child requests. */
+    private static final int EMPTY_LIMIT = 600;
     /** Ticks one untaught round may take (the stonemason crafts two of its three asks). */
     private static final int ROUND_LIMIT = 3600;
     /** Ticks the taught ask (the 0.4.3 first-commit part) may take after the builder asks. */
     private static final int ASK_LIMIT = 3600;
     /** The whole gate, inside run-rig's 780 s. */
-    private static final int MAX_TICKS = 12600;
+    private static final int MAX_TICKS = 13200;
     private static final int[] CENTRE = {8, 8};
 
     /** The Colonies at War items CaW's blueprints make the builder ask for, and the crafter that must learn each. */
@@ -109,7 +119,7 @@ public final class RecipeGate {
             {"colonies_at_war:fortified_rampart", "stonemason"},
             {"colonies_at_war:fortified_parapet", "stonemason"}};
     /** Per NEEDED row: the always-known recipes CaW ships for it (one per log for the palisade) and one craft's yield. */
-    private static final int[][] KNOWN_SHAPE = {{16, 4}, {1, 3}, {1, 4}, {1, 3}, {1, 6}, {1, 3}};
+    private static final int[][] KNOWN_SHAPE = {{1, 6}, {1, 3}, {1, 4}, {1, 3}, {1, 6}, {1, 3}};
     /** CaW's crafter-recipe files start with this, so nothing of MineColonies' is overwritten. */
     private static final String PREFIX = "colonies_at_war_";
 
@@ -117,9 +127,9 @@ public final class RecipeGate {
     private record Ask(String item, int count, String crafter, String... hut) {
     }
 
-    /** Round 1: from raw materials (spruce, not oak: the sawmill must take the log kind it holds). */
+    /** Round 1: from raw materials (the sawmill knows only the oak palisade: 4 oak logs + 2 sticks make 6). */
     private static final Ask[] RAW_ROUND = {
-            new Ask("colonies_at_war:palisade", 4, "sawmill", "minecraft:spruce_log*4"),
+            new Ask("colonies_at_war:palisade", 6, "sawmill", "minecraft:oak_log*4", "minecraft:stick*2"),
             new Ask("colonies_at_war:stone_rampart", 4, "stonemason", "minecraft:stone_bricks*4"),
             new Ask("colonies_at_war:fortified_rampart", 6, "stonemason", "minecraft:deepslate_bricks*8", "minecraft:iron_ingot*1")};
     /** Round 2: the three parapets. */
@@ -155,7 +165,7 @@ public final class RecipeGate {
             "blockhutstonesmeltery", "blockhutflorist", "blockhutcrusher", "blockhutsifter", "blockhutconcretemixer",
             "blockhutcomposter"};
 
-    private enum Phase { KNOWN, RAW, PARAPETS, TEACH, ASK }
+    private enum Phase { KNOWN, RAW, PARAPETS, EMPTY, TEACH, ASK }
 
     private int tick;
     private Phase phase;
@@ -180,6 +190,7 @@ public final class RecipeGate {
     private final List<long[]> forced = new ArrayList<>();
     private IToken<?> stoneAsk;
     private IToken<?> palisadeAsk;
+    private IToken<?> emptyAsk;
     private int askAt;
     private int stoneDoneAt = -1;
     private int palisadeDoneAt = -1;
@@ -214,6 +225,7 @@ public final class RecipeGate {
                     finish();
                     return;
                 }
+                craftingTable();
                 hire();
                 enter(tableOnly() ? Phase.TEACH : Phase.KNOWN);
             } else if (phase != null) {
@@ -257,8 +269,15 @@ public final class RecipeGate {
                         startRound("parapets", PARAPET_ROUND);
                         enter(Phase.PARAPETS);
                     } else {
-                        enter(Phase.TEACH);
+                        enter(Phase.EMPTY);
                     }
+                }
+            }
+            case EMPTY -> {
+                if (t == 1) {
+                    startEmpty();
+                } else if (t > 1 && t % 20 == 0 && emptyWatch(t, t >= EMPTY_LIMIT)) {
+                    enter(Phase.TEACH);
                 }
             }
             case TEACH -> {
@@ -497,8 +516,20 @@ public final class RecipeGate {
             }
             loaded.put(key, n);
         }
-        check("MineColonies loads CaW's crafter recipes: 17 for sawmill_crafting (16 palisade, 1 parapet), 4 for stonemason_crafting",
-                Integer.valueOf(17).equals(loaded.get("sawmill_crafting")) && Integer.valueOf(4).equals(loaded.get("stonemason_crafting")), loaded);
+        check("MineColonies loads CaW's crafter recipes: 2 for sawmill_crafting (the oak palisade, the parapet), 4 for stonemason_crafting",
+                Integer.valueOf(2).equals(loaded.get("sawmill_crafting")) && Integer.valueOf(4).equals(loaded.get("stonemason_crafting")), loaded);
+        final IRecipeStorage palisade = crafters.get("sawmill").getFirstRecipe(new ItemStack(item("colonies_at_war:palisade")));
+        final Map<String, Integer> palisadeIn = new LinkedHashMap<>();
+        if (palisade != null) {
+            for (final ItemStorage st : palisade.getCleanedInput()) {
+                palisadeIn.put(BuiltInRegistries.ITEM.getKey(st.getItem()).toString(), st.getAmount());
+            }
+        }
+        check("untaught: the sawmill's only palisade recipe is the oak one: 4 oak logs + 2 sticks -> 6",
+                palisade != null && palisade.getPrimaryOutput().getCount() == 6 && palisadeIn.size() == 2
+                        && Integer.valueOf(4).equals(palisadeIn.get("minecraft:oak_log")) && Integer.valueOf(2).equals(palisadeIn.get("minecraft:stick"))
+                        && sources(crafters.get("sawmill"), item("colonies_at_war:palisade")).size() == 1,
+                describe(palisade) + "; palisade recipes held " + sources(crafters.get("sawmill"), item("colonies_at_war:palisade")));
         for (int i = 0; i < NEEDED.length; i++) {
             final AbstractCraftingBuildingModule module = crafters.get(NEEDED[i][1]);
             final Item it = item(NEEDED[i][0]);
@@ -615,6 +646,145 @@ public final class RecipeGate {
             }
         }
         return n;
+    }
+
+    // ------------------------------------------------------------------ the crafting table (0.4.3, recipes)
+
+    private ItemStack table(final int w, final int h, final String... cells) {
+        final List<ItemStack> grid = new ArrayList<>();
+        for (final String c : cells) {
+            grid.add(c.isEmpty() ? ItemStack.EMPTY : new ItemStack(item(c)));
+        }
+        final CraftingInput input = CraftingInput.of(w, h, grid);
+        final Optional<RecipeHolder<CraftingRecipe>> got = server.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
+        return got.map(hd -> hd.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
+    }
+
+    private List<String> tableAll(final int w, final int h, final String... cells) {
+        final List<ItemStack> grid = new ArrayList<>();
+        for (final String c : cells) {
+            grid.add(c.isEmpty() ? ItemStack.EMPTY : new ItemStack(item(c)));
+        }
+        final List<String> ids = new ArrayList<>();
+        for (final RecipeHolder<CraftingRecipe> hd : server.getRecipeManager().getRecipesFor(RecipeType.CRAFTING, CraftingInput.of(w, h, grid), level)) {
+            ids.add(hd.id().toString());
+        }
+        return ids;
+    }
+
+    private static String what(final ItemStack s) {
+        return s.isEmpty() ? "nothing" : s.getCount() + " " + BuiltInRegistries.ITEM.getKey(s.getItem());
+    }
+
+    /**
+     * What a plain crafting table makes from the three grids the palisade recipe touches: four logs in a 2x2 (vanilla's wood),
+     * the new palisade grid, and the same grid in planks (vanilla's fence). Run before anything else, on the loaded recipes.
+     * The Caravan Post's grid is only logged: it shares the Warehouse's shape (and MCTradePost's Pet Shop takes the lead
+     * variant), so a table gives whichever recipe the manager lists first; that is 0.4.2's state and not changed.
+     */
+    private void craftingTable() {
+        final String[] logs = {"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry"};
+        final List<String> wood = new ArrayList<>();
+        boolean woodOk = true;
+        for (final String k : logs) {
+            for (final String prefix : new String[] {"", "stripped_"}) {
+                final String log = "minecraft:" + prefix + k + "_log";
+                final ItemStack out = table(2, 2, log, log, log, log);
+                final List<String> all = tableAll(2, 2, log, log, log, log);
+                final boolean ok = out.getCount() == 3 && BuiltInRegistries.ITEM.getKey(out.getItem()).getPath().equals(prefix + k + "_wood")
+                        && all.stream().noneMatch(id -> id.startsWith("colonies_at_war:"));
+                woodOk &= ok;
+                wood.add(prefix + k + ": " + what(out) + (ok ? "" : " FROM " + all));
+            }
+        }
+        check("crafting table: four logs in a 2x2 give vanilla's 3 wood again, for all 16 overworld logs (plain and stripped), and nothing of Colonies at War is in that grid",
+                woodOk, wood);
+        final List<String> grids = new ArrayList<>();
+        boolean palisadeOk = true;
+        for (final String log : new String[] {"minecraft:oak_log", "minecraft:spruce_log", "minecraft:stripped_cherry_log", "minecraft:crimson_stem"}) {
+            final ItemStack out = table(3, 2, log, "minecraft:stick", log, log, "minecraft:stick", log);
+            final List<String> all = tableAll(3, 2, log, "minecraft:stick", log, log, "minecraft:stick", log);
+            final boolean ok = new ItemStack(item(log)).is(ItemTags.LOGS) && out.getCount() == 6 && out.is(item("colonies_at_war:palisade")) && all.size() == 1;
+            palisadeOk &= ok;
+            grids.add(path(log) + ": " + what(out) + " from " + all);
+        }
+        check("crafting table: log, stick, log twice (3x2) make 6 palisades from any log kind (oak, spruce, a stripped log, a nether stem), from that recipe alone", palisadeOk, grids);
+        final ItemStack fence = table(3, 2, "minecraft:oak_planks", "minecraft:stick", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:stick", "minecraft:oak_planks");
+        check("crafting table: the same grid in planks still makes vanilla's fences", fence.is(item("minecraft:oak_fence")) && fence.getCount() == 3, what(fence));
+        final String[] caravan = {"minecraft:oak_planks", "structurize:sceptergold", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:chest",
+                "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:oak_planks"};
+        LOGGER.info("[recipegate] NOTE the Caravan Post's grid (planks, golden scepter, chest) at a table makes {} out of {} (unchanged from 0.4.2: it shares the Warehouse's shape)",
+                what(table(3, 3, caravan)), tableAll(3, 3, caravan));
+    }
+
+    // ------------------------------------------------------------------ an empty sawmill (0.4.3, recipes)
+
+    /** The builder asks for 6 palisades while the sawmill holds nothing: the sawyer must ask for the oak recipe's ingredients. */
+    private void startEmpty() {
+        final int logs = purge(item("minecraft:oak_log")) + purge(item("minecraft:spruce_log")) + purge(item("minecraft:stick"));
+        final int left = InventoryUtils.getItemCountInProvider(huts.get("sawmill"), item("minecraft:oak_log"))
+                + InventoryUtils.getItemCountInProvider(huts.get("sawmill"), item("minecraft:stick"))
+                + InventoryUtils.getItemCountInItemHandler(sawyer.getInventory(), item("minecraft:oak_log"))
+                + InventoryUtils.getItemCountInItemHandler(sawyer.getInventory(), item("minecraft:stick"));
+        emptyAsk = builderHut.createRequest(builder, new Stack(new ItemStack(item("colonies_at_war:palisade")), 6, 6), false);
+        LOGGER.info("[recipegate] empty-hut round: {} logs and sticks taken away, {} left in the sawmill; {} asks for 6 palisades", logs, left, builder.getName());
+    }
+
+    /** Every item the request's children want, as "id*count"; Delivery children and the like are skipped. */
+    private void wants(final IToken<?> token, final List<String> out, final int depth) {
+        if (depth > 6) {
+            return;
+        }
+        final IRequest<?> r;
+        try {
+            r = colony.getRequestManager().getRequestForToken(token);
+        } catch (final RuntimeException ex) {
+            return;
+        }
+        if (r == null) {
+            return;
+        }
+        if (depth > 0 && r.getRequest() instanceof IDeliverable d) {
+            final List<String> kinds = new ArrayList<>();
+            for (final Item it : new Item[] {item("minecraft:oak_log"), item("minecraft:stick")}) {
+                if (d.matches(new ItemStack(it))) {
+                    kinds.add(BuiltInRegistries.ITEM.getKey(it).toString());
+                }
+            }
+            for (final Item it : BuiltInRegistries.ITEM) {
+                final ItemStack st = new ItemStack(it);
+                if (st.is(ItemTags.LOGS) && !it.equals(item("minecraft:oak_log")) && d.matches(st)) {
+                    kinds.add(BuiltInRegistries.ITEM.getKey(it).toString());
+                }
+            }
+            out.add(r.getRequest().getClass().getSimpleName() + "(" + d.getCount() + " of " + kinds + ")");
+        }
+        for (final IToken<?> child : r.getChildren()) {
+            wants(child, out, depth + 1);
+        }
+    }
+
+    private boolean emptyWatch(final int t, final boolean last) {
+        final List<String> wanted = new ArrayList<>();
+        wants(emptyAsk, wanted, 0);
+        final String all = String.join("; ", wanted);
+        final boolean oak = all.contains("minecraft:oak_log");
+        final boolean stick = all.contains("minecraft:stick");
+        if (!(oak && stick) && !last) {
+            return false;
+        }
+        LOGGER.info("[recipegate] {} ticks: empty-hut ask: {}", t, tree(emptyAsk, 0));
+        check("empty hut: the builder's ask for 6 palisades goes to the sawmill's crafting resolver", resolvedBy(emptyAsk, huts.get("sawmill")),
+                resolver(emptyAsk) + ", sawmill at " + huts.get("sawmill").getPosition().toShortString());
+        final boolean otherLog = all.matches(".*minecraft:(?!oak_log)[a-z_]+_(log|stem|hyphae)\\b.*");
+        check("empty hut: the sawyer asks for oak logs and sticks and for no other kind of log", oak && stick && !otherLog,
+                wanted.isEmpty() ? "no child request after " + t + " ticks" : all);
+        try {
+            colony.getRequestManager().updateRequestState(emptyAsk, RequestState.CANCELLED);
+        } catch (final RuntimeException ex) {
+            LOGGER.info("[recipegate] cancelling {}: {}", emptyAsk, ex.toString());
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ teaching

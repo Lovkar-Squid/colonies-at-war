@@ -17,9 +17,14 @@ full block, so the walk stays clear for MineColonies' pathfinding: a guard who w
 his own wall is the fastest way to make the whole idea look broken.
 
 **Who makes them.** The sawmill and the stonemason know these recipes from the start, no teaching
-needed: the sawmill makes the palisade (from any overworld log, plain or stripped) and the palisade
-parapet, the stonemason the stone rampart, the fortified rampart and their parapets. A builder
-raising a wall gets these blocks from the colony's own workers.
+needed: the sawmill makes the palisade (4 oak logs and 2 sticks make 6) and the palisade parapet,
+the stonemason the stone rampart, the fortified rampart and their parapets. Palisades from another
+wood (spruce, birch, a modded log) you teach the sawmill by hand. A builder raising a wall gets
+these blocks from the colony's own workers.
+
+**Crafting the palisade yourself** takes any log: two columns of log, stick, log in a crafting
+table (`L S L` twice) make 6. It is a 3x2 grid of its own now, so four logs in a 2x2 give vanilla's
+wood blocks again.
 
 Two numbers come out of it. **Coverage** — how much of the circle round the town has wall between
 it and the outside, with a real bonus for closing the ring. And **strength** — height by tier,
