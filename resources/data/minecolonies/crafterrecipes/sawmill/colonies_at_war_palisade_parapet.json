@@ -1,0 +1,15 @@
+{
+  "type": "recipe",
+  "crafter": "sawmill_crafting",
+  "inputs": [
+    {
+      "count": 3,
+      "id": "colonies_at_war:palisade"
+    }
+  ],
+  "intermediate": "minecraft:air",
+  "result": {
+    "count": 3,
+    "id": "colonies_at_war:palisade_parapet"
+  }
+}

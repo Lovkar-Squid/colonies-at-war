@@ -6,6 +6,7 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.requestsystem.manager.IRequestManager;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
+import com.minecolonies.api.colony.requestsystem.request.RequestState;
 import com.minecolonies.api.colony.requestsystem.requestable.Stack;
 import com.minecolonies.api.colony.requestsystem.resolver.IRequestResolver;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
@@ -16,6 +17,8 @@ import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
 import com.minecolonies.core.colony.buildings.modules.WorkerBuildingModule;
+import com.minecolonies.core.colony.crafting.CustomRecipe;
+import com.minecolonies.core.colony.crafting.CustomRecipeManager;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -42,10 +45,13 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,16 +74,30 @@ import java.util.UUID;
  * <p>Then a builder asks for 3 stone parapets and 3 palisade parapets (the two recipes no worker could learn in
  * 0.4.2): the request must go to the stonemason's and the sawmill's crafting resolver, and the worker must craft them
  * out of the ramparts / palisades waiting in his hut.</p>
+ *
+ * <p>Before any of that (0.4.3, second commit) the huts are fresh and untaught: CaW ships always-known recipes as
+ * MineColonies crafter recipes ({@code data/minecolonies/crafterrecipes/<crafter>/colonies_at_war_*.json}, loaded by
+ * {@code CrafterRecipeListener} into {@code CustomRecipeManager}, handed to each hut's crafting module by
+ * {@code AbstractCraftingBuildingModule#checkForWorkerSpecificRecipes} on an ACTIVE colony's 500-tick building tick,
+ * which the gate runs itself because the rig has no player near the colony to make it ACTIVE). The gate waits for the
+ * level-1 sawmill and stonemason to know all six wall items through MineColonies' own lookup ({@code getFirstRecipe}),
+ * checks that those recipes take none of the hut's recipe slots, and then lets the builder ask for each item in two
+ * rounds (palisade + ramparts from raw materials, then the three parapets): every ask must go to the right crafter's
+ * resolver and the worker must craft it out of the materials put in his hut, with no recipe taught.</p>
  */
 @Mod("recipegate")
 public final class RecipeGate {
     private static final Logger LOGGER = LoggerFactory.getLogger("recipegate");
     private static final int SETUP = 40;
     private static final int HIRE = 70;
-    private static final int TEACH = 110;
-    private static final int ASK = 160;
-    private static final int ASSIGNED = ASK + 20;
-    private static final int DEADLINE = ASK + 5400;
+    /** Ticks MineColonies gets to hand the fresh huts their always-known recipes (polled every 20). */
+    private static final int KNOWN_WAIT = 1200;
+    /** Ticks one untaught round may take (the stonemason crafts two of its three asks). */
+    private static final int ROUND_LIMIT = 3600;
+    /** Ticks the taught ask (the 0.4.3 first-commit part) may take after the builder asks. */
+    private static final int ASK_LIMIT = 3600;
+    /** The whole gate, inside run-rig's 780 s. */
+    private static final int MAX_TICKS = 12600;
     private static final int[] CENTRE = {8, 8};
 
     /** The Colonies at War items CaW's blueprints make the builder ask for, and the crafter that must learn each. */
@@ -88,6 +108,26 @@ public final class RecipeGate {
             {"colonies_at_war:stone_parapet", "stonemason"},
             {"colonies_at_war:fortified_rampart", "stonemason"},
             {"colonies_at_war:fortified_parapet", "stonemason"}};
+    /** Per NEEDED row: the always-known recipes CaW ships for it (one per log for the palisade) and one craft's yield. */
+    private static final int[][] KNOWN_SHAPE = {{16, 4}, {1, 3}, {1, 4}, {1, 3}, {1, 6}, {1, 3}};
+    /** CaW's crafter-recipe files start with this, so nothing of MineColonies' is overwritten. */
+    private static final String PREFIX = "colonies_at_war_";
+
+    /** One untaught ask: the builder wants {@code count} (one craft) of {@code item}; the crafter's hut first gets {@code hut} ("id*n"). */
+    private record Ask(String item, int count, String crafter, String... hut) {
+    }
+
+    /** Round 1: from raw materials (spruce, not oak: the sawmill must take the log kind it holds). */
+    private static final Ask[] RAW_ROUND = {
+            new Ask("colonies_at_war:palisade", 4, "sawmill", "minecraft:spruce_log*4"),
+            new Ask("colonies_at_war:stone_rampart", 4, "stonemason", "minecraft:stone_bricks*4"),
+            new Ask("colonies_at_war:fortified_rampart", 6, "stonemason", "minecraft:deepslate_bricks*8", "minecraft:iron_ingot*1")};
+    /** Round 2: the three parapets. */
+    private static final Ask[] PARAPET_ROUND = {
+            new Ask("colonies_at_war:palisade_parapet", 3, "sawmill", "colonies_at_war:palisade*3"),
+            new Ask("colonies_at_war:stone_parapet", 3, "stonemason", "colonies_at_war:stone_rampart*3"),
+            new Ask("colonies_at_war:fortified_parapet", 3, "stonemason", "colonies_at_war:fortified_rampart*3")};
+
     /** Hut blocks: untagged, as MineColonies' own; they stay learnable where 0.4.2 had them (MineColonies' builder hut beside). */
     private static final String[][] HUTS = {
             {"colonies_at_war:blockhutcaravanpost", "sawmill"},
@@ -115,7 +155,15 @@ public final class RecipeGate {
             "blockhutstonesmeltery", "blockhutflorist", "blockhutcrusher", "blockhutsifter", "blockhutconcretemixer",
             "blockhutcomposter"};
 
+    private enum Phase { KNOWN, RAW, PARAPETS, TEACH, ASK }
+
     private int tick;
+    private Phase phase;
+    private int phaseAt;
+    private Ask[] round;
+    private IToken<?>[] roundAsks;
+    private int[] roundBase;
+    private int[] roundDoneAt;
     private MinecraftServer server;
     private ServerLevel level;
     private IColony colony;
@@ -132,6 +180,7 @@ public final class RecipeGate {
     private final List<long[]> forced = new ArrayList<>();
     private IToken<?> stoneAsk;
     private IToken<?> palisadeAsk;
+    private int askAt;
     private int stoneDoneAt = -1;
     private int palisadeDoneAt = -1;
     private int fails;
@@ -166,20 +215,11 @@ public final class RecipeGate {
                     return;
                 }
                 hire();
-            } else if (tick == TEACH) {
-                teach();
-                if (tableOnly()) {
-                    LOGGER.info("[recipegate] mode 'table': no builder's ask in this run");
-                    finish();
-                }
-            } else if (tick == ASK) {
-                ask();
-            } else if (tick == ASSIGNED) {
-                assigned();
-            } else if (tick > ASSIGNED && tick % 40 == 0) {
-                watch();
+                enter(tableOnly() ? Phase.TEACH : Phase.KNOWN);
+            } else if (phase != null) {
+                step(tick - phaseAt);
             }
-            if (!finished && tick >= DEADLINE) {
+            if (!finished && tick >= MAX_TICKS) {
                 check("the gate finished before the time ran out", false, "tick " + tick);
                 finish();
             }
@@ -187,6 +227,60 @@ public final class RecipeGate {
             LOGGER.error("[recipegate] the probe broke at tick {}", tick, t);
             check("probe runs", false, t.toString());
             finish();
+        }
+    }
+
+    private void enter(final Phase next) {
+        phase = next;
+        phaseAt = tick;
+    }
+
+    private void step(final int t) {
+        switch (phase) {
+            case KNOWN -> {
+                if (t % 500 == 20) {
+                    buildingTick(t);
+                }
+                if (t % 20 == 0 && t > 20 && (allKnown() || t >= KNOWN_WAIT)) {
+                    LOGGER.info("[recipegate] {} ticks after the hire the fresh huts {} their wall recipes", t, allKnown() ? "know" : "still do not know");
+                    checkKnown();
+                    startRound("raw materials", RAW_ROUND);
+                    enter(Phase.RAW);
+                }
+            }
+            case RAW, PARAPETS -> {
+                if (t == 20) {
+                    roundAssigned();
+                } else if (t > 20 && t % 40 == 0 && roundWatch(t, t + 40 > ROUND_LIMIT)) {
+                    endRound();
+                    if (phase == Phase.RAW) {
+                        startRound("parapets", PARAPET_ROUND);
+                        enter(Phase.PARAPETS);
+                    } else {
+                        enter(Phase.TEACH);
+                    }
+                }
+            }
+            case TEACH -> {
+                if (t == 40) {
+                    teach();
+                    if (tableOnly()) {
+                        LOGGER.info("[recipegate] mode 'table': no builder's ask in this run");
+                        finish();
+                    } else {
+                        enter(Phase.ASK);
+                    }
+                }
+            }
+            case ASK -> {
+                if (t == 50) {
+                    ask();
+                } else if (t == 70) {
+                    assigned();
+                } else if (t > 70 && t % 40 == 0) {
+                    watch(t, t + 40 > 70 + ASK_LIMIT);
+                }
+            }
         }
     }
 
@@ -301,6 +395,226 @@ public final class RecipeGate {
         builder = hireInto(builderHut);
         mason = hireInto(huts.get("stonemason"));
         sawyer = hireInto(huts.get("sawmill"));
+    }
+
+    // ------------------------------------------------------------------ always known, no teaching (0.4.3)
+
+    private static IRecipeStorage storage(final IToken<?> token) {
+        return IColonyManager.getInstance().getRecipeManager().getRecipes().get(token);
+    }
+
+    private static String path(final String id) {
+        return id.substring(id.indexOf(':') + 1);
+    }
+
+    private ICitizenData worker(final String crafter) {
+        return "sawmill".equals(crafter) ? sawyer : mason;
+    }
+
+    private static String workerName(final String crafter) {
+        return "sawmill".equals(crafter) ? "sawyer" : "stonemason";
+    }
+
+    /** The recipes this crafter holds for the item, by source: a CaW crafter-recipe id, or "taught". */
+    private static List<String> sources(final AbstractCraftingBuildingModule module, final Item it) {
+        final List<String> out = new ArrayList<>();
+        for (final IToken<?> token : module.getRecipes()) {
+            final IRecipeStorage s = storage(token);
+            if (s != null && s.getPrimaryOutput().is(it)) {
+                out.add(s.getRecipeSource() == null ? "taught" : s.getRecipeSource().toString());
+            }
+        }
+        return out;
+    }
+
+    private static boolean fromCaw(final IRecipeStorage s) {
+        return s != null && s.getRecipeSource() != null && s.getRecipeSource().getPath().contains("/" + PREFIX);
+    }
+
+    /** MineColonies' own lookup: the hut's first recipe for the item, from CaW's data, with every variant there. */
+    private boolean knows(final int i) {
+        final AbstractCraftingBuildingModule module = crafters.get(NEEDED[i][1]);
+        final Item it = item(NEEDED[i][0]);
+        final IRecipeStorage first = module.getFirstRecipe(new ItemStack(it));
+        int fromData = 0;
+        for (final String src : sources(module, it)) {
+            if (src.contains("/" + PREFIX)) {
+                fromData++;
+            }
+        }
+        return fromCaw(first) && first.getPrimaryOutput().getCount() == KNOWN_SHAPE[i][1] && fromData == KNOWN_SHAPE[i][0];
+    }
+
+    private boolean allKnown() {
+        for (int i = 0; i < NEEDED.length; i++) {
+            if (!knows(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String describe(final IRecipeStorage s) {
+        if (s == null) {
+            return "none";
+        }
+        final List<String> in = new ArrayList<>();
+        for (final ItemStorage st : s.getCleanedInput()) {
+            in.add(st.getAmount() + " " + BuiltInRegistries.ITEM.getKey(st.getItem()).getPath());
+        }
+        return in + " -> " + s.getPrimaryOutput().getCount() + " " + BuiltInRegistries.ITEM.getKey(s.getPrimaryOutput().getItem()).getPath()
+                + " (" + (s.getRecipeSource() == null ? "taught" : s.getRecipeSource()) + ")";
+    }
+
+    private static int call(final String method, final AbstractCraftingBuildingModule module) throws ReflectiveOperationException {
+        final Method m = AbstractCraftingBuildingModule.class.getDeclaredMethod(method);
+        m.setAccessible(true);
+        return (Integer) m.invoke(module);
+    }
+
+    /**
+     * An ACTIVE colony runs its buildings' colony tick every 500 ticks ({@code Colony#worldTickSlow} ->
+     * {@code RegisteredStructureManager#onColonyTick} -> {@code AbstractBuilding#onColonyTick} -> the crafting module's
+     * {@code onColonyTick} -> {@code checkForWorkerSpecificRecipes}). A colony is ACTIVE only with a player near it
+     * ({@code Colony#updateState}: close subscribers); the rig has none, so its colony stays INACTIVE and that tick never
+     * comes. The gate runs the same building tick itself, as the colony would with the owner at home.
+     */
+    private void buildingTick(final int t) {
+        LOGGER.info("[recipegate] {} ticks after the hire: colony state {}, no player near; the gate runs the colony's 500-tick building tick",
+                t, colony.getState());
+        colony.getServerBuildingManager().onColonyTick(colony);
+    }
+
+    private void checkKnown() {
+        final Map<String, Integer> loaded = new LinkedHashMap<>();
+        for (final String c : new String[] {"sawmill", "stonemason"}) {
+            final String key = crafters.get(c).getCustomRecipeKey();
+            int n = 0;
+            for (final CustomRecipe r : CustomRecipeManager.getInstance().getRecipes(key)) {
+                if (r.getRecipeId().getPath().contains("/" + PREFIX)) {
+                    n++;
+                }
+            }
+            loaded.put(key, n);
+        }
+        check("MineColonies loads CaW's crafter recipes: 17 for sawmill_crafting (16 palisade, 1 parapet), 4 for stonemason_crafting",
+                Integer.valueOf(17).equals(loaded.get("sawmill_crafting")) && Integer.valueOf(4).equals(loaded.get("stonemason_crafting")), loaded);
+        for (int i = 0; i < NEEDED.length; i++) {
+            final AbstractCraftingBuildingModule module = crafters.get(NEEDED[i][1]);
+            final Item it = item(NEEDED[i][0]);
+            final List<String> src = sources(module, it);
+            check("untaught: a fresh level-" + huts.get(NEEDED[i][1]).getBuildingLevel() + " " + NEEDED[i][1] + " with a worker knows " + NEEDED[i][0]
+                            + " from the start (getFirstRecipe; " + KNOWN_SHAPE[i][0] + " recipe" + (KNOWN_SHAPE[i][0] > 1 ? "s" : "") + ", makes "
+                            + KNOWN_SHAPE[i][1] + ")", knows(i) && !src.contains("taught"),
+                    "first " + describe(module.getFirstRecipe(new ItemStack(it))) + "; " + src.size() + " held" + (src.size() > 1 ? "" : " " + src));
+        }
+        for (final String c : new String[] {"sawmill", "stonemason"}) {
+            final AbstractCraftingBuildingModule module = crafters.get(c);
+            try {
+                final int used = call("getActiveRecipes", module);
+                final int max = call("getMaxRecipes", module);
+                check("untaught: the " + c + "'s always-known recipes take none of its recipe slots", used == 0 && module.getRecipes().size() > 0,
+                        module.getRecipes().size() + " recipes listed, slots used " + used + " of " + max);
+            } catch (final ReflectiveOperationException | RuntimeException ex) {
+                check("untaught: the " + c + "'s always-known recipes take none of its recipe slots", false, ex.toString());
+            }
+        }
+    }
+
+    private void startRound(final String name, final Ask[] asks) {
+        round = asks;
+        roundAsks = new IToken<?>[asks.length];
+        roundBase = new int[asks.length];
+        roundDoneAt = new int[asks.length];
+        Arrays.fill(roundDoneAt, -1);
+        final List<String> said = new ArrayList<>();
+        for (final Ask a : asks) {
+            for (final String h : a.hut()) {
+                final String[] p = h.split("\\*");
+                put(huts.get(a.crafter()), item(p[0]), Integer.parseInt(p[1]));
+            }
+        }
+        for (int i = 0; i < asks.length; i++) {
+            final Ask a = asks[i];
+            roundBase[i] = made(item(a.item()), huts.get(a.crafter()), worker(a.crafter()));
+            roundAsks[i] = builderHut.createRequest(builder, new Stack(new ItemStack(item(a.item())), a.count(), a.count()), false);
+            said.add(a.count() + " " + path(a.item()) + " (" + a.crafter() + " holds " + String.join(", ", a.hut()) + ")");
+        }
+        LOGGER.info("[recipegate] untaught round '{}': {} asks for {}", name, builder.getName(), said);
+    }
+
+    private void roundAssigned() {
+        for (int i = 0; i < round.length; i++) {
+            final Ask a = round[i];
+            final IBuilding hut = huts.get(a.crafter());
+            check("untaught: the builder's ask for " + a.count() + " " + path(a.item()) + " goes to the " + a.crafter() + "'s crafting resolver",
+                    resolvedBy(roundAsks[i], hut), resolver(roundAsks[i]) + ", " + a.crafter() + " at " + hut.getPosition().toShortString());
+        }
+    }
+
+    private boolean roundWatch(final int t, final boolean last) {
+        boolean all = true;
+        final int[] now = new int[round.length];
+        for (int i = 0; i < round.length; i++) {
+            final Ask a = round[i];
+            now[i] = made(item(a.item()), huts.get(a.crafter()), worker(a.crafter())) - roundBase[i];
+            if (roundDoneAt[i] < 0 && now[i] >= a.count()) {
+                roundDoneAt[i] = t;
+            }
+            all &= roundDoneAt[i] >= 0;
+        }
+        if (t % 400 == 0 || all || last) {
+            for (int i = 0; i < round.length; i++) {
+                LOGGER.info("[recipegate] {} ticks: {} {} made, {} {}; ask: {}", t, now[i], path(round[i].item()), workerName(round[i].crafter()),
+                        ai(worker(round[i].crafter())), tree(roundAsks[i], 0));
+            }
+        }
+        if (!all && !last) {
+            return false;
+        }
+        for (int i = 0; i < round.length; i++) {
+            final Ask a = round[i];
+            check("untaught: the " + workerName(a.crafter()) + " crafts the builder's " + a.count() + " " + path(a.item()) + " out of the "
+                            + String.join(" + ", a.hut()) + " in his hut", roundDoneAt[i] >= 0,
+                    roundDoneAt[i] >= 0 ? "made by " + roundDoneAt[i] + " ticks after the ask" : "only " + now[i] + " after " + t + " ticks");
+        }
+        return true;
+    }
+
+    /** Closes the round: its asks are cancelled and what it made is taken away, so the next ask counts only its own. */
+    private void endRound() {
+        for (final IToken<?> token : roundAsks) {
+            try {
+                colony.getRequestManager().updateRequestState(token, RequestState.CANCELLED);
+            } catch (final RuntimeException ex) {
+                LOGGER.info("[recipegate] cancelling {}: {}", token, ex.toString());
+            }
+        }
+        final List<String> gone = new ArrayList<>();
+        for (final Ask a : round) {
+            gone.add(purge(item(a.item())) + " " + path(a.item()));
+        }
+        LOGGER.info("[recipegate] round closed: asks cancelled, taken away {}", gone);
+    }
+
+    private int purge(final Item it) {
+        final List<IItemHandler> handlers = new ArrayList<>();
+        for (final IBuilding b : List.of(huts.get("sawmill"), huts.get("stonemason"), builderHut)) {
+            handlers.addAll(b.getHandlers());
+        }
+        for (final ICitizenData d : List.of(sawyer, mason, builder)) {
+            handlers.add(d.getInventory());
+        }
+        int n = 0;
+        for (final IItemHandler h : handlers) {
+            for (int s = 0; s < h.getSlots(); s++) {
+                final ItemStack st = h.getStackInSlot(s);
+                if (!st.isEmpty() && st.is(it)) {
+                    n += h.extractItem(s, st.getCount(), false).getCount();
+                }
+            }
+        }
+        return n;
     }
 
     // ------------------------------------------------------------------ teaching
@@ -481,6 +795,7 @@ public final class RecipeGate {
                 "stonemason " + masonry.getRecipes().size() + " recipes, sawmill " + sawmill.getRecipes().size());
         put(huts.get("stonemason"), item("colonies_at_war:stone_rampart"), 3);
         put(huts.get("sawmill"), item("colonies_at_war:palisade"), 3);
+        askAt = tick;
         stoneAsk = builderHut.createRequest(builder, new Stack(new ItemStack(item("colonies_at_war:stone_parapet")), 3, 3), false);
         palisadeAsk = builderHut.createRequest(builder, new Stack(new ItemStack(item("colonies_at_war:palisade_parapet")), 3, 3), false);
         LOGGER.info("[recipegate] {} asks for 3 stone parapets ({}) and 3 palisade parapets ({}); the huts hold 3 stone ramparts and 3 palisades",
@@ -562,7 +877,7 @@ public final class RecipeGate {
                 + InventoryUtils.getItemCountInItemHandler(builder.getInventory(), parapet);
     }
 
-    private void watch() {
+    private void watch(final int t, final boolean last) {
         final int stone = made(item("colonies_at_war:stone_parapet"), huts.get("stonemason"), mason);
         final int palisade = made(item("colonies_at_war:palisade_parapet"), huts.get("sawmill"), sawyer);
         if (stoneDoneAt < 0 && stone >= 3) {
@@ -572,18 +887,18 @@ public final class RecipeGate {
             palisadeDoneAt = tick;
         }
         final boolean done = stoneDoneAt > 0 && palisadeDoneAt > 0;
-        if (tick % 400 == 0 || done || tick + 40 >= DEADLINE) {
+        if (t % 400 == 0 || done || last) {
             LOGGER.info("[recipegate] tick {}: stone parapets {}, palisade parapets {}; stonemason {} ({} ramparts in pocket), sawyer {} ({} palisades in pocket)",
                     tick, stone, palisade, ai(mason), InventoryUtils.getItemCountInItemHandler(mason.getInventory(), item("colonies_at_war:stone_rampart")),
                     ai(sawyer), InventoryUtils.getItemCountInItemHandler(sawyer.getInventory(), item("colonies_at_war:palisade")));
             LOGGER.info("[recipegate]   stone ask: {}", tree(stoneAsk, 0));
             LOGGER.info("[recipegate]   palisade ask: {}", tree(palisadeAsk, 0));
         }
-        if (done || tick + 40 >= DEADLINE) {
+        if (done || last) {
             check("the stonemason crafts the builder's 3 stone parapets out of the ramparts in his hut", stoneDoneAt > 0,
-                    stoneDoneAt > 0 ? "made by tick " + stoneDoneAt + " (" + (stoneDoneAt - ASK) + " ticks after the ask)" : "only " + stone + " by tick " + tick);
+                    stoneDoneAt > 0 ? "made by tick " + stoneDoneAt + " (" + (stoneDoneAt - askAt) + " ticks after the ask)" : "only " + stone + " by tick " + tick);
             check("the sawyer crafts the builder's 3 palisade parapets out of the palisades in his hut", palisadeDoneAt > 0,
-                    palisadeDoneAt > 0 ? "made by tick " + palisadeDoneAt + " (" + (palisadeDoneAt - ASK) + " ticks after the ask)" : "only " + palisade + " by tick " + tick);
+                    palisadeDoneAt > 0 ? "made by tick " + palisadeDoneAt + " (" + (palisadeDoneAt - askAt) + " ticks after the ask)" : "only " + palisade + " by tick " + tick);
             finish();
         }
     }

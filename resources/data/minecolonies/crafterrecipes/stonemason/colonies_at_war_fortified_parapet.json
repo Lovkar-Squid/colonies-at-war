@@ -1,0 +1,15 @@
+{
+  "type": "recipe",
+  "crafter": "stonemason_crafting",
+  "inputs": [
+    {
+      "count": 3,
+      "id": "colonies_at_war:fortified_rampart"
+    }
+  ],
+  "intermediate": "minecraft:air",
+  "result": {
+    "count": 3,
+    "id": "colonies_at_war:fortified_parapet"
+  }
+}

@@ -16,9 +16,10 @@ the tier *is* the strength, never the skin. The parapet is deliberately knee-hig
 full block, so the walk stays clear for MineColonies' pathfinding: a guard who will not climb onto
 his own wall is the fastest way to make the whole idea look broken.
 
-**Who makes them.** The sawmill learns the palisade and the palisade parapet; the stonemason the
-stone rampart, the fortified rampart and their parapets. Teach the recipe at the hut once, as any
-other, and a builder raising a wall gets these blocks from the colony's own workers.
+**Who makes them.** The sawmill and the stonemason know these recipes from the start, no teaching
+needed: the sawmill makes the palisade (from any overworld log, plain or stripped) and the palisade
+parapet, the stonemason the stone rampart, the fortified rampart and their parapets. A builder
+raising a wall gets these blocks from the colony's own workers.
 
 Two numbers come out of it. **Coverage** — how much of the circle round the town has wall between
 it and the outside, with a real bonus for closing the ring. And **strength** — height by tier,
