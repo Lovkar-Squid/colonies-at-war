@@ -1,4 +1,4 @@
-# Colonies at War 0.4.2 (unreleased)
+# Colonies at War 0.4.2 (13 Dec 2026)
 
 The wagon keeps to the road. Nothing else changes: the looks, the speeds, the guards and the researches are as in 0.4.1, and worlds from 0.4.1, 0.4.0 and 0.3.0 load as they were (no new saved value).
 
