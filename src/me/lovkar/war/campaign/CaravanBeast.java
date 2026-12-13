@@ -6,6 +6,7 @@ import me.lovkar.war.Warfare;
 import me.lovkar.war.colony.BuildingCaravanPost;
 import me.lovkar.war.colony.CaravanLookModule;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -24,9 +25,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
@@ -312,11 +318,10 @@ public final class CaravanBeast {
             final double side = (i - (all.size() - 1) / 2.0) * ABREAST;
             final double x = carter.getX() + behind.x * BACK + across.x * side;
             final double z = carter.getZ() + behind.z * BACK + across.z * side;
-            if (animal.distanceTo(carter) > HEEL) {
-                final Vec3 back = ahead(carter.getYRot()).scale(-1.0);
+            final Vec3 spot = animal.distanceTo(carter) > HEEL ? heelSpot(level, animal, carter, side) : null;
+            if (spot != null) {
                 animal.getNavigation().stop();
-                animal.teleportTo(carter.getX() + back.x * BACK + across(carter.getYRot()).x * side, carter.getY(),
-                        carter.getZ() + back.z * BACK + across(carter.getYRot()).z * side);
+                animal.teleportTo(spot.x, spot.y, spot.z);
             } else if (animal.distanceToSqr(x, carter.getY(), z) > NEAR * NEAR) {
                 animal.getNavigation().moveTo(x, carter.getY(), z, 1.3);
             } else {
@@ -326,6 +331,94 @@ public final class CaravanBeast {
                 animal.setLeashedTo(carter, true);
             }
         }
+    }
+
+    /** The rings (blocks) round a spot an animal is tried on, and the turns (degrees from straight behind the carter): behind him first, then beside him. */
+    private static final double[] RINGS = {1.0, 2.0, 3.0, 4.0};
+    private static final double[] SWINGS = {0, 45, -45, 90, -90, 135, -135, 180};
+    /** How far (blocks) above or below the carter's feet a spot may be: on a roof, or in a pit, is never the answer. */
+    private static final double LEVEL_BAND = 1.5;
+
+    /**
+     * Where an animal that lags past {@link #HEEL} is put (W10): the spot behind the carter it has always been put on, if its own
+     * bounding box is free of blocks there and there is ground under it; else the nearest free one round that spot within a few blocks,
+     * behind the carter first, then beside him, then round the carter himself; null when there is none (it walks, and is tried again).
+     * A spot is never more than {@link #LEVEL_BAND} above or below the carter's feet, so never on a roof, and the carter can see it, so
+     * never behind a wall.
+     */
+    static Vec3 heelSpot(final ServerLevel level, final Animal animal, final AbstractEntityCitizen carter, final double side) {
+        final Vec3 back = ahead(carter.getYRot()).scale(-1.0);
+        final Vec3 across = across(carter.getYRot());
+        final double bx = carter.getX() + back.x * BACK + across.x * side;
+        final double bz = carter.getZ() + back.z * BACK + across.z * side;
+        Vec3 spot = standAt(level, animal, carter, bx, bz);
+        if (spot != null) {
+            return spot;
+        }
+        spot = around(level, animal, carter, bx, bz, back, 0.0);
+        return spot != null ? spot : around(level, animal, carter, carter.getX(), carter.getZ(), back, 0.5);
+    }
+
+    /** The first free spot on the rings round (x, z), the turns measured from {@code back}; the rings start {@code extra} blocks further out. */
+    private static Vec3 around(final ServerLevel level, final Animal animal, final AbstractEntityCitizen carter, final double x, final double z,
+                               final Vec3 back, final double extra) {
+        for (final double ring : RINGS) {
+            for (final double swing : SWINGS) {
+                final double r = Math.toRadians(swing);
+                final double dx = back.x * Math.cos(r) - back.z * Math.sin(r);
+                final double dz = back.x * Math.sin(r) + back.z * Math.cos(r);
+                final Vec3 spot = standAt(level, animal, carter, x + dx * (ring + extra), z + dz * (ring + extra));
+                if (spot != null) {
+                    return spot;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Where an animal could stand at this column: at the carter's own height first, then a block up, then one and two down (never
+     * more than {@link #LEVEL_BAND} from his feet), where its bounding box is free of blocks and fluid, the ground under it is solid
+     * and the carter can see it (no block between his eyes and the spot, so never on the far side of a wall); null if there is none.
+     */
+    private static Vec3 standAt(final ServerLevel level, final Animal animal, final AbstractEntityCitizen carter, final double x, final double z) {
+        final double carterY = carter.getY();
+        if (!level.hasChunkAt(BlockPos.containing(x, carterY, z))) {
+            return null;
+        }
+        for (final int dy : new int[] {0, 1, -1, -2}) {
+            final double row = Math.floor(carterY + 0.001) + dy;
+            if (Math.abs(row - carterY) > LEVEL_BAND) {
+                continue;
+            }
+            final double top = footing(level, x, row, z);
+            if (Double.isNaN(top)) {
+                continue;
+            }
+            final AABB box = animal.getDimensions(animal.getPose()).makeBoundingBox(x, top, z);
+            if (level.getBlockCollisions(animal, box).iterator().hasNext() || !level.getFluidState(BlockPos.containing(x, top + 0.1, z)).isEmpty()) {
+                continue;
+            }
+            final Vec3 seen = new Vec3(x, top + 0.9, z);
+            if (level.clip(new ClipContext(carter.getEyePosition(), seen, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, carter)).getType()
+                    == HitResult.Type.MISS) {
+                return new Vec3(x, top, z);
+            }
+        }
+        return null;
+    }
+
+    /** The height feet stand at on the column (x, z) in the block row {@code row}: on the top of a sturdy block or of a slab under it, else NaN. */
+    private static double footing(final ServerLevel level, final double x, final double row, final double z) {
+        final BlockPos under = BlockPos.containing(x, row - 0.5, z);
+        final BlockState state = level.getBlockState(under);
+        if (state.isFaceSturdy(level, under, Direction.UP)) {
+            return under.getY() + 1.0;
+        }
+        final VoxelShape shape = state.getCollisionShape(level, under);
+        final double top = shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y);
+        // a half block (or a carpet) in the row under: it is stood on at its top
+        return top > 0.0 && top <= 0.5 + 1.0e-6 ? under.getY() + top : Double.NaN;
     }
 
     /** The caravan is on the road: the animals go, in a puff of dust. Their leads never drop as items. */

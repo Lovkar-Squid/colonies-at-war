@@ -161,6 +161,8 @@ public final class MantleWagon {
         final RandomSource rnd;
         final List<Piece> pieces = new ArrayList<>();
         int age;
+        /** Hidden with the wagon (it is in a puff of dust, W10): every part shows nothing and no particle or sound is sent. */
+        boolean hidden;
         int blinkAt;
         int reachNext;
         int reachAt = -1;
@@ -253,11 +255,13 @@ public final class MantleWagon {
      * Puts the moving parts on a Mantle wagon that has just joined the level. False (and nothing made) when the parts are off or
      * could not be made: the wagon then wears its still model.
      */
-    static boolean dress(final ServerLevel level, final Display.ItemDisplay wagon, final long trip, final int post) {
+    static boolean dress(final ServerLevel level, final Display.ItemDisplay wagon, final long trip, final int post, final boolean hidden) {
         if (!moves() || post < 2 || post >= MantleLayout.PARTS.length) {
             return false;
         }
         final Rig rig = new Rig(wagon.getUUID(), level.dimension(), trip, post);
+        // a wagon made hidden (its box in a block, W10) gets its parts hidden too, from the first tick they are seen
+        rig.hidden = hidden;
         RIGS.put(wagon.getUUID(), rig);
         try {
             for (final double[] row : MantleLayout.PARTS[post]) {
@@ -282,9 +286,7 @@ public final class MantleWagon {
                     data.put(Display.TAG_TRANSFORMATION, rest);
                 }
                 d.load(data);
-                final ItemStack stack = new ItemStack(Warfare.WAGON_PART.get());
-                stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(partCmd(post, kind)));
-                d.getSlot(0).set(stack);
+                d.getSlot(0).set(hidden ? ItemStack.EMPTY : partStack(post, kind));
                 d.moveTo(wagon.getX(), wagon.getY(), wagon.getZ(), wagon.getYRot(), 0f);
                 d.setInvulnerable(true);
                 d.addTag(TAG);
@@ -305,6 +307,31 @@ public final class MantleWagon {
             Warfare.LOGGER.debug("[caravan] the Mantle wagon keeps still: {}", t.toString());
             undress(level, wagon.getUUID());
             return false;
+        }
+    }
+
+    /** The token of a part: the part item with the custom model data that picks its model. */
+    private static ItemStack partStack(final int post, final int kind) {
+        final ItemStack stack = new ItemStack(Warfare.WAGON_PART.get());
+        stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(partCmd(post, kind)));
+        return stack;
+    }
+
+    /**
+     * The wagon is hidden in a puff of dust, or comes back (W10): every part shows nothing, or shows its own model again. The parts stay
+     * where they are, riding on the wagon and moving with it, so they come back in the right place; none is made, lost or doubled, and
+     * while hidden no particle is sent.
+     */
+    static void hide(final ServerLevel level, final UUID wagon, final boolean hidden) {
+        final Rig rig = RIGS.get(wagon);
+        if (rig == null) {
+            return;
+        }
+        rig.hidden = hidden;
+        for (final Piece p : rig.pieces) {
+            if (level.getEntity(p.id) instanceof Display.ItemDisplay d && !d.isRemoved()) {
+                d.getSlot(0).set(hidden ? ItemStack.EMPTY : partStack(rig.level, p.kind));
+            }
         }
     }
 
@@ -352,10 +379,11 @@ public final class MantleWagon {
         }
         r.rolled += Math.min(speed, 1.0);
         animate(r, found);
-        if (lively()) {
+        // hidden in a puff of dust (W10): it rides on unseen, and sends no particle and no sound
+        if (lively() && !r.hidden) {
             particles(level, r, wagon, yaw);
         }
-        if (r.reachAt == r.age && lively()) {
+        if (r.reachAt == r.age && lively() && !r.hidden) {
             level.playSound(null, wagon.getX(), wagon.getY(), wagon.getZ(), SoundEvents.SCULK_CLICKING, SoundSource.NEUTRAL, 0.3f, 0.75f);
             SOUNDS.incrementAndGet();
         }

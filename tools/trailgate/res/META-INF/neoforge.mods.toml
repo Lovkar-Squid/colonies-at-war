@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-or-later"
+[[mods]]
+modId="trailgate"
+version="1.0.0"
+displayName="Colonies at War - trail gate"
+description="Headless test (0.4.2, W10): the wagon follows the path its animals took, vanishes in a puff of dust where it does not fit and comes back; an animal brought to heel lands on a free spot."
+[[dependencies.trailgate]]
+modId="colonies_at_war"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"
+[[dependencies.trailgate]]
+modId="minecolonies"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="SERVER"

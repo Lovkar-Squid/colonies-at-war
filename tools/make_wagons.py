@@ -43,6 +43,10 @@ the display sits at the model centre (8, 8, 8), so the ground under it is 8 unit
 is (z - 8) / 16 blocks in front of the entity. TIP_Z is the end of the shafts or the pole, FRONT_Z the foremost part of the
 wagon itself (the footboard), so the bare shaft is (TIP_Z - FRONT_Z) / 16 blocks long.
 
+The wagon's box (CaravanWagon.BOX, used by WagonBox.java to keep it off walls): the same drawing's units, {x from, x to, z from,
+top y} of every element of a model, by style and level, rounded outwards to a quarter unit; its front is FRONT_Z. A drawn +x is
+the entity's left (the half turn above and the display's own half turn cancel). --check compares the table.
+
 Coordinates while drawing: 16 units = 1 block, x = across (centre 8), y = up (ground 0), z = along, FRONT (shafts) at +z.
 Everything stays inside -16..32. Rotated parts use only 22.5-degree steps on one axis.
 """
@@ -700,6 +704,23 @@ FRONT_Z = {0: [0, 0, 19.0, 22.0, 24.0, 25.0],        # B "Merchant"
            2: [0, 0, 16.75, 17.0, 15.75, 16.0],      # C "Painted": the cabin stands further back, the shafts show more
            3: [0, 0, 19.0, 17.75, 18.0, 19.5]}       # Mantle: the hood stands back, its tentacles hang under the brim
 STYLE_NAMES = {0: "B Merchant", 1: "A Country", 2: "C Painted", 3: "Mantle"}
+
+
+def box_table():
+    """The wagon's box for the code that keeps it off walls (CaravanWagon.BOX, WagonBox.java): one row per style, by post level,
+    {x from, x to, z from, top y} in the drawing's units (front at +z, the display at (8, 8, 8), the foot at y 0), taken from
+    every element of the pose-0 model and rounded outwards to a quarter unit. The front of the box is FRONT_Z (the shafts are
+    left out: they stand among the animals). Levels 0 and 1 have no wagon."""
+    out = []
+    for style in sorted(FRONT_Z):
+        rows = [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+        made = drawn(style, 0)
+        for lv in sorted(LEVELS):
+            el = made[lv].el
+            rows.append([math.floor(min(e["from"][0] for e in el) * 4) / 4.0, math.ceil(max(e["to"][0] for e in el) * 4) / 4.0,
+                         math.floor(min(e["from"][2] for e in el) * 4) / 4.0, math.ceil(max(e["to"][1] for e in el) * 4) / 4.0])
+        out.append(rows)
+    return out
 MANTLE = 3
 ASSETS = os.path.join(HERE, "..", "resources", "assets", "colonies_at_war")
 LAYOUT = os.path.join(HERE, "..", "src", "me", "lovkar", "war", "campaign", "MantleLayout.java")
@@ -906,16 +927,18 @@ def build():
 
 
 def java_numbers():
-    """TIP_Z and the FRONT_Z table as CaravanWagon.java states them, or None if it is not there yet."""
+    """TIP_Z, the FRONT_Z table and the BOX table as CaravanWagon.java states them, or None if they are not there yet."""
     if not os.path.exists(JAVA):
         return None
     src = open(JAVA, encoding="utf-8").read()
     tip = re.search(r"static final double TIP_Z = ([0-9.]+);", src)
     table = re.search(r"static final double\[\]\[\] FRONT_Z = \{(.*?)\n\s*\};", src, re.S)
-    if not tip or not table:
+    boxes = re.search(r"static final double\[\]\[\]\[\] BOX = \{(.*?)\n\s*\};", src, re.S)
+    if not tip or not table or not boxes:
         return None
     rows = [[float(v) for v in row.split(",")] for row in re.findall(r"\{([^{}]*)\}", table.group(1))]
-    return float(tip.group(1)), rows
+    leaves = [[float(v) for v in row.split(",")] for row in re.findall(r"\{([^{}]*)\}", boxes.group(1))]
+    return float(tip.group(1)), rows, [leaves[i:i + 6] for i in range(0, len(leaves), 6)]
 
 
 def main():
@@ -942,9 +965,9 @@ def main():
                 bad.append(os.path.relpath(path, os.path.join(HERE, "..")))
         bad += texture_problems()
         nums = java_numbers()
-        want = (TIP_Z, [[float(v) for v in FRONT_Z[st]] for st in sorted(FRONT_Z)])
+        want = (TIP_Z, [[float(v) for v in FRONT_Z[st]] for st in sorted(FRONT_Z)], box_table())
         if nums is None:
-            bad.append("CaravanWagon.java: TIP_Z / FRONT_Z not found")
+            bad.append("CaravanWagon.java: TIP_Z / FRONT_Z / BOX not found")
         elif nums != want:
             bad.append(f"CaravanWagon.java says {nums}, the models say {want}")
         if bad:
