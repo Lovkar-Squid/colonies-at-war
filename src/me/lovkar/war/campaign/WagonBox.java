@@ -155,6 +155,96 @@ final class WagonBox {
     }
 
     /**
+     * The height the wagon's wheels rest at: the highest ground in any block column its (shrunk) box stands over, each looked for from
+     * a little over a block above {@code near} (its height a tick ago) down to two below it, so it climbs a one-block step as soon as
+     * any part of it is over it and comes down only once all of it has left the higher ground. Ground is the top of a block with a
+     * collision shape, or the surface of water, with nothing solid on it; the post's hut block and a block with something solid on top
+     * (a wall two high or more) are not ground, so a wall is never climbed. NaN when there is no ground under it at all.
+     */
+    static double rest(final Level level, final Box b, final double cx, final double near, final double cz, final float yaw,
+                       final BlockPos ignore) {
+        final double r = Math.toRadians(yaw);
+        final double fx = -Math.sin(r);
+        final double fz = Math.cos(r);
+        final double lx = Math.cos(r);
+        final double lz = Math.sin(r);
+        final double u0 = -b.right + SHRINK;
+        final double u1 = b.left - SHRINK;
+        final double v0 = -b.back + SHRINK;
+        final double v1 = b.front - SHRINK;
+        if (u1 <= u0 || v1 <= v0) {
+            return floorAt(level, cx, near, cz, ignore);
+        }
+        double minX = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double minZ = Double.MAX_VALUE;
+        double maxZ = -Double.MAX_VALUE;
+        for (int i = 0; i < 4; i++) {
+            final double u = (i & 1) == 0 ? u0 : u1;
+            final double v = (i & 2) == 0 ? v0 : v1;
+            minX = Math.min(minX, cx + lx * u + fx * v);
+            maxX = Math.max(maxX, cx + lx * u + fx * v);
+            minZ = Math.min(minZ, cz + lz * u + fz * v);
+            maxZ = Math.max(maxZ, cz + lz * u + fz * v);
+        }
+        double best = Double.NaN;
+        for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
+            for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
+                // only the columns the turned box really stands over
+                if (!overlaps(new AABB(x, 0.0, z, x + 1.0, 1.0, z + 1.0), cx, cz, lx, lz, fx, fz, u0, u1, v0, v1, 0.0, 1.0)) {
+                    continue;
+                }
+                final double top = floorAt(level, x + 0.5, near, z + 0.5, ignore);
+                if (!Double.isNaN(top) && (Double.isNaN(best) || top > best)) {
+                    best = top;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** The highest step up a wagon climbs (blocks): a block from a path or farmland, or a block topped with a carpet or snow. */
+    private static final double CLIMB = 1.3;
+
+    /** The ground in the column at (x, z) between two blocks below {@code near} and a little over a block above it, or NaN. */
+    private static double floorAt(final Level level, final double x, final double near, final double z, final BlockPos ignore) {
+        final BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        final BlockPos.MutableBlockPos above = new BlockPos.MutableBlockPos();
+        final int bx = (int) Math.floor(x);
+        final int bz = (int) Math.floor(z);
+        final int top = (int) Math.floor(near + CLIMB);
+        for (int y = top; y >= top - 4; y--) {
+            p.set(bx, y, bz);
+            if (!level.hasChunkAt(p) || p.equals(ignore)) {
+                continue;
+            }
+            final BlockState state = level.getBlockState(p);
+            if (state.isAir()) {
+                continue;
+            }
+            final VoxelShape shape = state.getCollisionShape(level, p);
+            final double surface;
+            if (!shape.isEmpty()) {
+                surface = y + shape.max(Direction.Axis.Y);
+            } else if (!state.getFluidState().isEmpty()) {
+                surface = y + state.getFluidState().getHeight(level, p);
+            } else {
+                continue;
+            }
+            if (surface > near + CLIMB || surface < near - 2.05) {
+                continue;
+            }
+            above.set(bx, y + 1, bz);
+            final BlockState over = level.getBlockState(above);
+            if (above.equals(ignore) || !over.getCollisionShape(level, above).isEmpty() || !over.getFluidState().isEmpty()) {
+                continue;
+            }
+            return surface;
+        }
+        return Double.NaN;
+    }
+
+    /**
      * Whether the ground under the box is solid: a sturdy top face under the middle of its front end and of its back end (a block
      * lower the wheels' foot, or the one under it, so a slab and a step count as ground). Unloaded ground is not solid.
      */

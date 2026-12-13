@@ -112,7 +112,7 @@ public final class CaravanWagon {
     private static final int SWAP_EVERY = 2;
     /** Slower than this (blocks a tick) it stands. */
     private static final double STANDING = 0.012;
-    /** The ground goes up and down by at most this a tick under the wheels. */
+    /** The wheels come down to lower ground by at most this a tick (they go up a step at once). */
     private static final double SETTLE = 0.3;
     /** A wagon that has had nothing to follow for this long (ticks) is taken away. */
     private static final int LOST = 100;
@@ -158,7 +158,7 @@ public final class CaravanWagon {
         BlockPos hut;
         /**
          * The middle of the animals as it was, oldest first: {x, z}, a point every {@link #TRAIL_STEP}; memory only, never saved. Flat: the
-         * wagon's height follows the animals as it always has, so a hop of theirs is never played back behind them.
+         * wagon's height is the ground under it ({@link WagonBox#rest}), so a hop of the animals is never played back behind them.
          */
         final List<double[]> trail = new ArrayList<>();
         /** Whether it stood on its trail at its last step (else on the straight link, while the trail is short). */
@@ -406,13 +406,16 @@ public final class CaravanWagon {
                 h.x = anchor.at.x - fwd.x * link;
                 h.z = anchor.at.z - fwd.z * link;
             }
-            // its height settles towards the animals' own, on the trail as off it (as in 0.4.1): the height they had where the trail
-            // passed would play a hop of theirs back on the flat road behind them
-            h.y = Mth.approach((float) h.y, (float) anchor.at.y, (float) SETTLE);
             final double mx = h.x - ox;
             final double mz = h.z - oz;
             h.speed = Math.sqrt(mx * mx + mz * mz);
         }
+        // its height is the ground under it, never the animals' (whose hop or step down ahead of it is not where it stands): up a step at
+        // once when a corner of it is over the higher ground, down it gently once all of it has left it; with no ground under it at all
+        // (hidden in a wall, say) it settles towards the animals' height as in 0.4.1
+        final double rest = WagonBox.rest(level, h.box, h.x, h.y, h.z, h.yaw, h.hut);
+        final double ground = Double.isNaN(rest) ? anchor.at.y : rest;
+        h.y = !Double.isNaN(rest) && rest > h.y ? rest : Mth.approach((float) h.y, (float) ground, (float) SETTLE);
         // room: where it is about to be drawn, a block in its way hides it (before it is drawn there), and it comes back when its box is clear
         // and the ground under it solid for a while
         final boolean blocked = WagonBox.hits(level, h.box, h.x, h.y, h.z, h.yaw, h.hut);

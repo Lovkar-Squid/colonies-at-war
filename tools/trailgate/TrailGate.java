@@ -75,8 +75,10 @@ import java.util.UUID;
  * <li>open ground: nothing built; the Merchant wagon stays on the path its animals walked (its centre within 0.6 block of the line of
  * their recorded middles), is never hidden, no puff is sent once the caravan has left the post's yard;</li>
  * <li>a hop on open ground: out of the yard the animals jump once with their own strength (as a horse does at the post's hut block);
- * from then on the wagon's wheels stay within 1.3 blocks of the animals' height, as wagongate asks, so the hop is never played back
- * on the flat road behind them, and it ends on the road;</li>
+ * from then on the wagon's wheels stay on the flat road (its height is the ground under it, not the animals'), so the hop is never
+ * played back behind them;</li>
+ * <li>a step up and a step down on open ground: a terrace one block high across the way out; the wagon climbs onto it and comes down
+ * off it again without ever being hidden and without a puff;</li>
  * <li>an L-shaped lane, 5 wide and 3 high, that the walk-out must turn in: the same, with the animals seen to turn, and a wagon whose
  * box (measured here on its own, point by point) never stands in a block while it is shown;</li>
  * <li>a low beam across a lane the animals and the carter fit under (2 blocks of air): the wagon is hidden before its box reaches the
@@ -110,12 +112,15 @@ public final class TrailGate {
     private static final int BEAM_X = 10;
     private static final int BEAM_END = 12;
     private static final int HEEL = 7;
-    /** The hop: made this far east of the post (out of the yard), and the most the wagon's wheels may be off the animals' height (wagongate's rule). */
+    /** The hop: made this far east of the post (out of the yard). */
     private static final int HOP_FROM = 6;
-    private static final double HOP_NEAR = 1.3;
+    /** The steps: a terrace one block high across the way out, from this far east of the post to that far, and as wide as this both ways. */
+    private static final int STEP_FROM = 8;
+    private static final int STEP_TO = 18;
+    private static final int STEP_HALF = 9;
 
     private enum Kind {
-        OPEN, HOP, L_LANE, BEAM, CATCH, MANTLE_BEAM
+        OPEN, HOP, STEPS, L_LANE, BEAM, CATCH, MANTLE_BEAM
     }
 
     /** One caravan to send. */
@@ -125,6 +130,7 @@ public final class TrailGate {
     private static final List<Scenario> SCENARIOS = List.of(
             new Scenario("open ground", Kind.OPEN, 0),
             new Scenario("a hop on open ground", Kind.HOP, 0),
+            new Scenario("a step up and a step down on open ground", Kind.STEPS, 0),
             new Scenario("an L-shaped lane", Kind.L_LANE, 0),
             new Scenario("a low beam", Kind.BEAM, 0),
             new Scenario("catch-up", Kind.CATCH, 0),
@@ -195,7 +201,10 @@ public final class TrailGate {
         int lastSent;
         boolean lastHidden;
         int partsShownMax;
-        /** The hop: whether the animals were made to jump, how high their middle rose, and the wagon's height off theirs from then on. */
+        /** The steps: the highest the wagon's wheels stood above the yard while shown, and the last height they stood at. */
+        double stepTop = -9.0;
+        double stepLast = Double.NaN;
+        /** The hop: whether the animals were made to jump, how high their middle rose, and the wagon's wheels off the flat road from then on. */
         boolean hopped;
         double hopTop;
         double hopWorst;
@@ -376,6 +385,13 @@ public final class TrailGate {
         if (kind == Kind.L_LANE) {
             // north out of the yard, then east: the walk-out to the east must turn
             lane(List.of(new int[] {-2, 2, -14, 4}, new int[] {-2, 24, -14, -10}), 24);
+        } else if (kind == Kind.STEPS) {
+            // a terrace one block high on open ground: the caravan walks up onto it and down off it again
+            for (int x = STEP_FROM; x <= STEP_TO; x++) {
+                for (int z = -STEP_HALF; z <= STEP_HALF; z++) {
+                    put(post.getPosition().offset(x, 0, z), Blocks.STONE_BRICKS);
+                }
+            }
         } else if (kind == Kind.BEAM || kind == Kind.MANTLE_BEAM) {
             lane(List.of(new int[] {-2, BEAM_END, -2, 2}), BEAM_END);
             // the beam: one block across the lane, its underside two blocks above the road
@@ -515,6 +531,10 @@ public final class TrailGate {
                             + " hits " + hits;
                 }
             }
+            if (sc.kind == Kind.STEPS) {
+                o.stepTop = Math.max(o.stepTop, v.foot() - post.getPosition().getY());
+                o.stepLast = v.foot() - post.getPosition().getY();
+            }
             o.lastCmd = WagonItem.cmdOf(display.getSlot(0).get());
             o.lastOff = off;
             o.shownRun++;
@@ -569,7 +589,7 @@ public final class TrailGate {
         o.hopTop = Math.max(o.hopTop, cy - post.getPosition().getY());
         if (visible) {
             o.hopSamples++;
-            o.hopWorst = Math.max(o.hopWorst, Math.abs(v.foot() - cy));
+            o.hopWorst = Math.max(o.hopWorst, Math.abs(v.foot() - post.getPosition().getY()));
             o.hopLastFoot = v.foot();
         }
     }
@@ -711,12 +731,17 @@ public final class TrailGate {
             case OPEN -> {
                 check(n + ": the wagon is never hidden and no puff is sent", o.hiddenTicks == 0 && o.puffs == 0, o.hiddenTicks + " hidden ticks, " + o.puffs + " puffs");
             }
+            case STEPS -> {
+                check(n + ": the wagon is never hidden and no puff is sent, up the step and down it", o.hiddenTicks == 0 && o.puffs == 0,
+                        o.hiddenTicks + " hidden ticks, " + o.puffs + " puffs");
+                check(n + ": the wagon climbed onto the terrace (its wheels stood a block up) and came down again to the yard's height",
+                        o.stepTop > 0.95 && o.stepTop < 1.05 && Math.abs(o.stepLast) < 0.05, "top " + round(o.stepTop) + ", last " + round(o.stepLast));
+            }
             case HOP -> {
                 check(n + ": the animals hopped on the open road (their middle rose 2 blocks or more)", o.hopped && o.hopTop >= 2.0,
                         "hopped " + o.hopped + ", rose " + round(o.hopTop));
-                check(n + ": from the hop on the wagon's wheels stay within " + HOP_NEAR + " blocks of the animals' height (the hop is never played"
-                                + " back behind them), and it ends on the road",
-                        o.hopSamples >= 40 && o.hopWorst < HOP_NEAR && Math.abs(o.hopLastFoot - post.getPosition().getY()) < 0.05,
+                check(n + ": from the hop on the wagon's wheels stay on the flat road (the hop is never played back behind them)",
+                        o.hopSamples >= 40 && o.hopWorst < 0.05 && Math.abs(o.hopLastFoot - post.getPosition().getY()) < 0.05,
                         o.hopSamples + " shown samples, worst " + round(o.hopWorst) + ", last foot " + round(o.hopLastFoot - post.getPosition().getY())
                                 + " above the road");
             }
