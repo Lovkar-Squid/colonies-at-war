@@ -679,8 +679,8 @@ public final class RecipeGate {
     /**
      * What a plain crafting table makes from the three grids the palisade recipe touches: four logs in a 2x2 (vanilla's wood),
      * the new palisade grid, and the same grid in planks (vanilla's fence). Run before anything else, on the loaded recipes.
-     * The Caravan Post's grid is only logged: it shares the Warehouse's shape (and MCTradePost's Pet Shop takes the lead
-     * variant), so a table gives whichever recipe the manager lists first; that is 0.4.2's state and not changed.
+     * The Caravan Post takes a compass where the Warehouse takes a chest (0.4.2 used the chest too, so a table gave the
+     * Warehouse; a lead would match MCTradePost's Pet Shop). Both grids must give one recipe each.
      */
     private void craftingTable() {
         final String[] logs = {"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry"};
@@ -711,10 +711,18 @@ public final class RecipeGate {
         check("crafting table: log, stick, log twice (3x2) make 6 palisades from any log kind (oak, spruce, a stripped log, a nether stem), from that recipe alone", palisadeOk, grids);
         final ItemStack fence = table(3, 2, "minecraft:oak_planks", "minecraft:stick", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:stick", "minecraft:oak_planks");
         check("crafting table: the same grid in planks still makes vanilla's fences", fence.is(item("minecraft:oak_fence")) && fence.getCount() == 3, what(fence));
-        final String[] caravan = {"minecraft:oak_planks", "structurize:sceptergold", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:chest",
+        final String[] caravan = {"minecraft:oak_planks", "structurize:sceptergold", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:compass",
                 "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:oak_planks", "minecraft:oak_planks"};
-        LOGGER.info("[recipegate] NOTE the Caravan Post's grid (planks, golden scepter, chest) at a table makes {} out of {} (unchanged from 0.4.2: it shares the Warehouse's shape)",
-                what(table(3, 3, caravan)), tableAll(3, 3, caravan));
+        final List<String> caravanAll = tableAll(3, 3, caravan);
+        final ItemStack post = table(3, 3, caravan);
+        check("crafting table: planks, golden scepter and a compass make the Caravan Post, from that recipe alone",
+                post.is(item("colonies_at_war:blockhutcaravanpost")) && post.getCount() == 1 && caravanAll.size() == 1, what(post) + " from " + caravanAll);
+        final String[] warehouse = caravan.clone();
+        warehouse[4] = "minecraft:chest";
+        final List<String> warehouseAll = tableAll(3, 3, warehouse);
+        final ItemStack store = table(3, 3, warehouse);
+        check("crafting table: the same grid with a chest makes MineColonies' Warehouse alone, as before Colonies at War",
+                store.is(item("minecolonies:blockhutwarehouse")) && warehouseAll.size() == 1, what(store) + " from " + warehouseAll);
     }
 
     // ------------------------------------------------------------------ an empty sawmill (0.4.3, recipes)

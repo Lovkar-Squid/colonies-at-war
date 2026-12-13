@@ -1,6 +1,6 @@
 # Colonies at War 0.4.3 (13 Dec 2026)
 
-The sawmill and the stonemason know the wall's recipes from the start: no teaching needed. Nothing else changes: the blocks, the blueprints, the caravans and the researches are as in 0.4.2, and worlds from 0.4.2 and older load as they were (no new saved value). Sawmills and stonemasons you already have pick the recipes up by themselves shortly after the world loads.
+The sawmill and the stonemason know the wall's recipes from the start: no teaching needed. Two crafting recipes change (the Palisade and the Caravan Post, see below); the blocks, the blueprints, the caravans and the researches are as in 0.4.2, and worlds from 0.4.2 and older load as they were (no new saved value). Sawmills and stonemasons you already have pick the recipes up by themselves shortly after the world loads.
 
 ## Who makes the wall blocks
 
@@ -20,3 +20,7 @@ When a builder needs one of them for a wall piece, the Wall Tower or the War Roo
 ## Crafting the palisade by hand
 
 The Palisade's crafting recipe changed so that it no longer hides vanilla's: it was four logs in a 2x2, which gave 4 palisades and made the crafting table skip the 3 wood blocks four logs make in vanilla. Now it is a log, a stick and a log in two rows (3x2, any logs, `L S L` / `L S L`) and makes 6. Four logs in a 2x2 make vanilla's wood blocks again. The 3x2 grid does not clash with any recipe in the 1.6.51 server pack (fences are planks, not logs).
+
+## Crafting the Caravan Post
+
+The Caravan Post took planks, the golden build tool and a chest, which is exactly MineColonies' Warehouse, so a crafting table always gave the Warehouse and the Caravan Post could not be crafted. It takes a **compass** in the middle now (planks around it, the golden build tool on top). The chest still makes the Warehouse. The new grid does not clash with any recipe in the 1.6.51 server pack.
