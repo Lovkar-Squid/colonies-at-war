@@ -2831,8 +2831,16 @@ public class Campaigns extends SavedData {
             one.putInt("robbed", c.robbed);
             final ListTag goods = new ListTag();
             for (final ItemStack stack : c.plunder) {
-                if (!stack.isEmpty()) {
-                    goods.add(stack.save(provider));
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                // never one over its size (an item cannot be saved with more than 99)
+                final int max = Math.max(1, Math.min(99, stack.getMaxStackSize()));
+                int left = stack.getCount();
+                while (left > 0) {
+                    final int n = Math.min(max, left);
+                    goods.add(stack.copyWithCount(n).save(provider));
+                    left -= n;
                 }
             }
             one.put("plunder", goods);

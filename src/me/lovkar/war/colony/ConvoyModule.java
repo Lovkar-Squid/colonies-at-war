@@ -338,10 +338,19 @@ public class ConvoyModule extends AbstractBuildingModule implements IPersistentM
 
     @Override
     public void serializeNBT(final HolderLookup.@NotNull Provider provider, final @NotNull CompoundTag tag) {
+        // a line may want more than a stack, but an item cannot be saved with more than 99: write it as
+        // stacks of its own size and add them up again on load (a line of 256 stopped the colony saving)
         final ListTag list = new ListTag();
         for (final ItemStack line : manifest) {
-            if (!line.isEmpty()) {
-                list.add(line.save(provider));
+            if (line.isEmpty()) {
+                continue;
+            }
+            final int max = Math.max(1, Math.min(99, line.getMaxStackSize()));
+            int left = line.getCount();
+            while (left > 0) {
+                final int n = Math.min(max, left);
+                list.add(line.copyWithCount(n).save(provider));
+                left -= n;
             }
         }
         tag.put(TAG_MANIFEST, list);
@@ -352,9 +361,15 @@ public class ConvoyModule extends AbstractBuildingModule implements IPersistentM
         manifest.clear();
         final ListTag list = tag.getList(TAG_MANIFEST, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
-            final ItemStack line = ItemStack.parseOptional(provider, list.getCompound(i));
-            if (!line.isEmpty()) {
-                manifest.add(line);
+            final ItemStack part = ItemStack.parseOptional(provider, list.getCompound(i));
+            if (part.isEmpty()) {
+                continue;
+            }
+            final ItemStack line = lineOf(part);
+            if (line != null) {
+                line.grow(part.getCount());
+            } else {
+                manifest.add(part);
             }
         }
     }
