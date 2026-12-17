@@ -382,6 +382,8 @@
   "com.colonies_at_war.letters.login.one": "A letter came while you were away:",
   "com.colonies_at_war.letters.line": "[%1$s] %2$s",
   "com.colonies_at_war.letters.more": "and %s more - /caravan letters",
+  "com.colonies_at_war.letters.waiting": "%s unread letters - /caravan letters",
+  "com.colonies_at_war.letters.waiting.one": "An unread letter - /caravan letters",
   "com.colonies_at_war.letters.head": "Letters of %1$s (%2$s unread):",
   "com.colonies_at_war.letters.none": "  none",
   "block.colonies_at_war.blockhutcaravanpost": "Caravan Post",

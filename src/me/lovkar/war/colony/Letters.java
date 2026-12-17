@@ -28,9 +28,16 @@ import java.util.UUID;
  *
  * <p>Every diplomatic event - an offer, an answer, a notice, a betrayal - writes a letter to each
  * colony it concerns, besides the message MineColonies shows the managers who are online. A letter
- * is a lang key and its arguments, so it reads in the reader's language when it is read. When a
- * manager logs in, the unread letters of every colony they manage are shown, eight at most;
- * {@code /caravan letters} lists them all and marks them read. Read marks are per player.</p>
+ * is a lang key and its arguments, so it reads in the reader's language when it is read.
+ * {@code /caravan letters} and the Allies window's Letters page list a player's unread letters and
+ * mark them read; read marks are per player.</p>
+ *
+ * <p>Logging in shows a manager only the letters that came while they were away, each once: per box
+ * and per player a "left" mark holds the time of the newest letter in the box when the player last
+ * logged out (or last logged in), and a login lists the unread letters after it. A player with no
+ * mark in a box (a 0.4.4 save, or a colony they newly manage) gets one summary line with the number
+ * of unread letters there instead. The left mark is not the read mark: a login marks nothing read.
+ * See {@link #atLogin} and {@link #atLogout}.</p>
  *
  * <p>A colony keeps at most {@code lettersKept} letters, oldest out first, and none older than
  * 14 x 24 hours of server time.</p>
@@ -84,6 +91,12 @@ public class Letters extends SavedData {
         private final List<Letter> letters = new ArrayList<>();
         /** Per player: the time of the newest letter they have read. */
         private final Map<UUID, Long> read = new HashMap<>();
+        /**
+         * Per player: the time of the newest letter in this box when they last logged out or in; a login lists only
+         * the letters after it. One entry per player who managed this colony; an entry is never dropped, which keeps
+         * it small enough (a player who no longer manages the colony is simply never asked about it again).
+         */
+        private final Map<UUID, Long> left = new HashMap<>();
     }
 
     private final Map<Integer, Box> boxes = new TreeMap<>();
@@ -202,25 +215,98 @@ public class Letters extends SavedData {
     }
 
     /**
-     * What a player is shown when they log in: the unread letters of every colony they manage, at
-     * most {@link #AT_LOGIN}, then "and N more - /caravan letters". Nothing is marked read: the
-     * letters wait in the box until {@code /caravan letters}.
+     * What a player is shown when they log in, the letters that came while they were away, each at most once.
+     *
+     * <p>For every colony they manage: if they have a left mark in its box (see {@link #atLogout}), the letters
+     * after that mark which they have not read are listed; all of them, across colonies, oldest first, under a head
+     * line, at most {@link #AT_LOGIN}, then "and N more - /caravan letters". A box where they have no left mark (a
+     * save from 0.4.4, a player who has not logged out since, a colony they newly manage) lists nothing; its unread
+     * letters only count toward one summary line, "N unread letters - /caravan letters", which comes last and is not
+     * part of "and N more". Then the left mark of every box with letters moves to its newest letter, so the next
+     * login, even one with no logout in between (a crash), does not show them again.</p>
+     *
+     * <p>Nothing is marked read: {@code /caravan letters} and the Allies window keep every unread letter.</p>
      */
     public static List<Component> atLogin(final ServerPlayer player) {
         final List<Component> out = new ArrayList<>();
-        final List<Letter> unread = unread(player);
-        if (unread.isEmpty()) {
+        if (player == null || player.getServer() == null) {
             return out;
         }
-        out.add(Component.translatable(unread.size() == 1 ? "com.colonies_at_war.letters.login.one" : "com.colonies_at_war.letters.login",
-                unread.size()));
-        for (int i = 0; i < unread.size() && i < AT_LOGIN; i++) {
-            out.add(line(player.getServer(), unread.get(i)));
+        final MinecraftServer server = player.getServer();
+        final Letters data = of(server);
+        final long now = now(server);
+        final UUID me = player.getUUID();
+        final List<Letter> away = new ArrayList<>();
+        int waiting = 0;
+        for (final IColony colony : Rights.managed(player)) {
+            final Box box = data.boxes.get(colony.getID());
+            if (box == null) {
+                continue;
+            }
+            if (prune(box, now)) {
+                data.setDirty();
+            }
+            if (box.letters.isEmpty()) {
+                continue;
+            }
+            final long read = box.read.getOrDefault(me, Long.MIN_VALUE);
+            final Long left = box.left.get(me);
+            for (final Letter l : box.letters) {
+                if (l.t() <= read) {
+                    continue;
+                }
+                if (left == null) {
+                    waiting++;
+                } else if (l.t() > left) {
+                    away.add(l);
+                }
+            }
+            data.leave(box, me, box.letters.get(box.letters.size() - 1).t());
         }
-        if (unread.size() > AT_LOGIN) {
-            out.add(Component.translatable("com.colonies_at_war.letters.more", unread.size() - AT_LOGIN));
+        away.sort(Comparator.comparingLong(Letter::t));
+        if (!away.isEmpty()) {
+            out.add(Component.translatable(away.size() == 1 ? "com.colonies_at_war.letters.login.one" : "com.colonies_at_war.letters.login",
+                    away.size()));
+            for (int i = 0; i < away.size() && i < AT_LOGIN; i++) {
+                out.add(line(server, away.get(i)));
+            }
+            if (away.size() > AT_LOGIN) {
+                out.add(Component.translatable("com.colonies_at_war.letters.more", away.size() - AT_LOGIN));
+            }
+        }
+        if (waiting > 0) {
+            out.add(waiting == 1 ? Component.translatable("com.colonies_at_war.letters.waiting.one")
+                    : Component.translatable("com.colonies_at_war.letters.waiting", waiting));
         }
         return out;
+    }
+
+    /**
+     * A player leaves: in the box of every colony they manage, their left mark becomes the time of the newest letter
+     * there, so the next login shows only what is written after it. That is exact even for many letters written in
+     * one tick, which run ahead of the clock. A colony with no letters gets a box and a mark just below the clock,
+     * below any letter written later.
+     */
+    public static void atLogout(final ServerPlayer player) {
+        if (player == null || player.getServer() == null) {
+            return;
+        }
+        final MinecraftServer server = player.getServer();
+        final Letters data = of(server);
+        final long now = now(server);
+        for (final IColony colony : Rights.managed(player)) {
+            final Box box = data.boxes.computeIfAbsent(colony.getID(), k -> new Box());
+            data.leave(box, player.getUUID(), box.letters.isEmpty() ? now - 1 : box.letters.get(box.letters.size() - 1).t());
+        }
+    }
+
+    /** Move a player's left mark in a box forward to {@code mark}; never back. */
+    private void leave(final Box box, final UUID player, final long mark) {
+        final Long was = box.left.get(player);
+        if (was == null || mark > was) {
+            box.left.put(player, mark);
+            setDirty();
+        }
     }
 
     /** {@code PlayerLoggedInEvent}: the letters that came while they were away. */
@@ -234,6 +320,18 @@ public class Letters extends SavedData {
             }
         } catch (final Throwable t) {
             Warfare.LOGGER.debug("[caravan] could not hand {} their letters: {}", player.getGameProfile().getName(), t.toString());
+        }
+    }
+
+    /** {@code PlayerLoggedOutEvent}: remember where their letters stood, for the next login. */
+    public static void onLogout(final PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.getServer() == null) {
+            return;
+        }
+        try {
+            atLogout(player);
+        } catch (final Throwable t) {
+            Warfare.LOGGER.debug("[caravan] could not mark where {} left their letters: {}", player.getGameProfile().getName(), t.toString());
         }
     }
 
@@ -261,17 +359,29 @@ public class Letters extends SavedData {
                         l.getBoolean("important")));
             }
             box.letters.sort(Comparator.comparingLong(Letter::t));
-            final CompoundTag read = one.getCompound("read");
-            for (final String uuid : read.getAllKeys()) {
-                try {
-                    box.read.put(UUID.fromString(uuid), read.getLong(uuid));
-                } catch (final IllegalArgumentException ignored) {
-                    // not a player id: skip it
-                }
-            }
+            marks(one.getCompound("read"), box.read);
+            marks(one.getCompound("left"), box.left);       // a 0.4.4 box has no "left": no marks
             out.boxes.put(colony, box);
         }
         return out;
+    }
+
+    private static void marks(final CompoundTag tag, final Map<UUID, Long> into) {
+        for (final String uuid : tag.getAllKeys()) {
+            try {
+                into.put(UUID.fromString(uuid), tag.getLong(uuid));
+            } catch (final IllegalArgumentException ignored) {
+                // not a player id: skip it
+            }
+        }
+    }
+
+    private static CompoundTag marks(final Map<UUID, Long> from) {
+        final CompoundTag tag = new CompoundTag();
+        for (final Map.Entry<UUID, Long> r : from.entrySet()) {
+            tag.putLong(r.getKey().toString(), r.getValue());
+        }
+        return tag;
     }
 
     @Override
@@ -294,11 +404,8 @@ public class Letters extends SavedData {
                 letters.add(lt);
             }
             one.put("letters", letters);
-            final CompoundTag read = new CompoundTag();
-            for (final Map.Entry<UUID, Long> r : e.getValue().read.entrySet()) {
-                read.putLong(r.getKey().toString(), r.getValue());
-            }
-            one.put("read", read);
+            one.put("read", marks(e.getValue().read));
+            one.put("left", marks(e.getValue().left));
             boxes.put(String.valueOf(e.getKey()), one);
         }
         tag.put("boxes", boxes);
