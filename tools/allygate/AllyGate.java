@@ -45,12 +45,15 @@ import java.util.UUID;
  * accepts alliances, checks who may act, gives and takes back notice and lets the notice clock end
  * an alliance (with the clock moved forward through {@code Standing.nowForTests}), has Oakford
  * betray Millbrook through {@code WarBridge.offend} and then by declaring war with the word betray,
- * and checks the letters, the refusal cooldown and a save read back.</p>
+ * and checks the letters, the refusal cooldown and a save read back. For the letters it plays logins
+ * and logouts through {@code Letters.atLogin} / {@code Letters.atLogout}: a login shows only what came
+ * while the player was away, each once, and a 0.4.4 save (no left marks) gives one summary line.</p>
  */
 @Mod("allygate")
 public final class AllyGate {
     private static final Logger LOGGER = LoggerFactory.getLogger("allygate");
     private static final String STANDING = "colonies_at_war_standing";
+    private static final String LETTERS = "colonies_at_war_letters";
     private static final int SETUP = 40;
     private static final int FIRST = 80;
     private static final int LEAVE = 100;
@@ -483,7 +486,7 @@ public final class AllyGate {
 
     // ------------------------------------------------------------------ 7: letters
 
-    private void letters() {
+    private void letters() throws ReflectiveOperationException {
         check("7. every party has letters", Letters.count(server, oakford.getID()) > 0 && Letters.count(server, millbrook.getID()) > 0
                 && Letters.count(server, ashgrove.getID()) > 0 && Letters.count(server, farrow.getID()) > 0, "");
         for (int i = 0; i < 40; i++) {
@@ -493,19 +496,126 @@ public final class AllyGate {
         check("7. a colony keeps at most lettersKept letters, the newest", kept.size() == WarConfig.lettersKept()
                         && "letter 39".equals(kept.get(kept.size() - 1).args().get(0)),
                 kept.size() + " kept");
-        final int unread = Letters.unread(farrowOwner).size();
-        final List<Component> login = Letters.atLogin(farrowOwner);
-        final Object more = login.size() == 10 && login.get(9).getContents() instanceof TranslatableContents t
-                && "com.colonies_at_war.letters.more".equals(t.getKey()) && t.getArgs().length == 1 ? t.getArgs()[0] : null;
-        check("7. at login: a head line, 8 letters and 'and N more'", unread == WarConfig.lettersKept() && login.size() == 10
-                        && Integer.valueOf(unread - 8).equals(more),
-                unread + " unread, " + login.size() + " lines, more: " + more);
-        check("7. a friend gets no letters: not a manager", Letters.unread(friend).isEmpty(), "");
+
+        // d: Farrow's owner has never logged out, so has no left mark: one summary line, no letters listed
+        final List<Letters.Letter> unread = Letters.unread(farrowOwner);
+        final List<Component> first = Letters.atLogin(farrowOwner);
+        check("7d. no left mark: the login is one summary line with the unread count, no letter lines",
+                unread.size() == WarConfig.lettersKept() && first.size() == 1
+                        && Integer.valueOf(unread.size()).equals(arg(first.get(0), "com.colonies_at_war.letters.waiting", 0)),
+                unread.size() + " unread, " + keys(first));
+        check("7e. that login marked nothing read", unread.equals(Letters.unread(farrowOwner)), Letters.unread(farrowOwner).size());
+        final List<Component> second = Letters.atLogin(farrowOwner);
+        check("7d. the summary is not repeated at the next login", second.isEmpty(), keys(second));
+        final List<Letters.Letter> officerUnread = Letters.unread(officer);
+        final List<Component> officerLogin = Letters.atLogin(officer);
+        check("7d. the officer, with no left mark either, gets one summary line for Oakford and keeps every letter unread",
+                !officerUnread.isEmpty() && officerLogin.size() == 1
+                        && Integer.valueOf(officerUnread.size()).equals(arg(officerLogin.get(0), "com.colonies_at_war.letters.waiting", 0))
+                        && officerUnread.equals(Letters.unread(officer)),
+                officerUnread.size() + " unread, " + keys(officerLogin));
+
+        // a: letters written while the player is online (after that login) are not shown at the next login
+        for (int i = 0; i < 3; i++) {
+            Letters.write(level, farrow.getID(), 0, "com.colonies_at_war.letters.said", false, "online " + i);
+        }
+        Letters.atLogout(farrowOwner);
+        final List<Component> afterOnline = Letters.atLogin(farrowOwner);
+        check("7a. letters that came while the player was online are not shown at the next login", afterOnline.isEmpty(),
+                keys(afterOnline));
+
+        // b: letters written after a logout are shown at the next login, and not at the one after
+        Letters.atLogout(farrowOwner);
+        for (int i = 0; i < 20; i++) {
+            Letters.write(level, farrow.getID(), 0, "com.colonies_at_war.letters.said", false, "away " + i);
+        }
+        final List<Letters.Letter> beforeAway = Letters.unread(farrowOwner);
+        final List<Component> away = Letters.atLogin(farrowOwner);
+        boolean inOrder = away.size() == 10;
+        for (int i = 0; inOrder && i < 8; i++) {
+            inOrder = ("away " + i).equals(said(away.get(1 + i)));
+        }
+        check("7b. after a logout the login shows the 20 new letters: a head line, the first 8 and 'and 12 more'",
+                inOrder && Integer.valueOf(20).equals(arg(away.get(0), "com.colonies_at_war.letters.login", 0))
+                        && Integer.valueOf(12).equals(arg(away.get(9), "com.colonies_at_war.letters.more", 0)),
+                keys(away) + " first: " + (away.size() > 1 ? said(away.get(1)) : "-"));
+        check("7e. that login marked nothing read either", beforeAway.equals(Letters.unread(farrowOwner)),
+                beforeAway.size() + " -> " + Letters.unread(farrowOwner).size());
+        final List<Component> again = Letters.atLogin(farrowOwner);
+        check("7b. the login after that shows nothing", again.isEmpty(), keys(again));
+
+        // c: a burst of 20 letters in one tick, running ahead of the clock, just before a logout
+        for (int i = 0; i < 20; i++) {
+            Letters.write(level, farrow.getID(), 0, "com.colonies_at_war.letters.said", false, "burst " + i);
+        }
+        final List<Letters.Letter> all = Letters.all(server, farrow.getID());
+        final long newest = all.get(all.size() - 1).t();
+        Letters.atLogout(farrowOwner);
+        final List<Component> afterBurst = Letters.atLogin(farrowOwner);
+        check("7c. a burst of 20 letters in one tick just before a logout is not shown at the next login",
+                afterBurst.isEmpty() && newest > Standing.now(level), keys(afterBurst) + ", newest " + newest + " now " + Standing.now(level));
+
+        lettersSaved(newest);
+
+        check("7. a friend gets no letters: not a manager", Letters.unread(friend).isEmpty() && Letters.atLogin(friend).isEmpty(), "");
         final int read = as(farrowOwner, "caravan letters");
-        check("7. /caravan letters lists them and marks them read", read == WarConfig.lettersKept()
+        check("7e. /caravan letters still lists every unread letter and marks them read", read == WarConfig.lettersKept()
                         && Letters.unread(farrowOwner).isEmpty() && Letters.atLogin(farrowOwner).isEmpty(),
                 read + " shown, " + Letters.unread(farrowOwner).size() + " left unread");
         check("7. the officer still has Oakford's letters unread", !Letters.unread(officer).isEmpty(), Letters.unread(officer).size());
+    }
+
+    /** f: the left marks are saved and read back, and a 0.4.4 save, which has none, loads and gives the summary line. */
+    private void lettersSaved(final long newest) {
+        final String me = farrowOwner.getUUID().toString();
+        final CompoundTag saved = Letters.of(server).save(new CompoundTag(), server.registryAccess());
+        final CompoundTag left = saved.getCompound("boxes").getCompound(String.valueOf(farrow.getID())).getCompound("left");
+        check("8f. the letters save Farrow's owner's left mark: the newest letter", left.contains(me) && left.getLong(me) == newest,
+                left);
+        final CompoundTag readBack = Letters.FACTORY.deserializer().apply(saved, server.registryAccess())
+                .save(new CompoundTag(), server.registryAccess());
+        check("8f. a save with left marks reads back the same", saved.equals(readBack), saved.getCompound("boxes").getAllKeys());
+
+        final CompoundTag old = saved.copy();
+        final CompoundTag boxes = old.getCompound("boxes");
+        for (final String box : boxes.getAllKeys()) {
+            boxes.getCompound(box).remove("left");
+        }
+        final Letters loaded = Letters.FACTORY.deserializer().apply(old, server.registryAccess());
+        final CompoundTag oldBack = loaded.save(new CompoundTag(), server.registryAccess());
+        final CompoundTag farBack = oldBack.getCompound("boxes").getCompound(String.valueOf(farrow.getID()));
+        check("8f. a 0.4.4 save (no left marks) loads with its letters and read marks and no left marks",
+                farBack.getList("letters", net.minecraft.nbt.Tag.TAG_COMPOUND).size() == WarConfig.lettersKept() && farBack.getCompound("left").isEmpty()
+                        && farBack.getCompound("read").equals(saved.getCompound("boxes").getCompound(String.valueOf(farrow.getID()))
+                        .getCompound("read")),
+                farBack.getList("letters", net.minecraft.nbt.Tag.TAG_COMPOUND).size() + " letters, left " + farBack.getCompound("left"));
+        // the server now runs on the 0.4.4 save, as after an update and a restart
+        level.getDataStorage().set(LETTERS, loaded);
+        final List<Letters.Letter> unread = Letters.unread(farrowOwner);
+        final List<Component> login = Letters.atLogin(farrowOwner);
+        final List<Component> next = Letters.atLogin(farrowOwner);
+        check("8f. after a 0.4.4 save the login is one summary line, no letter lines, and nothing the time after",
+                Letters.of(server) == loaded && login.size() == 1 && !unread.isEmpty()
+                        && Integer.valueOf(unread.size()).equals(arg(login.get(0), "com.colonies_at_war.letters.waiting", 0))
+                        && next.isEmpty() && unread.equals(Letters.unread(farrowOwner)),
+                unread.size() + " unread, " + keys(login) + " then " + keys(next));
+    }
+
+    /** The lang keys of some chat lines, for the log. */
+    private static List<String> keys(final List<Component> lines) {
+        return lines.stream().map(c -> c.getContents() instanceof TranslatableContents t ? t.getKey() : c.getString()).toList();
+    }
+
+    /** Argument {@code i} of a line with this lang key, or null. */
+    private static Object arg(final Component line, final String key, final int i) {
+        return line.getContents() instanceof TranslatableContents t && key.equals(t.getKey()) && t.getArgs().length > i
+                ? t.getArgs()[i] : null;
+    }
+
+    /** What a "[colony] letter" line of a {@code letters.said} letter says, or null. */
+    private static String said(final Component line) {
+        final Object letter = arg(line, "com.colonies_at_war.letters.line", 1);
+        return letter instanceof Component c ? String.valueOf(arg(c, "com.colonies_at_war.letters.said", 0)) : null;
     }
 
     // ------------------------------------------------------------------ 10: the wall panel's twins

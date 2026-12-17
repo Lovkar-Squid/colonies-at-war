@@ -294,6 +294,9 @@ public class Warfare {
                 me.lovkar.war.colony.Standing::onServerTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 me.lovkar.war.colony.Letters::onLogin);
+        // ... and at logout where their letters stood, so a login shows only what came while they were away
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                me.lovkar.war.colony.Letters::onLogout);
         // Somebody else's wall: a style pack's walls/ decoration is found where it stands, taken
         // in when its chunk loads and dropped when it is gone. See WallSurvey for why this is a
         // second door into the register and not a replacement for the first.
