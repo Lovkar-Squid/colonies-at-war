@@ -35,9 +35,11 @@ import java.util.UUID;
  * <p>Logging in shows a manager only the letters that came while they were away, each once: per box
  * and per player a "left" mark holds the time of the newest letter in the box when the player last
  * logged out (or last logged in), and a login lists the unread letters after it. A player with no
- * mark in a box (a 0.4.4 save, or a colony they newly manage) gets one summary line with the number
- * of unread letters there instead. The left mark is not the read mark: a login marks nothing read.
- * See {@link #atLogin} and {@link #atLogout}.</p>
+ * mark in a box (a 0.4.4 save, or a colony they were made manager of while online) gets one summary
+ * line with the number of unread letters there instead. A login gives every managed colony a mark, a
+ * logout only moves marks that exist, and marks in colonies the player no longer manages are dropped.
+ * The left mark is not the read mark: a login marks nothing read. See {@link #atLogin} and
+ * {@link #atLogout}.</p>
  *
  * <p>A colony keeps at most {@code lettersKept} letters, oldest out first, and none older than
  * 14 x 24 hours of server time.</p>
@@ -46,6 +48,14 @@ public class Letters extends SavedData {
     private static final String NAME = "colonies_at_war_letters";
     /** How long a letter is kept: 14 x 24 hours of server time. */
     public static final long KEEP = 14L * 24L * WarConfig.HOUR;
+    /**
+     * The two summary lines are new in 0.4.5, so a 0.4.4 client, which has no such key, would show the raw key:
+     * they carry their English text along as the fallback. It equals the en_us.json value of the key.
+     */
+    static final String WAITING_KEY = "com.colonies_at_war.letters.waiting";
+    static final String WAITING_FALLBACK = "%s unread letters - /caravan letters";
+    static final String WAITING_ONE_KEY = "com.colonies_at_war.letters.waiting.one";
+    static final String WAITING_ONE_FALLBACK = "An unread letter - /caravan letters";
     /** How many letters a login shows before "and N more". */
     public static final int AT_LOGIN = 8;
 
@@ -93,8 +103,9 @@ public class Letters extends SavedData {
         private final Map<UUID, Long> read = new HashMap<>();
         /**
          * Per player: the time of the newest letter in this box when they last logged out or in; a login lists only
-         * the letters after it. One entry per player who managed this colony; an entry is never dropped, which keeps
-         * it small enough (a player who no longer manages the colony is simply never asked about it again).
+         * the letters after it. A login makes sure every manager of the colony has one; a login or a logout drops
+         * the entries of a player who no longer manages the colony, so a stale mark cannot list old letters if they
+         * are made a manager again.
          */
         private final Map<UUID, Long> left = new HashMap<>();
     }
@@ -217,13 +228,16 @@ public class Letters extends SavedData {
     /**
      * What a player is shown when they log in, the letters that came while they were away, each at most once.
      *
-     * <p>For every colony they manage: if they have a left mark in its box (see {@link #atLogout}), the letters
-     * after that mark which they have not read are listed; all of them, across colonies, oldest first, under a head
-     * line, at most {@link #AT_LOGIN}, then "and N more - /caravan letters". A box where they have no left mark (a
-     * save from 0.4.4, a player who has not logged out since, a colony they newly manage) lists nothing; its unread
-     * letters only count toward one summary line, "N unread letters - /caravan letters", which comes last and is not
-     * part of "and N more". Then the left mark of every box with letters moves to its newest letter, so the next
-     * login, even one with no logout in between (a crash), does not show them again.</p>
+     * <p>First their left marks in the boxes of colonies they do not manage now are dropped (they were demoted while
+     * online, say), so a later promotion starts from a summary line, not a list. Then for every colony they manage: if
+     * they have a left mark in its box (see {@link #atLogout}), the letters after that mark which they have not read
+     * are listed; all of them, across colonies, oldest first, under a head line, at most {@link #AT_LOGIN}, then "and
+     * N more - /caravan letters". A box where they have no left mark (a save from 0.4.4, a colony they were made
+     * manager of while online, one they newly manage) lists nothing; its unread letters only count toward one summary
+     * line, "N unread letters - /caravan letters", which comes last and is not part of "and N more". Finally every
+     * managed colony ends the login with a left mark: in a box with letters it moves to the newest letter, so the
+     * next login, even one with no logout in between (a crash), does not show them again; a colony with an empty or
+     * no box gets a box and a mark just below the clock, below any letter written later.</p>
      *
      * <p>Nothing is marked read: {@code /caravan letters} and the Allies window keep every unread letter.</p>
      */
@@ -238,15 +252,16 @@ public class Letters extends SavedData {
         final UUID me = player.getUUID();
         final List<Letter> away = new ArrayList<>();
         int waiting = 0;
-        for (final IColony colony : Rights.managed(player)) {
-            final Box box = data.boxes.get(colony.getID());
-            if (box == null) {
-                continue;
-            }
+        final List<IColony> managed = Rights.managed(player);
+        data.dropStale(me, managed);
+        for (final IColony colony : managed) {
+            final Box box = data.boxes.computeIfAbsent(colony.getID(), k -> new Box());
             if (prune(box, now)) {
                 data.setDirty();
             }
             if (box.letters.isEmpty()) {
+                // nothing to list: just make sure they have a mark, below any letter written later
+                data.leave(box, me, now - 1);
                 continue;
             }
             final long read = box.read.getOrDefault(me, Long.MIN_VALUE);
@@ -275,17 +290,19 @@ public class Letters extends SavedData {
             }
         }
         if (waiting > 0) {
-            out.add(waiting == 1 ? Component.translatable("com.colonies_at_war.letters.waiting.one")
-                    : Component.translatable("com.colonies_at_war.letters.waiting", waiting));
+            out.add(waiting == 1 ? Component.translatableWithFallback(WAITING_ONE_KEY, WAITING_ONE_FALLBACK)
+                    : Component.translatableWithFallback(WAITING_KEY, WAITING_FALLBACK, waiting));
         }
         return out;
     }
 
     /**
-     * A player leaves: in the box of every colony they manage, their left mark becomes the time of the newest letter
-     * there, so the next login shows only what is written after it. That is exact even for many letters written in
-     * one tick, which run ahead of the clock. A colony with no letters gets a box and a mark just below the clock,
-     * below any letter written later.
+     * A player leaves: in the box of every colony they manage where they already have a left mark (the login made
+     * sure of it), the mark becomes the time of the newest letter there, so the next login shows only what is
+     * written after it. That is exact even for many letters written in one tick, which run ahead of the clock. A
+     * colony with no letters gets a mark just below the clock, below any letter written later. A colony they have no
+     * mark in (they were made manager of it while online) gets none, so the next login shows its unread letters as
+     * one summary line; and their marks in boxes of colonies they no longer manage are dropped.
      */
     public static void atLogout(final ServerPlayer player) {
         if (player == null || player.getServer() == null) {
@@ -294,9 +311,31 @@ public class Letters extends SavedData {
         final MinecraftServer server = player.getServer();
         final Letters data = of(server);
         final long now = now(server);
-        for (final IColony colony : Rights.managed(player)) {
-            final Box box = data.boxes.computeIfAbsent(colony.getID(), k -> new Box());
-            data.leave(box, player.getUUID(), box.letters.isEmpty() ? now - 1 : box.letters.get(box.letters.size() - 1).t());
+        final UUID me = player.getUUID();
+        final List<IColony> managed = Rights.managed(player);
+        data.dropStale(me, managed);
+        for (final IColony colony : managed) {
+            final Box box = data.boxes.get(colony.getID());
+            if (box == null || !box.left.containsKey(me)) {
+                continue;
+            }
+            data.leave(box, me, box.letters.isEmpty() ? now - 1 : box.letters.get(box.letters.size() - 1).t());
+        }
+    }
+
+    /**
+     * Drop this player's left marks in the boxes of colonies they do not manage (any more). If the list of managed
+     * colonies came back short, the worst that happens is a summary line instead of a list at the next login.
+     */
+    private void dropStale(final UUID player, final List<IColony> managed) {
+        final java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (final IColony colony : managed) {
+            ids.add(colony.getID());
+        }
+        for (final Map.Entry<Integer, Box> e : boxes.entrySet()) {
+            if (!ids.contains(e.getKey()) && e.getValue().left.remove(player) != null) {
+                setDirty();
+            }
         }
     }
 
