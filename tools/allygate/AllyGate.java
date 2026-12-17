@@ -2,6 +2,8 @@ package me.lovkar.allygate;
 
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
+import com.minecolonies.api.colony.permissions.Rank;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import me.lovkar.war.WarConfig;
@@ -31,7 +33,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -47,7 +51,9 @@ import java.util.UUID;
  * betray Millbrook through {@code WarBridge.offend} and then by declaring war with the word betray,
  * and checks the letters, the refusal cooldown and a save read back. For the letters it plays logins
  * and logouts through {@code Letters.atLogin} / {@code Letters.atLogout}: a login shows only what came
- * while the player was away, each once, and a 0.4.4 save (no left marks) gives one summary line.</p>
+ * while the player was away, each once, and a 0.4.4 save (no left marks) gives one summary line. A
+ * fifth colony, Birchwood, and a few more fake players check who gets a mark when ranks change while
+ * they are online.</p>
  */
 @Mod("allygate")
 public final class AllyGate {
@@ -117,6 +123,7 @@ public final class AllyGate {
                 cooldown();
                 saveAndReadBack();
                 letters();
+                lettersManaged();
                 wallTwins();
                 finish();
             }
@@ -599,6 +606,140 @@ public final class AllyGate {
                         && Integer.valueOf(unread.size()).equals(arg(login.get(0), "com.colonies_at_war.letters.waiting", 0))
                         && next.isEmpty() && unread.equals(Letters.unread(farrowOwner)),
                 unread.size() + " unread, " + keys(login) + " then " + keys(next));
+    }
+
+    // ------------------------------------------------------------------ 7g-7j: ranks change while online
+
+    private static final String WAITING = "com.colonies_at_war.letters.waiting";
+    private static final String WAITING_ONE = "com.colonies_at_war.letters.waiting.one";
+    private static final String SAID = "com.colonies_at_war.letters.said";
+
+    /** How many of these chat lines are summary lines ("N unread letters"). */
+    private static long summaries(final List<Component> lines) {
+        return lines.stream().filter(c -> c.getContents() instanceof TranslatableContents t
+                && (WAITING.equals(t.getKey()) || WAITING_ONE.equals(t.getKey()))).count();
+    }
+
+    private static boolean noLetterLines(final List<Component> lines) {
+        return lines.stream().noneMatch(c -> c.getContents() instanceof TranslatableContents t
+                && (t.getKey().startsWith("com.colonies_at_war.letters.login") || t.getKey().equals("com.colonies_at_war.letters.line")
+                || t.getKey().equals("com.colonies_at_war.letters.more")));
+    }
+
+    private boolean hasLeftMark(final IColony colony, final FakePlayer player) {
+        return Letters.of(server).save(new CompoundTag(), server.registryAccess()).getCompound("boxes")
+                .getCompound(String.valueOf(colony.getID())).getCompound("left").contains(player.getUUID().toString());
+    }
+
+    private void lettersManaged() {
+        // g: made a manager while online (after the login), then logout and login: one summary line, then nothing
+        final BlockPos pos = oakford.getCenter();
+        final FakePlayer g = fake("rank_g", pos);
+        check("7g. Millbrook has letters to wait for", Letters.count(server, millbrook.getID()) > 0, Letters.count(server, millbrook.getID()));
+        final List<Component> gFirst = Letters.atLogin(g);
+        millbrook.getPermissions().addPlayer(g.getGameProfile(), millbrook.getPermissions().getRankOfficer());
+        check("7g. a player made a manager while online has no letters at that login, and no left mark in the box",
+                gFirst.isEmpty() && !hasLeftMark(millbrook, g), keys(gFirst));
+        final List<Letters.Letter> gUnread = Letters.unread(g);
+        Letters.atLogout(g);
+        check("7g. the logout does not create a left mark in a colony they had none in", !hasLeftMark(millbrook, g), "");
+        final List<Component> gLogin = Letters.atLogin(g);
+        final List<Component> gNext = Letters.atLogin(g);
+        check("7g. the next login is exactly one summary line for it, with the unread count and no letter lines",
+                !gUnread.isEmpty() && gLogin.size() == 1 && summaries(gLogin) == 1 && noLetterLines(gLogin)
+                        && Integer.valueOf(gUnread.size()).equals(arg(gLogin.get(0), WAITING, 0)) && gUnread.equals(Letters.unread(g)),
+                gUnread.size() + " unread, " + keys(gLogin));
+        check("7g. and nothing for it at the login after", gNext.isEmpty(), keys(gNext));
+
+        // h: demoted while online, logout, promoted again, login: the summary line, not a list
+        final FakePlayer h = fake("rank_h", pos);
+        ashgrove.getPermissions().addPlayer(h.getGameProfile(), ashgrove.getPermissions().getRankOfficer());
+        final List<Component> hFirst = Letters.atLogin(h);
+        check("7h. an officer's first login is one summary line and leaves a left mark in Ashgrove's box",
+                summaries(hFirst) == 1 && hFirst.size() == 1 && hasLeftMark(ashgrove, h), keys(hFirst));
+        ashgrove.getPermissions().setPlayerRank(h.getUUID(), ashgrove.getPermissions().getRankNeutral(), level);
+        for (int i = 0; i < 3; i++) {
+            Letters.write(level, ashgrove.getID(), 0, SAID, false, "while demoted " + i);
+        }
+        Letters.atLogout(h);
+        check("7h. the logout drops the left mark of a colony they no longer manage", !hasLeftMark(ashgrove, h), "");
+        ashgrove.getPermissions().setPlayerRank(h.getUUID(), ashgrove.getPermissions().getRankOfficer(), level);
+        final List<Letters.Letter> hUnread = Letters.unread(h);
+        final List<Component> hLogin = Letters.atLogin(h);
+        check("7h. promoted again, the login is the summary line, not a list of the letters newer than the old mark",
+                hUnread.size() > 3 && hLogin.size() == 1 && summaries(hLogin) == 1 && noLetterLines(hLogin)
+                        && Integer.valueOf(hUnread.size()).equals(arg(hLogin.get(0), WAITING, 0)),
+                hUnread.size() + " unread, " + keys(hLogin));
+        // the same when it is the login that finds the stale mark (demoted, no logout in between)
+        ashgrove.getPermissions().setPlayerRank(h.getUUID(), ashgrove.getPermissions().getRankNeutral(), level);
+        Letters.atLogin(h);
+        check("7h. a login also drops the left mark of a colony they no longer manage", !hasLeftMark(ashgrove, h), "");
+        ashgrove.getPermissions().setPlayerRank(h.getUUID(), ashgrove.getPermissions().getRankOfficer(), level);
+
+        // i: the two summary lines carry their English text as the fallback for a 0.4.4 client
+        final FakePlayer one = fake("rank_one", pos);
+        ashgrove.getPermissions().addPlayer(one.getGameProfile(), ashgrove.getPermissions().getRankOfficer());
+        Letters.markRead(server, ashgrove.getID(), one.getUUID());
+        Letters.write(level, ashgrove.getID(), 0, SAID, false, "the only unread one");
+        final List<Component> oneLogin = Letters.atLogin(one);
+        final FakePlayer manyP = fake("rank_many", pos);
+        final List<Component> manyLogin = Letters.atLogin(manyP);      // not a manager anywhere: nothing
+        ashgrove.getPermissions().addPlayer(manyP.getGameProfile(), ashgrove.getPermissions().getRankOfficer());
+        final List<Component> many = Letters.atLogin(manyP);
+        final com.google.gson.JsonObject lang = lang();
+        boolean manyOk = false;
+        String manyText = "-";
+        if (many.size() == 1 && many.get(0).getContents() instanceof TranslatableContents t) {
+            final int n = Letters.unread(manyP).size();
+            final String fallback = lang.get(WAITING).getAsString();
+            manyText = many.get(0).getString();
+            manyOk = WAITING.equals(t.getKey()) && fallback.equals(t.getFallback()) && fallback.contains("%s")
+                    && manyText.equals(String.format(fallback, n)) && manyText.contains(String.valueOf(n)) && n > 1;
+        }
+        boolean oneOk = false;
+        String oneText = "-";
+        if (oneLogin.size() == 1 && oneLogin.get(0).getContents() instanceof TranslatableContents t) {
+            final String fallback = lang.get(WAITING_ONE).getAsString();
+            oneText = oneLogin.get(0).getString();
+            oneOk = WAITING_ONE.equals(t.getKey()) && fallback.equals(t.getFallback()) && oneText.equals(fallback);
+        }
+        check("7i. the 'waiting' summary line has the en_us.json text as its fallback and reads with the number",
+                manyLogin.isEmpty() && manyOk, manyText + " / " + keys(many));
+        check("7i. the 'waiting.one' summary line has the en_us.json text as its fallback", oneOk, oneText + " / " + keys(oneLogin));
+
+        // j: an empty-box colony managed at login: a letter written after the logout is listed, not summarised
+        final BlockPos birchAt = surface(608, 8);
+        for (int cx = -2; cx <= 2; cx++) {
+            for (int cz = -2; cz <= 2; cz++) {
+                level.setChunkForced((birchAt.getX() >> 4) + cx, (birchAt.getZ() >> 4) + cz, true);
+            }
+        }
+        final FakePlayer birchOwner = fake("birch_owner", birchAt);
+        final IColony birch = IColonyManager.getInstance().createColony(level, birchAt, birchOwner, "Birchwood", "Medieval Oak");
+        check("7j. a fifth colony with no letters is created", birch != null && Letters.count(server, birch.getID()) == 0, id(birch));
+        if (birch == null) {
+            return;
+        }
+        final List<Component> jFirst = Letters.atLogin(birchOwner);
+        check("7j. the login to an empty box shows nothing and leaves a left mark", jFirst.isEmpty() && hasLeftMark(birch, birchOwner), keys(jFirst));
+        Letters.atLogout(birchOwner);
+        Letters.write(level, birch.getID(), 0, SAID, false, "after the logout");
+        final List<Component> jLogin = Letters.atLogin(birchOwner);
+        check("7j. a letter written after the logout is listed at the next login, not summarised",
+                jLogin.size() == 2 && summaries(jLogin) == 0 && "after the logout".equals(said(jLogin.get(1)))
+                        && Integer.valueOf(1).equals(arg(jLogin.get(0), "com.colonies_at_war.letters.login.one", 0)),
+                keys(jLogin));
+        check("7j. and not again at the login after", Letters.atLogin(birchOwner).isEmpty(), "");
+    }
+
+    /** en_us.json as the jar ships it. */
+    private static com.google.gson.JsonObject lang() {
+        try (java.io.Reader in = new InputStreamReader(Letters.class.getResourceAsStream("/assets/colonies_at_war/lang/en_us.json"),
+                StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(in).getAsJsonObject();
+        } catch (final Exception e) {
+            throw new IllegalStateException("en_us.json is not in the jar", e);
+        }
     }
 
     /** The lang keys of some chat lines, for the log. */
