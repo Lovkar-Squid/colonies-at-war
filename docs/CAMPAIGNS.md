@@ -380,17 +380,24 @@ have read. `/caravan letters` lists the unread letters and marks them read, as d
 button of the Allies tab's Letters page (`LETTERS_READ`); nothing else marks a letter read.
 
 **Letters at login (0.4.5).** A login shows a manager only the letters that came while they were
-away, each once. `PlayerLoggedOutEvent` (`Letters.atLogout`) sets the player's left mark in the box
-of every colony they manage to the time of the newest letter there (an empty box gets a box and a
-mark just below the clock), which is exact even when many letters were written in one tick and run
-ahead of the clock. `PlayerLoggedInEvent` (`Letters.atLogin`) lists, across those colonies and
-oldest first, the unread letters after the left mark: a head line, at most 8, then "and N more -
-/caravan letters". A box where the player has no left mark (a 0.4.4 save, a player who has not
-logged out since the update, a colony they newly manage) lists nothing; its unread letters add up to
-one summary line, "N unread letters - /caravan letters" (`letters.waiting`), shown last and not part
-of "and N more". Then the login moves the left mark of every box with letters to its newest letter,
-so the next login, even after a crash with no logout, does not repeat them. The left mark is not
-the read mark: a login marks nothing read, and a left entry is kept per player per managed colony.
+away, each once. `PlayerLoggedInEvent` (`Letters.atLogin`) first drops the player's left marks in
+boxes of colonies they do not manage now (`Rights.managed`; a player demoted while online would
+otherwise list every letter newer than the old mark when promoted again), then lists, across the
+colonies they manage and oldest first, the unread letters after the left mark: a head line, at most
+8, then "and N more - /caravan letters". A box where the player has no left mark (a 0.4.4 save, a
+player who has not logged in since the update, a colony they were made manager of while online)
+lists nothing; its unread letters add up to one summary line, "N unread letters - /caravan letters"
+(`letters.waiting`, with its English text as the translation fallback so a 0.4.4 client does not show
+the raw key), shown last and not part of "and N more". Then the login gives every managed colony a
+left mark: in a box with letters it moves to the newest letter, so the next login does not repeat
+them; a colony with an empty or no box gets a box and a mark just below the clock, below any letter
+written later. `PlayerLoggedOutEvent` (`Letters.atLogout`) drops the marks of colonies they no longer
+manage and moves the marks that exist to the time of the newest letter (an empty box: just below the
+clock), which is exact even when many letters were written in one tick and run ahead of the clock; it
+never creates a mark, so a colony they started managing during the session shows the summary line at
+the next login. The left mark is not the read mark: a login marks nothing read, and a left entry is
+kept per player per managed colony. A crash or a killed server sends no logout, so the marks stay at
+the last login and the next login lists the letters that came during that session once more.
 
 The war goal `conquer` (declared at conquest depth only) makes a won campaign end the war on the
 spot: `Campaigns.subjugate` writes a `Vassalage` (lord, vassal, until = now + vassalDays days,
