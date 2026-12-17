@@ -376,8 +376,8 @@ end and betrayal writes a letter to each colony it concerns:
 A letter is a lang key and text arguments, any of which that is itself a lang key (a bird's kind) is
 translated when the letter is read; 0.3.0's English peace messages go in under `letters.said`. A box keeps `lettersKept` letters and drops any older than 14 × 24 hours; letters in
 one box are a tick apart at least, and a player's read mark is the time of the newest letter they
-have read. `/caravan letters` and the Allies tab's Letters page list the unread letters and mark them
-read; nothing else does.
+have read. `/caravan letters` lists the unread letters and marks them read, as does the Mark read
+button of the Allies tab's Letters page (`LETTERS_READ`); nothing else marks a letter read.
 
 **Letters at login (0.4.5).** A login shows a manager only the letters that came while they were
 away, each once. `PlayerLoggedOutEvent` (`Letters.atLogout`) sets the player's left mark in the box

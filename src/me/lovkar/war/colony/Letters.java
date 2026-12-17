@@ -29,8 +29,8 @@ import java.util.UUID;
  * <p>Every diplomatic event - an offer, an answer, a notice, a betrayal - writes a letter to each
  * colony it concerns, besides the message MineColonies shows the managers who are online. A letter
  * is a lang key and its arguments, so it reads in the reader's language when it is read.
- * {@code /caravan letters} and the Allies window's Letters page list a player's unread letters and
- * mark them read; read marks are per player.</p>
+ * {@code /caravan letters} lists a player's unread letters and marks them read, as does the Mark read
+ * button of the Allies window's Letters page; read marks are per player.</p>
  *
  * <p>Logging in shows a manager only the letters that came while they were away, each once: per box
  * and per player a "left" mark holds the time of the newest letter in the box when the player last
